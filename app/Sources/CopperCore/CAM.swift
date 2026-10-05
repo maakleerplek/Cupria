@@ -179,7 +179,9 @@ public enum CAM {
     }
     return out
   }
-  public static func gcode(_ layer: Layer, settings s: Machining) throws -> Layer {
+  public static func gcode(_ layer: Layer, settings s: Machining, heightMap: HeightMap? = nil) throws -> Layer {
+    try heightMap?.validate()
+    if let map=heightMap { guard s.safeZ > (map.offsets.max() ?? 0) else { throw CAMError.invalid("Safe Z must be above the highest mapped surface.") } }
     try s.validate()
     if let diameter = layer.toolDiameter, abs(diameter - s.diameter) > 0.0001 {
       throw CAMError.invalid(
@@ -227,7 +229,7 @@ public enum CAM {
     if layer.kind == .drill {
       for drill in layer.drills {
         code += ["G0 Z\(n(s.safeZ))", "G0 X\(n(drill.position.x)) Y\(n(drill.position.y))"]
-        for depth in depths { code += ["G1 Z\(n(depth)) F\(n(s.plunge))", "G0 Z\(n(s.safeZ))"] }
+        for depth in depths { code += ["G1 Z\(n(depth + (try heightMap?.height(at: drill.position) ?? 0))) F\(n(s.plunge))", "G0 Z\(n(s.safeZ))"] }
         preview.append(.circle(center: drill.position, radius: drill.diameter / 2))
       }
     } else {
@@ -236,12 +238,20 @@ public enum CAM {
         for depth in depths {
           code += [
             "G0 Z\(n(s.safeZ))", "G0 X\(n(first.x)) Y\(n(first.y))",
-            "G1 Z\(n(depth)) F\(n(s.plunge))",
+            "G1 Z\(n(depth + (try heightMap?.height(at: first) ?? 0))) F\(n(s.plunge))",
           ]
-          for point in p.points.dropFirst() {
-            code.append("G1 X\(n(point.x)) Y\(n(point.y)) F\(n(s.feed))")
+          let cuttingPoints = Array(p.points.dropFirst()) + (p.closed ? [first] : [])
+          var previous=first
+          for point in cuttingPoints {
+            let subdivisions=heightMap.map { max(1,Int(ceil(previous.distance(to:point)/$0.segmentLength))) } ?? 1
+            guard subdivisions <= 10000,code.count+subdivisions<2_000_000 else { throw CAMError.invalid("Compensated NC exceeds the output limit.") }
+            for i in 1...subdivisions {
+              let t=Double(i)/Double(subdivisions);let q=Point(previous.x+(point.x-previous.x)*t,previous.y+(point.y-previous.y)*t)
+              let z=try heightMap.map { " Z" + n(depth + (try $0.height(at:q))) } ?? ""
+              code.append("G1 X\(n(q.x)) Y\(n(q.y))\(z) F\(n(s.feed))")
+            }
+            previous=point
           }
-          if p.closed { code.append("G1 X\(n(first.x)) Y\(n(first.y)) F\(n(s.feed))") }
           code.append("G0 Z\(n(s.safeZ))")
         }
         preview.append(p)

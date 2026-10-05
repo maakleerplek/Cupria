@@ -179,6 +179,7 @@ public struct Project: Codable, Equatable, Sendable {
   public var notes: String = ""
   public var fabrication: FabricationSetup?
   public var jobSteps: [JobStep]?
+  public var heightMap: HeightMap?
   public init() {}
   public func encoded() throws -> Data {
     let e = JSONEncoder()
@@ -213,6 +214,7 @@ public struct Project: Codable, Equatable, Sendable {
     }
     try p.machining.validate()
     try p.fabrication?.validate()
+    try p.heightMap?.validate()
     return p
   }
 }

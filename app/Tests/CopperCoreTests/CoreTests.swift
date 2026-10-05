@@ -415,4 +415,14 @@ final class CoreTests: XCTestCase {
     var p=Project();let l=try board();p.layers=[l];let setup=FabricationSetup();let step=JobStep(name:"Cutout",layerID:l.id,toolID:setup.tools[1].id,operation:.cutout,depth:-1.7)
     XCTAssertThrowsError(try JobBuilder.build(project:p,setup:setup,steps:[step,step]))
   }
+  func testHeightMapInterpolationAndCoverage() throws {
+    let m=try HeightMap.csv("x,y,z\n0,0,0\n10,0,1\n0,10,2\n10,10,3")
+    let z=try m.height(at:Point(5,5));XCTAssertEqual(z,1.5,accuracy:0.00001)
+    XCTAssertThrowsError(try m.height(at:Point(11,0)));XCTAssertThrowsError(try HeightMap.csv("0,0,0\n1,0,0\n0,1,0"))
+  }
+  func testCompensatedCutAndSafeZ() throws {
+    let m=try HeightMap(xs:[0,10],ys:[0,10],offsets:[0,1,0,1]);let l=Layer(name:"path",kind:.toolpath,contours:[Contour([Point(0,5),Point(10,5)],closed:false)])
+    var s=Machining();s.depth = -0.1;let nc=try CAM.gcode(l,settings:s,heightMap:m);XCTAssertTrue(nc.gcode!.contains("X10.0000 Y5.0000 Z0.9000"));s.safeZ=0.5;XCTAssertThrowsError(try CAM.gcode(l,settings:s,heightMap:m))
+  }
+  func testRejectDoubleLeveling() throws {var p=Project();p.heightMap=try HeightMap(xs:[0,1],ys:[0,1],offsets:[0,0,0,0]);var setup=FabricationSetup();setup.machine = .air;setup.controllerLeveling=true;XCTAssertThrowsError(try JobBuilder.build(project:p,setup:setup,steps:[]))}
 }

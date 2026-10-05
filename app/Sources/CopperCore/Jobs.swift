@@ -21,6 +21,7 @@ public struct JobPackage: Sendable {
 public enum JobBuilder {
   public static func build(project: Project, setup: FabricationSetup, steps: [JobStep]) throws -> JobPackage {
     try setup.validate()
+    guard !(setup.controllerLeveling && project.heightMap != nil) else { throw CAMError.invalid("Choose controller leveling OR a baked height map, never both.") }
     let active=steps.filter(\.enabled)
     guard !active.isEmpty, active.count<=100 else { throw CAMError.invalid("Add between 1 and 100 enabled job steps.") }
     if let cut=active.firstIndex(where:{$0.operation == .cutout}), cut != active.count-1 { throw CAMError.invalid("Move board cutout to the final step so the board stays held.") }
@@ -49,7 +50,7 @@ public enum JobBuilder {
       path=path.transformed { $0 + setup.origin }
       let b=path.bounds.expanded(s.diameter/2)
       guard b.minX>=0,b.minY>=0,b.maxX<=min(setup.stockWidth,setup.machine.width),b.maxY<=min(setup.stockHeight,setup.machine.height) else { throw CAMError.invalid("\(step.name) crosses the stock/machine boundary. Move the board or increase verified stock size.") }
-      let nc=try CAM.gcode(path,settings:s)
+      let nc=try CAM.gcode(path,settings:s,heightMap:project.heightMap)
       let header="(Step \(index+1): \(safeComment(step.name)))\n(T\(tool.number): \(safeComment(tool.name)))\n"
       files.append(NCFile(name:String(format:"%02d_T%d.nc",index+1,tool.number),code:header+nc.gcode!))
       combined.append(header)
