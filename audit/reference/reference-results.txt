@@ -1,0 +1,10 @@
+PASS import: None
+PASS isolation: None
+PASS svg_export: None
+PASS cnc_generation: None
+PASS gcode_export: None
+PASS save_project: None
+PASS new_geometry: None
+PASS rectangle: None
+PASS circle: None
+PASS geometry_export: None

@@ -1,0 +1,30 @@
+Cupria — PCB CAM for Mac
+=======================
+
+App: pak de release-ZIP uit en open Cupria.app.
+Broncode: app/. Bouw met cd app en ./build-app.sh.
+Verslag: audit/Verslag.html. Credits: CREDITS.md.
+De volledige ontwikkelstatus en testinstructies staan in README.md.
+
+Linux-referentie
+Bron: https://github.com/mekatrol/flatcam
+Commit: d0a86cf4f1ac41a206b20f316d4a29f28a93bbff
+Image: flatcam-gui-test:local
+Container: flatcam-gui-test
+GUI: http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale
+Stoppen: docker stop flatcam-gui-test
+Starten: docker start flatcam-gui-test
+
+Opnieuw bouwen vanuit deze map, wanneer flatcam nog niet bestaat:
+git clone https://github.com/mekatrol/flatcam.git flatcam
+git -C flatcam checkout d0a86cf4f1ac41a206b20f316d4a29f28a93bbff
+docker build -t flatcam-gui-test:local .
+Nieuwe container (als deze naam nog niet bestaat):
+docker run -d --name flatcam-gui-test --shm-size=512m -p 127.0.0.1:6080:6080 flatcam-gui-test:local
+docker cp test-board.gbr flatcam-gui-test:/tmp/test-board.gbr
+
+De Dockerfile bevat de tijdens de test benodigde libglu1-mesa-renderfix.
+De referentiebron is ongewijzigd; de aangetoonde Tcl-isolatiebug heeft een
+apart geteste patch in audit/proposed-isolation-fix.patch.
+De historische basistest staat in audit/basistest-2026-10-04.txt.
+Ubuntu/Python-packages zijn niet allemaal met versies/digests gelockt.

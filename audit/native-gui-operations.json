@@ -1,0 +1,148 @@
+[
+  {
+    "label": "Panelize",
+    "source": "Board outline",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n+\t\t\t\t\t\t88 row (selected) Description: vector.square\nShow, Value: Board outline · 2×2\nGEOMETRY\n~\t\t\t\t\t47 text Board outline · 2×2 WIDTH HEIGHT 99.00 mm 67.00 mm Array\n~\t\t61 text Added 1 layer X 0.00  Y 0.00 mm 7 layers\nSelected:\n\t88 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Rotate",
+    "source": "Board outline",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n+\t\t\t\t\t\t82 row (selected) Description: vector.square\nShow, Value: Board outline · Rotate\nGEOMETRY\n~\t\t\t\t\t48 text Board outline · Rotate WIDTH HEIGHT 32.00 mm 48.00 mm Rotation Angle\n~\t\t55 text Added 1 layer X 0.00  Y 0.00 mm 8 layers\nSelected:\n\t82 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Mirror horizontally",
+    "source": "Top copper",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t9 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper\nCOPPER\n+\t\t\t\t\t\t81 row (selected) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper · Mirror horizontally\nCOPPER\n~\t\t\t\t\t49 text Top copper · Mirror horizontally WIDTH HEIGHT 38.50 mm 21.85 mm\n~\t\t54 text Added 1 layer X 0.00  Y 0.00 mm 9 layers\nSelected:\n\t81 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Hole milling",
+    "source": "Through holes",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t10 row (selectable) Description: circle.dotted\nShow, Value: Through holes\nDRILL\n+\t\t\t\t\t\t84 row (selected) Description: point.topleft.down.to.point.bottomright.curvepath\nShow, Value: Through holes · Hole milling\nTOOLPATH\n~\t\t\t\t\t49 image point.topleft.down.to.point.bottomright.curvepath\n~\t\t\t\t\t50 text Through holes · Hole milling WIDTH HEIGHT 36.60 mm 18.60 mm Tool & passes Tool diameter\n~\t\t57 text Added 1 layer X 0.00  Y 0.00 mm 10 layers\nSelected:\n\t84 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Pocket fill",
+    "source": "Board outline",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n+\t\t\t\t\t\t87 row (selected) Description: point.topleft.down.to.point.bottomright.curvepath\nShow, Value: Board outline · Pocket\nTOOLPATH\n~\t\t\t\t\t50 image point.topleft.down.to.point.bottomright.curvepath\n~\t\t\t\t\t51 text Board outline · Pocket WIDTH HEIGHT 47.80 mm 31.80 mm Tool & passes Tool diameter\n~\t\t60 text Added 1 layer X 0.00  Y 0.00 mm 11 layers\nSelected:\n\t87 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Copper clearing",
+    "source": "Top copper",
+    "outcome": "GUI result observed: Top copper · Copper clearing, 40.30 × 23.65 mm, 12 layers. Accessibility connection briefly unavailable during processing; process remained alive."
+  },
+  {
+    "label": "Copper clearing",
+    "source": "Top copper",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t9 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper\nCOPPER\n+\t\t\t\t\t\t82 row (selected) Description: point.topleft.down.to.point.bottomright.curvepath\nShow, Value: Top copper · Copper clearing\nTOOLPATH\n~\t\t\t\t\t43 image point.topleft.down.to.point.bottomright.curvepath\n~\t\t\t\t\t44 text Top copper · Copper clearing WIDTH HEIGHT 40.30 mm 23.65 mm Tool & passes Tool diameter\n~\t\t55 text Added 1 layer X 0.00  Y 0.00 mm 4 layers\nSelected:\n\t82 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Split drill tools",
+    "source": "Through holes",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t10 row (selectable) Description: circle.dotted\nShow, Value: Through holes\nDRILL\n+\t\t\t\t\t\t77 row (selected) Description: circle.dotted\nShow, Value: Through holes · Ø0.8000\nDRILL\n~\t\t\t\t\t45 text Through holes · Ø0.8000 WIDTH HEIGHT 36.80 mm 18.80 mm\n~\t\t50 text Added 1 layer X 0.00  Y 0.00 mm 5 layers\nSelected:\n\t77 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Follow traces",
+    "source": "Top copper",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t9 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper\nCOPPER\n+\t\t\t\t\t\t78 row (selected) Description: point.topleft.down.to.point.bottomright.curvepath\nShow, Value: Top copper · Follow\nTOOLPATH\n~\t\t\t\t\t45 image point.topleft.down.to.point.bottomright.curvepath\n~\t\t\t\t\t46 text Top copper · Follow WIDTH HEIGHT 36.00 mm 20.00 mm\n~\t\t51 text Added 1 layer X 0.00  Y 0.00 mm 6 layers\nSelected:\n\t78 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Offset contours",
+    "source": "Board outline",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n+\t\t\t\t\t\t81 row (selected) Description: vector.square\nShow, Value: Board outline · Offset\nGEOMETRY\n~\t\t\t\t\t47 text Board outline · Offset WIDTH HEIGHT 48.20 mm 32.20 mm Distance Offset\n~\t\t54 text Added 1 layer X 0.00  Y 0.00 mm 7 layers\nSelected:\n\t81 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Invert copper",
+    "source": "Top copper",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t9 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper\nCOPPER\n+\t\t\t\t\t\t82 row (selected) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper · Inverted\nCOPPER\n~\t\t\t\t\t48 text Top copper · Inverted WIDTH HEIGHT 40.50 mm 23.85 mm Boundary Margin\n~\t\t55 text Added 1 layer X 0.00  Y 0.00 mm 8 layers\nSelected:\n\t82 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Etch compensation",
+    "source": "Top copper",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t9 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper\nCOPPER\n+\t\t\t\t\t\t83 row (selected) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper · Offset\nCOPPER\n~\t\t\t\t\t49 text Top copper · Offset WIDTH HEIGHT 38.70 mm 22.05 mm Distance Offset\n~\t\t56 text Added 1 layer X 0.00  Y 0.00 mm 9 layers\nSelected:\n\t83 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Fiducials",
+    "source": "Board outline",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n+\t\t\t\t\t\t86 row (selected) Description: square.3.layers.3d.top.filled\nShow, Value: Fiducials\nCOPPER\n~\t\t\t\t\t49 image square.3.layers.3d.top.filled\n~\t\t\t\t\t50 text Fiducials WIDTH HEIGHT 50.20 mm 34.20 mm Tool & passes Tool diameter\n~\t\t59 text Added 1 layer X 0.00  Y 0.00 mm 10 layers\nSelected:\n\t86 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Move",
+    "source": "Board outline",
+    "params": {
+      "X": "5",
+      "Y": "10"
+    },
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n+\t\t\t\t\t\t87 row (selected) Description: vector.square\nShow, Value: Board outline · Move\nGEOMETRY\n~\t\t\t\t\t51 text Board outline · Move WIDTH HEIGHT 48.00 mm 32.00 mm Translation X\n~\t\t\t\t\t52 text field (settable) Value: 5, Placeholder: X\n~\t\t\t\t\t54 text field (settable) Value: 10, Placeholder: Y\n~\t\t60 text Added 1 layer X 0.00  Y 0.00 mm 11 layers\nSelected:\n\t87 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Scale",
+    "source": "Board outline",
+    "params": {
+      "Factor": "1,5"
+    },
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n+\t\t\t\t\t\t86 row (selected) Description: vector.square\nShow, Value: Board outline · Scale\nGEOMETRY\n~\t\t\t\t\t52 text Board outline · Scale WIDTH HEIGHT 72.00 mm 48.00 mm Scale Factor\n~\t\t\t\t\t53 text field (settable) Value: 1,5, Placeholder: Factor\n~\t\t59 text Added 1 layer X 0.00  Y 0.00 mm 12 layers\nSelected:\n\t86 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Mirror vertically",
+    "source": "Top copper",
+    "params": {},
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t7 scroll area Secondary Actions: Scroll Up, Scroll Down\n~\t\t\t\t\t\t9 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper\nCOPPER\n+\t\t\t\t\t\t85 row (selected) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper · Mirror vertically\nCOPPER\n+\t\t\t\t\t86 scroll bar (settable, float) 0\n+\t\t\t\t\t\t87 value indicator (settable, float) 0\n+\t\t\t\t\t\t88 increment arrow button\n+\t\t\t\t\t\t89 decrement arrow button\n+\t\t\t\t\t\t90 increment page button\n+\t\t\t\t\t\t91 decrement page button\n~\t\t\t\t\t53 text Top copper · Mirror vertically WIDTH HEIGHT 38.50 mm 21.85 mm\n~\t\t58 text Added 1 layer X 0.00  Y 0.00 mm 13 layers\nSelected:\n\t85 row (selected)\n\nNote: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too)."
+  },
+  {
+    "label": "Set origin",
+    "source": "Top copper",
+    "params": {},
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t9 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper\nCOPPER\n+\t\t\t\t\t\t117 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper · Set origin\nCOPPER\n~\t\t\t\t\t85 text Top copper · Set origin WIDTH HEIGHT 38.50 mm 21.85 mm\n~\t\t90 text Added 1 layer X 0.00  Y 0.00 mm 14 layers\nThe focused UI element is 8 list Sidebar"
+  },
+  {
+    "label": "Simplify",
+    "source": "Top copper",
+    "params": {},
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t9 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper\nCOPPER\n+\t\t\t\t\t\t95 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper · Simplified\nCOPPER\n~\t\t\t\t\t61 text Top copper · Simplified WIDTH HEIGHT 38.50 mm 21.85 mm Tolerance Deviation\n~\t\t68 text Added 1 layer X 0.00  Y 0.00 mm 15 layers\nThe focused UI element is 8 list Sidebar"
+  },
+  {
+    "label": "Convert to geometry",
+    "source": "Through holes",
+    "params": {},
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t10 row (selectable) Description: circle.dotted\nShow, Value: Through holes\nDRILL\n+\t\t\t\t\t\t94 row (selectable) Description: vector.square\nShow, Value: Through holes · Geometry\nGEOMETRY\n~\t\t\t\t\t61 image vector.square\n~\t\t\t\t\t62 text Through holes · Geometry WIDTH HEIGHT 36.80 mm 18.80 mm\n~\t\t67 text Added 1 layer X 0.00  Y 0.00 mm 16 layers\nThe focused UI element is 8 list Sidebar"
+  },
+  {
+    "label": "Union",
+    "source": "Board outline",
+    "params": {},
+    "other": "Top copper",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n+\t\t\t\t\t\t96 row (selectable) Description: vector.square\nShow, Value: Board outline · Union\nGEOMETRY\n~\t\t\t\t\t63 text Board outline · Union WIDTH HEIGHT 48.00 mm 32.00 mm Second operand\n~\t\t69 text Added 1 layer X 0.00  Y 0.00 mm 17 layers\nThe focused UI element is 8 list Sidebar"
+  },
+  {
+    "label": "Subtract",
+    "source": "Board outline",
+    "params": {},
+    "other": "Top copper",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\nRemoved element IDs: 66-83\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n~\t\t\t\t\t\t25 row (selectable) Description: vector.square\nShow, Value: Board outline · Union\nGEOMETRY\n+\t\t\t\t\t\t115 row (selectable) Description: Show\nvector.square, Value: Board outline · Subtract\nGEOMETRY\n~\t\t\t\t\t64 text Board outline · Subtract WIDTH HEIGHT 48.00 mm 32.00 mm Second operand\n~\t\t88 text Added 1 layer X 0.00  Y 0.00 mm 18 layers\nThe focused UI element is 8 list Sidebar"
+  },
+  {
+    "label": "Intersect",
+    "source": "Board outline",
+    "params": {},
+    "other": "Top copper",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\nRemoved element IDs: 67-85\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n+\t\t\t\t\t\t117 row (selectable) Description: vector.square\nShow, Value: Board outline · Intersect\nGEOMETRY\n~\t\t\t\t\t65 text Board outline · Intersect WIDTH HEIGHT 38.50 mm 21.85 mm Second operand\n~\t\t90 text Added 1 layer X 0.00  Y 0.00 mm 19 layers\nThe focused UI element is 8 list Sidebar"
+  },
+  {
+    "label": "Punch drill holes",
+    "source": "Board outline",
+    "params": {},
+    "other": "Through holes",
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\nRemoved element IDs: 68-87\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n~\t\t\t\t\t\t25 row (selectable) Description: Show\nvector.square, Value: Board outline · Union\nGEOMETRY\n~\t\t\t\t\t\t26 row (selectable) Description: Show\nvector.square, Value: Board outline · Subtract\nGEOMETRY\n~\t\t\t\t\t\t27 row (selectable) Description: vector.square\nShow, Value: Board outline · Intersect\nGEOMETRY\n+\t\t\t\t\t\t119 row (selectable) Description: Show\nvector.square, Value: Board outline · Punch drill holes\nGEOMETRY\n~\t\t\t\t\t66 text Board outline · Punch drill holes WIDTH HEIGHT 48.00 mm 32.00 mm Second operand\n~\t\t92 text Added 1 layer X 0.00  Y 0.00 mm 20 layers\nThe focused UI element is 8 list Sidebar"
+  },
+  {
+    "label": "Isolation routing",
+    "source": "Top copper",
+    "params": {},
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t9 row (selectable) Description: square.3.layers.3d.top.filled\nShow, Value: Top copper\nCOPPER\n~\t\t\t\t\t\t24 row (selectable) Description: vector.square\nShow, Value: Through holes · Geometry\nGEOMETRY\n~\t\t\t\t\t\t26 row (selectable) Description: vector.square\nShow, Value: Board outline · Subtract\nGEOMETRY\n+\t\t\t\t\t\t106 row (selectable) Description: point.topleft.down.to.point.bottomright.curvepath\nShow, Value: Top copper · Isolation\nTOOLPATH\n~\t\t\t\t\t66 image point.topleft.down.to.point.bottomright.curvepath\n~\t\t\t\t\t67 text Top copper · Isolation WIDTH HEIGHT 38.70 mm 22.05 mm Tool & passes Tool diameter\n~\t\t79 text Added 1 layer X 0.00  Y 0.00 mm 21 layers\nThe focused UI element is 8 list Sidebar"
+  },
+  {
+    "label": "Board cutout",
+    "source": "Board outline",
+    "params": {},
+    "outcome": "The following is a diff from the previous accessibility tree for Window: \"CopperCAM Studio\" with ~ and + representing changed and added elements, respectively. Removed elements are summarized by ID range.\n~\t\t\t\t\t\t11 row (selectable) Description: vector.square\nShow, Value: Board outline\nGEOMETRY\n~\t\t\t\t\t\t24 row (selectable) Description: vector.square\nShow, Value: Through holes · Geometry\nGEOMETRY\n~\t\t\t\t\t\t27 row (selectable) Description: Show\nvector.square, Value: Board outline · Intersect\nGEOMETRY\n+\t\t\t\t\t\t108 row (selectable) Description: point.topleft.down.to.point.bottomright.curvepath\nShow, Value: Board outline · Tabbed cutout\nTOOLPATH\n~\t\t\t\t\t67 image point.topleft.down.to.point.bottomright.curvepath\n~\t\t\t\t\t68 text Board outline · Tabbed cutout WIDTH HEIGHT 50.20 mm 34.20 mm Tool & passes Tool diameter\n~\t\t81 text Added 1 layer X 0.00  Y 0.00 mm 22 layers\nThe focused UI element is 8 list Sidebar"
+  }
+]

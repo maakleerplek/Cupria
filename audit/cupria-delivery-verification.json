@@ -1,0 +1,16 @@
+{
+  "build": "v0.1.0-preview",
+  "architecture": "arm64",
+  "coreChecks": {
+    "passed": 62,
+    "total": 62
+  },
+  "archiveSignature": "codesign --verify --deep --strict passed after extraction",
+  "bundledCredits": [
+    "FlatCAM",
+    "FlatCAM Evo",
+    "Clipper2"
+  ],
+  "reportMissingLocalLinks": [],
+  "sha256": "fa29850b6298f980b0c3619570a6b2ddfef9ca0ec9da74d471fee4210027c1d6"
+}

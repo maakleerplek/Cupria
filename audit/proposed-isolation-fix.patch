@@ -1,0 +1,15 @@
+--- a/appObjects/GerberObject.py
++++ b/appObjects/GerberObject.py
+@@ -616,10 +616,8 @@
+                         if plot:
+                             app_obj.inform.emit('[ERROR_NOTCL] %s' % _("Isolation geometry could not be generated."))
+                         return 'fail'
+-                    geo_obj.solid_geometry = flatten_shapely_geometry(geom)
+-
+-                    # update the geometry in the tools
+-                    geo_obj.tools[1]['solid_geometry'] = geo_obj.solid_geometry
++                    geo_obj.tools[1]['solid_geometry'].extend(flatten_shapely_geometry(geom))
++                    geo_obj.solid_geometry = geo_obj.tools[1]['solid_geometry']
+ 
+                 # detect if solid_geometry is empty
+                 empty_cnt = 0

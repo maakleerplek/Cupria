@@ -1,0 +1,498 @@
+[
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberDimensions",
+    "passed" : true,
+    "seconds" : 0.0033529996871948242
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberClearPolarity",
+    "passed" : true,
+    "seconds" : 0.00084006786346435547
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberHole",
+    "passed" : true,
+    "seconds" : 0.00077390670776367188
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberInches",
+    "passed" : true,
+    "seconds" : 0.00033795833587646484
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberStepRepeat",
+    "passed" : true,
+    "seconds" : 0.00097703933715820312
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberRegion",
+    "passed" : true,
+    "seconds" : 0.00030195713043212891
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberArc",
+    "passed" : true,
+    "seconds" : 0.00055909156799316406
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberRejectMacro",
+    "passed" : true,
+    "seconds" : 7.0333480834960938e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberRejectMissingUnits",
+    "passed" : true,
+    "seconds" : 0.00030803680419921875
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberRejectTransform",
+    "passed" : true,
+    "seconds" : 1.6927719116210938e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExcellonCoordinates",
+    "passed" : true,
+    "seconds" : 0.00024902820587158203
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExcellonSlots",
+    "passed" : true,
+    "seconds" : 0.00023400783538818359
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExcellonInchDecimals",
+    "passed" : true,
+    "seconds" : 0.00014603137969970703
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testUndefinedDrill",
+    "passed" : true,
+    "seconds" : 9.2983245849609375e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testUnion",
+    "passed" : true,
+    "seconds" : 3.1948089599609375e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDifference",
+    "passed" : true,
+    "seconds" : 3.2901763916015625e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testOffsetHole",
+    "passed" : true,
+    "seconds" : 0.0018370151519775391
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testIsolation",
+    "passed" : true,
+    "seconds" : 0.002552032470703125
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testTabs",
+    "passed" : true,
+    "seconds" : 0.0010839700698852539
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPocketTermination",
+    "passed" : true,
+    "seconds" : 0.00013995170593261719
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPanelSpacing",
+    "passed" : true,
+    "seconds" : 0.0017490386962890625
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPanelRejectNegative",
+    "passed" : true,
+    "seconds" : 2.0265579223632812e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testMultiPassGCode",
+    "passed" : true,
+    "seconds" : 0.0014070272445678711
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSafeRapidOrdering",
+    "passed" : true,
+    "seconds" : 0.02832496166229248
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testInchGCode",
+    "passed" : true,
+    "seconds" : 0.00023603439331054688
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRejectRawCopperGCode",
+    "passed" : true,
+    "seconds" : 0.00093901157379150391
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRejectWrongDrill",
+    "passed" : true,
+    "seconds" : 0.00023007392883300781
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDrillGCode",
+    "passed" : true,
+    "seconds" : 0.00044894218444824219
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testProjectRoundTrip",
+    "passed" : true,
+    "seconds" : 0.0027680397033691406
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testFutureProjectVersion",
+    "passed" : true,
+    "seconds" : 4.00543212890625e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberExportRoundtrip",
+    "passed" : true,
+    "seconds" : 0.009368896484375
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExcellonExportRoundtrip",
+    "passed" : true,
+    "seconds" : 0.0004940032958984375
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDXFExportRoundtrip",
+    "passed" : true,
+    "seconds" : 0.0090149641036987305
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSVGPhysicalDimensions",
+    "passed" : true,
+    "seconds" : 0.00017404556274414062
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSVGRejectTransform",
+    "passed" : true,
+    "seconds" : 2.4080276489257812e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGCodePreview",
+    "passed" : true,
+    "seconds" : 0.00029110908508300781
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGCodeRejectUnknown",
+    "passed" : true,
+    "seconds" : 1.2040138244628906e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testValidationNaN",
+    "passed" : true,
+    "seconds" : 3.9339065551757812e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testValidationZeroOverlapStep",
+    "passed" : true,
+    "seconds" : 2.9802322387695312e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRotationPreservesArea",
+    "passed" : true,
+    "seconds" : 0.00086200237274169922
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testArcRadiusMismatch",
+    "passed" : true,
+    "seconds" : 9.5367431640625e-07
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testMillDrills",
+    "passed" : true,
+    "seconds" : 0.00022196769714355469
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExcellonExplicitFormatSurvivesUnits",
+    "passed" : true,
+    "seconds" : 0.000102996826171875
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSlotBounds",
+    "passed" : true,
+    "seconds" : 0.00078701972961425781
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testChangedCutterRejected",
+    "passed" : true,
+    "seconds" : 0.0012990236282348633
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testToolDiameterProjectRoundtrip",
+    "passed" : true,
+    "seconds" : 0.0026949644088745117
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testHollowApertureStrokeRejected",
+    "passed" : true,
+    "seconds" : 0.00012302398681640625
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDuplicateLayerIDsRejected",
+    "passed" : true,
+    "seconds" : 0.0018939971923828125
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testIntersection",
+    "passed" : true,
+    "seconds" : 2.002716064453125e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testFiducials",
+    "passed" : true,
+    "seconds" : 0.00081491470336914062
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDrillSplitting",
+    "passed" : true,
+    "seconds" : 0.00014400482177734375
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testClearingAvoidsCopper",
+    "passed" : true,
+    "seconds" : 0.00010704994201660156
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCutoutToolCompensation",
+    "passed" : true,
+    "seconds" : 0.00069391727447509766
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSlotMillingClearsCentre",
+    "passed" : true,
+    "seconds" : 5.2928924560546875e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSimplificationRetainsCorners",
+    "passed" : true,
+    "seconds" : 1.3947486877441406e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPanelCNCInvalidatesProgram",
+    "passed" : true,
+    "seconds" : 0.020872950553894043
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testLinuxCNCOutput",
+    "passed" : true,
+    "seconds" : 0.020339012145996094
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDXFRejectsBulges",
+    "passed" : true,
+    "seconds" : 1.8000602722167969e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberPolygonAndObround",
+    "passed" : true,
+    "seconds" : 0.00072991847991943359
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSVGExportRoundtrip",
+    "passed" : true,
+    "seconds" : 0.0080209970474243164
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGCodeExportRoundtrip",
+    "passed" : true,
+    "seconds" : 0.034614920616149902
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testReferenceArtifacts",
+    "passed" : true,
+    "seconds" : 7.0929527282714844e-05
+  }
+]

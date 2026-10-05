@@ -1,0 +1,18 @@
+{
+  "app": "Cupria",
+  "checks": [
+    {
+      "check": "App launches with Cupria branding",
+      "passed": true
+    },
+    {
+      "check": "About panel names FlatCAM authors and Clipper2",
+      "passed": true
+    },
+    {
+      "check": "Native save dialog saves Cupria-demo.cupria",
+      "passed": true
+    }
+  ],
+  "note": "New-format reopening not verified in this session; user began interacting with the app. Earlier prototype GUI evidence is preserved separately."
+}

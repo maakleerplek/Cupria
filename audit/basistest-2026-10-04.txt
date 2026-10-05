@@ -1,0 +1,37 @@
+FlatCAM GUI-basistest — 4 oktober 2026
+
+Resultaat: GUI start, venster maximaliseert, menu File > Open > Open Gerber werkt,
+test-board.gbr wordt geladen en zichtbaar getekend (rechthoek van 20 x 10 mm,
+spoorbreedte 0,5 mm, twee ronde pads van diameter 2 mm).
+Projectboom en Gerber-objecteigenschappen zijn via de GUI gecontroleerd.
+Geen G-codegeneratie, Excellon-import of fysieke CNC-machine getest.
+
+Bron: https://github.com/mekatrol/flatcam
+Commit: d0a86cf4f1ac41a206b20f316d4a29f28a93bbff
+Versielabel in toepassing: FlatCAM Evo Unstable BETA.
+Omgeving: Ubuntu 24.04 ARM64, Python 3.12, PyQt6, Xvfb, software-OpenGL, noVNC.
+Image: flatcam-gui-test:local
+Container: flatcam-gui-test
+GUI: http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale
+
+Opgelost tijdens de test: ontbrekende libglu1-mesa veroorzaakte een leeg
+tekengebied na correcte Gerber-import. Toegevoegd en via GUI opnieuw getest.
+Resterende fout: Image Import plugin kon niet starten: ToolImage niet gedefinieerd.
+Aanvullende waarschuwingen staan in flatcam-test.log.
+
+De container blijft draaien voor handmatige inspectie.
+Stoppen: docker stop flatcam-gui-test
+Opnieuw starten: docker start flatcam-gui-test
+
+Image opnieuw bouwen vanuit deze map:
+git clone https://github.com/mekatrol/flatcam.git flatcam
+git -C flatcam checkout d0a86cf4f1ac41a206b20f316d4a29f28a93bbff
+docker build -t flatcam-gui-test:local .
+
+Nieuwe container starten wanneer deze naam niet bestaat:
+docker run -d --name flatcam-gui-test --shm-size=512m -p 127.0.0.1:6080:6080 flatcam-gui-test:local
+docker cp test-board.gbr flatcam-gui-test:/tmp/test-board.gbr
+Open vervolgens /tmp/test-board.gbr via File > Open > Open Gerber.
+
+De broncommit is vastgezet; Ubuntu- en Python-pakketten worden bij een nieuwe
+build opnieuw opgelost en zijn niet volledig met een lockbestand vastgezet.

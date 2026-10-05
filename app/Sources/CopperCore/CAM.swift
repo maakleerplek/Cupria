@@ -1,0 +1,273 @@
+import Foundation
+
+public enum CAM {
+  private static func toolpath(_ layer: Layer, diameter: Double) -> Layer {
+    var l = layer
+    l.toolDiameter = diameter
+    return l
+  }
+  public static func isolation(_ layer: Layer, settings: Machining) throws -> Layer {
+    try settings.validate()
+    guard layer.kind == .copper, !layer.contours.isEmpty else {
+      throw CAMError.invalid("Selecteer een koperlaag voor isolatiefrezen.")
+    }
+    var paths: [Contour] = []
+    let copper = try Geometry.boolean(layer.contours)
+    for pass in 0..<settings.passes {
+      paths += try Geometry.offset(
+        copper,
+        by: settings.diameter / 2 + Double(pass) * settings.diameter * (1 - settings.overlap))
+    }
+    return toolpath(
+      Layer(name: layer.name + " · Isolation", kind: .toolpath, contours: paths),
+      diameter: settings.diameter)
+  }
+  public static func cutout(_ layer: Layer, settings: Machining, tabs: Bool) throws -> Layer {
+    try settings.validate()
+    let b = layer.bounds.expanded(settings.margin + settings.diameter / 2)
+    guard b.width > 0, b.height > 0 else {
+      throw CAMError.invalid("De laag heeft geen afmetingen.")
+    }
+    if !tabs {
+      return toolpath(
+        Layer(name: layer.name + " · Cutout", kind: .toolpath, contours: [b.polygon]),
+        diameter: settings.diameter)
+    }
+    guard settings.tabWidth > 0, settings.tabWidth + settings.diameter < min(b.width, b.height)
+    else { throw CAMError.invalid("Tabs moeten smaller zijn dan de omtrek.") }
+    let gap = (settings.tabWidth + settings.diameter) / 2
+    let c = b.center
+    let paths = [
+      Contour(
+        [Point(c.x + gap, b.minY), Point(b.maxX, b.minY), Point(b.maxX, c.y - gap)], closed: false),
+      Contour(
+        [Point(b.maxX, c.y + gap), Point(b.maxX, b.maxY), Point(c.x + gap, b.maxY)], closed: false),
+      Contour(
+        [Point(c.x - gap, b.maxY), Point(b.minX, b.maxY), Point(b.minX, c.y + gap)], closed: false),
+      Contour(
+        [Point(b.minX, c.y - gap), Point(b.minX, b.minY), Point(c.x - gap, b.minY)], closed: false),
+    ]
+    return toolpath(
+      Layer(
+        name: layer.name + " · Tabbed cutout", kind: .toolpath, contours: paths,
+        notes: [
+          "Rechthoekige omtrek met vier onbewerkte tabs; tabbreedte is inclusief gereedschapscompensatie berekend."
+        ]), diameter: settings.diameter)
+  }
+  public static func pocket(_ layer: Layer, settings: Machining, clearCopper: Bool) throws -> Layer
+  {
+    try settings.validate()
+    guard layer.contours.allSatisfy(\.closed), !layer.contours.isEmpty else {
+      throw CAMError.invalid("Pocketing vereist gesloten polygonen.")
+    }
+    let base =
+      clearCopper
+      ? try Geometry.boolean(
+        [layer.bounds.expanded(settings.margin).polygon], layer.contours, operation: 3)
+      : try Geometry.boolean(layer.contours)
+    var inset = settings.diameter / 2
+    var paths: [Contour] = []
+    let step = settings.diameter * (1 - settings.overlap)
+    for _ in 0..<2000 {
+      let next = try Geometry.offset(base, by: -inset)
+      if next.isEmpty {
+        return toolpath(
+          Layer(
+            name: layer.name + (clearCopper ? " · Copper clearing" : " · Pocket"), kind: .toolpath,
+            contours: paths,
+            notes: [
+              "Concentrische banen. Smalle restgebieden kleiner dan de frees kunnen achterblijven."
+            ]), diameter: settings.diameter)
+      }
+      paths += next
+      inset += step
+    }
+    throw CAMError.invalid(
+      "Meer dan 2.000 pocketgangen. Kies een grotere diameter of minder overlap.")
+  }
+  public static func panel(_ layer: Layer, columns: Int, rows: Int, gap: Double) throws -> Layer {
+    guard columns > 0, rows > 0, columns <= 100, rows <= 100, columns * rows <= 1000, gap.isFinite,
+      gap >= 0
+    else { throw CAMError.invalid("Paneel: 1–1.000 exemplaren en een positieve tussenruimte.") }
+    var out = Layer(
+      name: layer.name + " · \(columns)×\(rows)", kind: layer.kind == .cnc ? .toolpath : layer.kind)
+    out.toolDiameter = layer.toolDiameter
+    let b = layer.bounds
+    for y in 0..<rows {
+      for x in 0..<columns {
+        let copy = layer.transformed {
+          Point($0.x + Double(x) * (b.width + gap), $0.y + Double(y) * (b.height + gap))
+        }
+        out.contours += copy.contours
+        out.follow += copy.follow
+        out.drills += copy.drills
+      }
+    }
+    try Geometry.validate(out.contours)
+    return out
+  }
+  public static func drillGeometry(_ layer: Layer) throws -> Layer {
+    guard layer.kind == .drill else { throw CAMError.invalid("Selecteer een boorlaag.") }
+    var p: [Contour] = []
+    for d in layer.drills {
+      if let e = d.end {
+        p += try Geometry.offset(
+          [Contour([d.position, e], closed: false)], by: d.diameter / 2, open: true)
+      } else {
+        p.append(.circle(center: d.position, radius: d.diameter / 2))
+      }
+    }
+    return Layer(name: layer.name + " · Geometry", kind: .geometry, contours: p)
+  }
+  public static func millDrills(_ layer: Layer, settings: Machining) throws -> Layer {
+    try settings.validate()
+    guard layer.kind == .drill else { throw CAMError.invalid("Selecteer een boorlaag.") }
+    var p: [Contour] = []
+    for d in layer.drills {
+      let outer = (d.diameter - settings.diameter) / 2
+      guard outer > 0 else {
+        throw CAMError.invalid("De frees moet kleiner zijn dan elk boorgat of slot.")
+      }
+      let step = settings.diameter * (1 - settings.overlap)
+      let count = Int(ceil(outer / step))
+      guard count <= 2000 else { throw CAMError.invalid("Te veel gangen voor dit boorgat.") }
+      // Clear from the centre outward, leaving no uncut central island.
+      if let e = d.end {
+        p.append(Contour([d.position, e], closed: false))
+      } else {
+        p.append(
+          Contour(
+            [d.position, Point(d.position.x + min(outer, step), d.position.y)], closed: false))
+      }
+      for i in 1...max(1, count) {
+        let r = min(outer, Double(i) * step)
+        if let e = d.end {
+          p += try Geometry.offset([Contour([d.position, e], closed: false)], by: r, open: true)
+        } else {
+          p.append(.circle(center: d.position, radius: r))
+        }
+      }
+    }
+    return toolpath(
+      Layer(name: layer.name + " · Hole milling", kind: .toolpath, contours: p),
+      diameter: settings.diameter)
+  }
+  public static func optimized(_ paths: [Contour]) -> [Contour] {
+    var remain = paths.filter { !$0.points.isEmpty }
+    var out: [Contour] = []
+    var cursor = Point(0, 0)
+    while !remain.isEmpty {
+      let i = remain.indices.min {
+        min(
+          remain[$0].points.first!.distance(to: cursor),
+          remain[$0].points.last!.distance(to: cursor))
+          < min(
+            remain[$1].points.first!.distance(to: cursor),
+            remain[$1].points.last!.distance(to: cursor))
+      }!
+      var p = remain.remove(at: i)
+      if p.closed {
+        let k = p.points.indices.min {
+          p.points[$0].distance(to: cursor) < p.points[$1].distance(to: cursor)
+        }!
+        p.points = Array(p.points[k...]) + Array(p.points[..<k])
+      } else if p.points.last!.distance(to: cursor) < p.points.first!.distance(to: cursor) {
+        p.points.reverse()
+      }
+      cursor = p.closed ? p.points.first! : p.points.last!
+      out.append(p)
+    }
+    return out
+  }
+  public static func gcode(_ layer: Layer, settings s: Machining) throws -> Layer {
+    try s.validate()
+    if let diameter = layer.toolDiameter, abs(diameter - s.diameter) > 0.0001 {
+      throw CAMError.invalid(
+        "Deze banen zijn berekend voor Ø\(number(diameter)) mm. Kies dezelfde frees of bereken de banen opnieuw."
+      )
+    }
+    try Geometry.validate(layer.contours)
+    guard [.toolpath, .geometry, .drill].contains(layer.kind) else {
+      throw CAMError.invalid(
+        "Maak eerst gereedschapsbanen; ruwe koperpolygonen zijn geen freesbanen.")
+    }
+    guard layer.kind != .drill || !layer.drills.isEmpty else {
+      throw CAMError.invalid("Geen boorgaten.")
+    }
+    if layer.kind == .drill {
+      let dias = Set(layer.drills.map { number($0.diameter) })
+      guard dias.count == 1 else {
+        throw CAMError.invalid(
+          "Deze boorlaag heeft meerdere diameters. Splits deze eerst per boor; één bestand gebruikt één gereedschap."
+        )
+      }
+      guard layer.drills.allSatisfy({ $0.end == nil }) else {
+        throw CAMError.invalid("Slots moeten met Hole milling worden gefreesd.")
+      }
+      guard abs(layer.drills[0].diameter - s.diameter) < 0.0001 else {
+        throw CAMError.invalid(
+          "Gereedschapsdiameter moet overeenkomen met de boorgaten (\(number(layer.drills[0].diameter)) mm)."
+        )
+      }
+    }
+    let f = s.units.factor
+    func n(_ v: Double) -> String { number(v / f) }
+    let paths = optimized(layer.contours)
+    guard layer.kind == .drill || !paths.isEmpty else {
+      throw CAMError.invalid("Geen gereedschapsbanen om te exporteren.")
+    }
+    var code = [
+      "(Cupria - \(s.post.rawValue))", "(Tool diameter \(number(s.diameter)) mm)",
+      s.units == .mm ? "G21" : "G20", "G90", "G17", "G94", "G54", "G0 Z\(n(s.safeZ))",
+      "M3 S\(s.spindle)",
+    ]
+    let count = Int(ceil(abs(s.depth) / s.stepDown))
+    let depths = (1...count).map { max(s.depth, -Double($0) * s.stepDown) }
+    var preview: [Contour] = []
+    if layer.kind == .drill {
+      for drill in layer.drills {
+        code += ["G0 Z\(n(s.safeZ))", "G0 X\(n(drill.position.x)) Y\(n(drill.position.y))"]
+        for depth in depths { code += ["G1 Z\(n(depth)) F\(n(s.plunge))", "G0 Z\(n(s.safeZ))"] }
+        preview.append(.circle(center: drill.position, radius: drill.diameter / 2))
+      }
+    } else {
+      for p in paths {
+        guard let first = p.points.first else { continue }
+        for depth in depths {
+          code += [
+            "G0 Z\(n(s.safeZ))", "G0 X\(n(first.x)) Y\(n(first.y))",
+            "G1 Z\(n(depth)) F\(n(s.plunge))",
+          ]
+          for point in p.points.dropFirst() {
+            code.append("G1 X\(n(point.x)) Y\(n(point.y)) F\(n(s.feed))")
+          }
+          if p.closed { code.append("G1 X\(n(first.x)) Y\(n(first.y)) F\(n(s.feed))") }
+          code.append("G0 Z\(n(s.safeZ))")
+        }
+        preview.append(p)
+      }
+    }
+    code += ["G0 Z\(n(s.safeZ))", "M5", "M2"]
+    var result = Layer(name: layer.name + " · CNC", kind: .cnc, contours: preview)
+    result.toolDiameter = s.diameter
+    result.gcode = code.joined(separator: "\n") + "\n"
+    return result
+  }
+  public static func splitDrills(_ layer: Layer) -> [Layer] {
+    let groups = Dictionary(grouping: layer.drills) { number($0.diameter) }
+    return groups.keys.sorted().map {
+      Layer(name: layer.name + " · Ø" + $0, kind: .drill, drills: groups[$0]!)
+    }
+  }
+  public static func fiducials(_ layer: Layer, diameter: Double, margin: Double) throws -> Layer {
+    guard diameter > 0, margin >= 0, diameter.isFinite, margin.isFinite else {
+      throw CAMError.invalid("Ongeldige fiducial-afmetingen.")
+    }
+    let b = layer.bounds.expanded(margin)
+    return Layer(
+      name: "Fiducials", kind: .copper,
+      contours: [Point(b.minX, b.minY), Point(b.maxX, b.minY), Point(b.minX, b.maxY)].map {
+        .circle(center: $0, radius: diameter / 2)
+      })
+  }
+}

@@ -1,0 +1,356 @@
+Another instance of SwiftPM is already running using '<local-workspace>/outputs/Cupria/app/.build', waiting until that process has finished execution...Building for debugging...
+[0/12] Write sources
+[2/12] Write CopperChecks-entitlement.plist
+[3/12] Write swift-version--1AB21518FC5DEDBE.txt
+[4/12] Compiling CClipper bridge.cpp
+[4/12] Compiling CClipper clipper.offset.cpp
+[5/12] Compiling CClipper clipper.triangulation.cpp
+[5/12] Compiling CClipper clipper.rectclip.cpp
+[8/12] Compiling CClipper clipper.engine.cpp
+[10/20] Compiling CopperCore Excellon.swift
+[11/20] Compiling CopperCore Export.swift
+[12/20] Compiling CopperCore Interchange.swift
+[13/20] Compiling CopperCore Geometry.swift
+[14/20] Compiling CopperCore Gerber.swift
+[15/20] Emitting module CopperCore
+[16/20] Compiling CopperCore Model.swift
+[17/20] Compiling CopperCore CAM.swift
+[18/22] Emitting module CopperChecks
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:426:29: warning: no calls to throwing functions occur within 'try' expression
+424 | ("testGerberRegion", { try suite.testGerberRegion() }),
+425 | ("testGerberArc", { try suite.testGerberArc() }),
+426 | ("testGerberRejectMacro", { try suite.testGerberRejectMacro() }),
+    |                             `- warning: no calls to throwing functions occur within 'try' expression
+427 | ("testGerberRejectMissingUnits", { try suite.testGerberRejectMissingUnits() }),
+428 | ("testGerberRejectTransform", { try suite.testGerberRejectTransform() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:427:36: warning: no calls to throwing functions occur within 'try' expression
+425 | ("testGerberArc", { try suite.testGerberArc() }),
+426 | ("testGerberRejectMacro", { try suite.testGerberRejectMacro() }),
+427 | ("testGerberRejectMissingUnits", { try suite.testGerberRejectMissingUnits() }),
+    |                                    `- warning: no calls to throwing functions occur within 'try' expression
+428 | ("testGerberRejectTransform", { try suite.testGerberRejectTransform() }),
+429 | ("testExcellonCoordinates", { try suite.testExcellonCoordinates() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:428:33: warning: no calls to throwing functions occur within 'try' expression
+426 | ("testGerberRejectMacro", { try suite.testGerberRejectMacro() }),
+427 | ("testGerberRejectMissingUnits", { try suite.testGerberRejectMissingUnits() }),
+428 | ("testGerberRejectTransform", { try suite.testGerberRejectTransform() }),
+    |                                 `- warning: no calls to throwing functions occur within 'try' expression
+429 | ("testExcellonCoordinates", { try suite.testExcellonCoordinates() }),
+430 | ("testExcellonSlots", { try suite.testExcellonSlots() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:432:26: warning: no calls to throwing functions occur within 'try' expression
+430 | ("testExcellonSlots", { try suite.testExcellonSlots() }),
+431 | ("testExcellonInchDecimals", { try suite.testExcellonInchDecimals() }),
+432 | ("testUndefinedDrill", { try suite.testUndefinedDrill() }),
+    |                          `- warning: no calls to throwing functions occur within 'try' expression
+433 | ("testUnion", { try suite.testUnion() }),
+434 | ("testDifference", { try suite.testDifference() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:440:31: warning: no calls to throwing functions occur within 'try' expression
+438 | ("testPocketTermination", { try suite.testPocketTermination() }),
+439 | ("testPanelSpacing", { try suite.testPanelSpacing() }),
+440 | ("testPanelRejectNegative", { try suite.testPanelRejectNegative() }),
+    |                               `- warning: no calls to throwing functions occur within 'try' expression
+441 | ("testMultiPassGCode", { try suite.testMultiPassGCode() }),
+442 | ("testSafeRapidOrdering", { try suite.testSafeRapidOrdering() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:444:32: warning: no calls to throwing functions occur within 'try' expression
+442 | ("testSafeRapidOrdering", { try suite.testSafeRapidOrdering() }),
+443 | ("testInchGCode", { try suite.testInchGCode() }),
+444 | ("testRejectRawCopperGCode", { try suite.testRejectRawCopperGCode() }),
+    |                                `- warning: no calls to throwing functions occur within 'try' expression
+445 | ("testRejectWrongDrill", { try suite.testRejectWrongDrill() }),
+446 | ("testDrillGCode", { try suite.testDrillGCode() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:445:28: warning: no calls to throwing functions occur within 'try' expression
+443 | ("testInchGCode", { try suite.testInchGCode() }),
+444 | ("testRejectRawCopperGCode", { try suite.testRejectRawCopperGCode() }),
+445 | ("testRejectWrongDrill", { try suite.testRejectWrongDrill() }),
+    |                            `- warning: no calls to throwing functions occur within 'try' expression
+446 | ("testDrillGCode", { try suite.testDrillGCode() }),
+447 | ("testProjectRoundTrip", { try suite.testProjectRoundTrip() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:448:32: warning: no calls to throwing functions occur within 'try' expression
+446 | ("testDrillGCode", { try suite.testDrillGCode() }),
+447 | ("testProjectRoundTrip", { try suite.testProjectRoundTrip() }),
+448 | ("testFutureProjectVersion", { try suite.testFutureProjectVersion() }),
+    |                                `- warning: no calls to throwing functions occur within 'try' expression
+449 | ("testGerberExportRoundtrip", { try suite.testGerberExportRoundtrip() }),
+450 | ("testExcellonExportRoundtrip", { try suite.testExcellonExportRoundtrip() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:453:30: warning: no calls to throwing functions occur within 'try' expression
+451 | ("testDXFExportRoundtrip", { try suite.testDXFExportRoundtrip() }),
+452 | ("testSVGPhysicalDimensions", { try suite.testSVGPhysicalDimensions() }),
+453 | ("testSVGRejectTransform", { try suite.testSVGRejectTransform() }),
+    |                              `- warning: no calls to throwing functions occur within 'try' expression
+454 | ("testGCodePreview", { try suite.testGCodePreview() }),
+455 | ("testGCodeRejectUnknown", { try suite.testGCodeRejectUnknown() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:455:30: warning: no calls to throwing functions occur within 'try' expression
+453 | ("testSVGRejectTransform", { try suite.testSVGRejectTransform() }),
+454 | ("testGCodePreview", { try suite.testGCodePreview() }),
+455 | ("testGCodeRejectUnknown", { try suite.testGCodeRejectUnknown() }),
+    |                              `- warning: no calls to throwing functions occur within 'try' expression
+456 | ("testValidationNaN", { try suite.testValidationNaN() }),
+457 | ("testValidationZeroOverlapStep", { try suite.testValidationZeroOverlapStep() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:456:25: warning: no calls to throwing functions occur within 'try' expression
+454 | ("testGCodePreview", { try suite.testGCodePreview() }),
+455 | ("testGCodeRejectUnknown", { try suite.testGCodeRejectUnknown() }),
+456 | ("testValidationNaN", { try suite.testValidationNaN() }),
+    |                         `- warning: no calls to throwing functions occur within 'try' expression
+457 | ("testValidationZeroOverlapStep", { try suite.testValidationZeroOverlapStep() }),
+458 | ("testRotationPreservesArea", { try suite.testRotationPreservesArea() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:457:37: warning: no calls to throwing functions occur within 'try' expression
+455 | ("testGCodeRejectUnknown", { try suite.testGCodeRejectUnknown() }),
+456 | ("testValidationNaN", { try suite.testValidationNaN() }),
+457 | ("testValidationZeroOverlapStep", { try suite.testValidationZeroOverlapStep() }),
+    |                                     `- warning: no calls to throwing functions occur within 'try' expression
+458 | ("testRotationPreservesArea", { try suite.testRotationPreservesArea() }),
+459 | ("testArcRadiusMismatch", { try suite.testArcRadiusMismatch() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:459:29: warning: no calls to throwing functions occur within 'try' expression
+457 | ("testValidationZeroOverlapStep", { try suite.testValidationZeroOverlapStep() }),
+458 | ("testRotationPreservesArea", { try suite.testRotationPreservesArea() }),
+459 | ("testArcRadiusMismatch", { try suite.testArcRadiusMismatch() }),
+    |                             `- warning: no calls to throwing functions occur within 'try' expression
+460 | ("testMillDrills", { try suite.testMillDrills() }),
+461 | ("testExcellonExplicitFormatSurvivesUnits", { try suite.testExcellonExplicitFormatSurvivesUnits() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:465:40: warning: no calls to throwing functions occur within 'try' expression
+463 | ("testChangedCutterRejected", { try suite.testChangedCutterRejected() }),
+464 | ("testToolDiameterProjectRoundtrip", { try suite.testToolDiameterProjectRoundtrip() }),
+465 | ("testHollowApertureStrokeRejected", { try suite.testHollowApertureStrokeRejected() }),
+    |                                        `- warning: no calls to throwing functions occur within 'try' expression
+466 | ("testDuplicateLayerIDsRejected", { try suite.testDuplicateLayerIDsRejected() }),
+467 | ("testIntersection", { try suite.testIntersection() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:469:26: warning: no calls to throwing functions occur within 'try' expression
+467 | ("testIntersection", { try suite.testIntersection() }),
+468 | ("testFiducials", { try suite.testFiducials() }),
+469 | ("testDrillSplitting", { try suite.testDrillSplitting() }),
+    |                          `- warning: no calls to throwing functions occur within 'try' expression
+470 | ("testClearingAvoidsCopper", { try suite.testClearingAvoidsCopper() }),
+471 | ("testCutoutToolCompensation", { try suite.testCutoutToolCompensation() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:473:40: warning: no calls to throwing functions occur within 'try' expression
+471 | ("testCutoutToolCompensation", { try suite.testCutoutToolCompensation() }),
+472 | ("testSlotMillingClearsCentre", { try suite.testSlotMillingClearsCentre() }),
+473 | ("testSimplificationRetainsCorners", { try suite.testSimplificationRetainsCorners() }),
+    |                                        `- warning: no calls to throwing functions occur within 'try' expression
+474 | ("testPanelCNCInvalidatesProgram", { try suite.testPanelCNCInvalidatesProgram() }),
+475 | ("testLinuxCNCOutput", { try suite.testLinuxCNCOutput() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:476:28: warning: no calls to throwing functions occur within 'try' expression
+474 | ("testPanelCNCInvalidatesProgram", { try suite.testPanelCNCInvalidatesProgram() }),
+475 | ("testLinuxCNCOutput", { try suite.testLinuxCNCOutput() }),
+476 | ("testDXFRejectsBulges", { try suite.testDXFRejectsBulges() }),
+    |                            `- warning: no calls to throwing functions occur within 'try' expression
+477 | ("testGerberPolygonAndObround", { try suite.testGerberPolygonAndObround() }),
+478 | ("testSVGExportRoundtrip", { try suite.testSVGExportRoundtrip() }),
+[19/22] Compiling CopperChecks main.swift
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:426:29: warning: no calls to throwing functions occur within 'try' expression
+424 | ("testGerberRegion", { try suite.testGerberRegion() }),
+425 | ("testGerberArc", { try suite.testGerberArc() }),
+426 | ("testGerberRejectMacro", { try suite.testGerberRejectMacro() }),
+    |                             `- warning: no calls to throwing functions occur within 'try' expression
+427 | ("testGerberRejectMissingUnits", { try suite.testGerberRejectMissingUnits() }),
+428 | ("testGerberRejectTransform", { try suite.testGerberRejectTransform() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:427:36: warning: no calls to throwing functions occur within 'try' expression
+425 | ("testGerberArc", { try suite.testGerberArc() }),
+426 | ("testGerberRejectMacro", { try suite.testGerberRejectMacro() }),
+427 | ("testGerberRejectMissingUnits", { try suite.testGerberRejectMissingUnits() }),
+    |                                    `- warning: no calls to throwing functions occur within 'try' expression
+428 | ("testGerberRejectTransform", { try suite.testGerberRejectTransform() }),
+429 | ("testExcellonCoordinates", { try suite.testExcellonCoordinates() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:428:33: warning: no calls to throwing functions occur within 'try' expression
+426 | ("testGerberRejectMacro", { try suite.testGerberRejectMacro() }),
+427 | ("testGerberRejectMissingUnits", { try suite.testGerberRejectMissingUnits() }),
+428 | ("testGerberRejectTransform", { try suite.testGerberRejectTransform() }),
+    |                                 `- warning: no calls to throwing functions occur within 'try' expression
+429 | ("testExcellonCoordinates", { try suite.testExcellonCoordinates() }),
+430 | ("testExcellonSlots", { try suite.testExcellonSlots() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:432:26: warning: no calls to throwing functions occur within 'try' expression
+430 | ("testExcellonSlots", { try suite.testExcellonSlots() }),
+431 | ("testExcellonInchDecimals", { try suite.testExcellonInchDecimals() }),
+432 | ("testUndefinedDrill", { try suite.testUndefinedDrill() }),
+    |                          `- warning: no calls to throwing functions occur within 'try' expression
+433 | ("testUnion", { try suite.testUnion() }),
+434 | ("testDifference", { try suite.testDifference() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:440:31: warning: no calls to throwing functions occur within 'try' expression
+438 | ("testPocketTermination", { try suite.testPocketTermination() }),
+439 | ("testPanelSpacing", { try suite.testPanelSpacing() }),
+440 | ("testPanelRejectNegative", { try suite.testPanelRejectNegative() }),
+    |                               `- warning: no calls to throwing functions occur within 'try' expression
+441 | ("testMultiPassGCode", { try suite.testMultiPassGCode() }),
+442 | ("testSafeRapidOrdering", { try suite.testSafeRapidOrdering() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:444:32: warning: no calls to throwing functions occur within 'try' expression
+442 | ("testSafeRapidOrdering", { try suite.testSafeRapidOrdering() }),
+443 | ("testInchGCode", { try suite.testInchGCode() }),
+444 | ("testRejectRawCopperGCode", { try suite.testRejectRawCopperGCode() }),
+    |                                `- warning: no calls to throwing functions occur within 'try' expression
+445 | ("testRejectWrongDrill", { try suite.testRejectWrongDrill() }),
+446 | ("testDrillGCode", { try suite.testDrillGCode() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:445:28: warning: no calls to throwing functions occur within 'try' expression
+443 | ("testInchGCode", { try suite.testInchGCode() }),
+444 | ("testRejectRawCopperGCode", { try suite.testRejectRawCopperGCode() }),
+445 | ("testRejectWrongDrill", { try suite.testRejectWrongDrill() }),
+    |                            `- warning: no calls to throwing functions occur within 'try' expression
+446 | ("testDrillGCode", { try suite.testDrillGCode() }),
+447 | ("testProjectRoundTrip", { try suite.testProjectRoundTrip() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:448:32: warning: no calls to throwing functions occur within 'try' expression
+446 | ("testDrillGCode", { try suite.testDrillGCode() }),
+447 | ("testProjectRoundTrip", { try suite.testProjectRoundTrip() }),
+448 | ("testFutureProjectVersion", { try suite.testFutureProjectVersion() }),
+    |                                `- warning: no calls to throwing functions occur within 'try' expression
+449 | ("testGerberExportRoundtrip", { try suite.testGerberExportRoundtrip() }),
+450 | ("testExcellonExportRoundtrip", { try suite.testExcellonExportRoundtrip() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:453:30: warning: no calls to throwing functions occur within 'try' expression
+451 | ("testDXFExportRoundtrip", { try suite.testDXFExportRoundtrip() }),
+452 | ("testSVGPhysicalDimensions", { try suite.testSVGPhysicalDimensions() }),
+453 | ("testSVGRejectTransform", { try suite.testSVGRejectTransform() }),
+    |                              `- warning: no calls to throwing functions occur within 'try' expression
+454 | ("testGCodePreview", { try suite.testGCodePreview() }),
+455 | ("testGCodeRejectUnknown", { try suite.testGCodeRejectUnknown() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:455:30: warning: no calls to throwing functions occur within 'try' expression
+453 | ("testSVGRejectTransform", { try suite.testSVGRejectTransform() }),
+454 | ("testGCodePreview", { try suite.testGCodePreview() }),
+455 | ("testGCodeRejectUnknown", { try suite.testGCodeRejectUnknown() }),
+    |                              `- warning: no calls to throwing functions occur within 'try' expression
+456 | ("testValidationNaN", { try suite.testValidationNaN() }),
+457 | ("testValidationZeroOverlapStep", { try suite.testValidationZeroOverlapStep() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:456:25: warning: no calls to throwing functions occur within 'try' expression
+454 | ("testGCodePreview", { try suite.testGCodePreview() }),
+455 | ("testGCodeRejectUnknown", { try suite.testGCodeRejectUnknown() }),
+456 | ("testValidationNaN", { try suite.testValidationNaN() }),
+    |                         `- warning: no calls to throwing functions occur within 'try' expression
+457 | ("testValidationZeroOverlapStep", { try suite.testValidationZeroOverlapStep() }),
+458 | ("testRotationPreservesArea", { try suite.testRotationPreservesArea() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:457:37: warning: no calls to throwing functions occur within 'try' expression
+455 | ("testGCodeRejectUnknown", { try suite.testGCodeRejectUnknown() }),
+456 | ("testValidationNaN", { try suite.testValidationNaN() }),
+457 | ("testValidationZeroOverlapStep", { try suite.testValidationZeroOverlapStep() }),
+    |                                     `- warning: no calls to throwing functions occur within 'try' expression
+458 | ("testRotationPreservesArea", { try suite.testRotationPreservesArea() }),
+459 | ("testArcRadiusMismatch", { try suite.testArcRadiusMismatch() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:459:29: warning: no calls to throwing functions occur within 'try' expression
+457 | ("testValidationZeroOverlapStep", { try suite.testValidationZeroOverlapStep() }),
+458 | ("testRotationPreservesArea", { try suite.testRotationPreservesArea() }),
+459 | ("testArcRadiusMismatch", { try suite.testArcRadiusMismatch() }),
+    |                             `- warning: no calls to throwing functions occur within 'try' expression
+460 | ("testMillDrills", { try suite.testMillDrills() }),
+461 | ("testExcellonExplicitFormatSurvivesUnits", { try suite.testExcellonExplicitFormatSurvivesUnits() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:465:40: warning: no calls to throwing functions occur within 'try' expression
+463 | ("testChangedCutterRejected", { try suite.testChangedCutterRejected() }),
+464 | ("testToolDiameterProjectRoundtrip", { try suite.testToolDiameterProjectRoundtrip() }),
+465 | ("testHollowApertureStrokeRejected", { try suite.testHollowApertureStrokeRejected() }),
+    |                                        `- warning: no calls to throwing functions occur within 'try' expression
+466 | ("testDuplicateLayerIDsRejected", { try suite.testDuplicateLayerIDsRejected() }),
+467 | ("testIntersection", { try suite.testIntersection() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:469:26: warning: no calls to throwing functions occur within 'try' expression
+467 | ("testIntersection", { try suite.testIntersection() }),
+468 | ("testFiducials", { try suite.testFiducials() }),
+469 | ("testDrillSplitting", { try suite.testDrillSplitting() }),
+    |                          `- warning: no calls to throwing functions occur within 'try' expression
+470 | ("testClearingAvoidsCopper", { try suite.testClearingAvoidsCopper() }),
+471 | ("testCutoutToolCompensation", { try suite.testCutoutToolCompensation() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:473:40: warning: no calls to throwing functions occur within 'try' expression
+471 | ("testCutoutToolCompensation", { try suite.testCutoutToolCompensation() }),
+472 | ("testSlotMillingClearsCentre", { try suite.testSlotMillingClearsCentre() }),
+473 | ("testSimplificationRetainsCorners", { try suite.testSimplificationRetainsCorners() }),
+    |                                        `- warning: no calls to throwing functions occur within 'try' expression
+474 | ("testPanelCNCInvalidatesProgram", { try suite.testPanelCNCInvalidatesProgram() }),
+475 | ("testLinuxCNCOutput", { try suite.testLinuxCNCOutput() }),
+
+<local-workspace>/outputs/Cupria/app/Checks/main.swift:476:28: warning: no calls to throwing functions occur within 'try' expression
+474 | ("testPanelCNCInvalidatesProgram", { try suite.testPanelCNCInvalidatesProgram() }),
+475 | ("testLinuxCNCOutput", { try suite.testLinuxCNCOutput() }),
+476 | ("testDXFRejectsBulges", { try suite.testDXFRejectsBulges() }),
+    |                            `- warning: no calls to throwing functions occur within 'try' expression
+477 | ("testGerberPolygonAndObround", { try suite.testGerberPolygonAndObround() }),
+478 | ("testSVGExportRoundtrip", { try suite.testSVGExportRoundtrip() }),
+[19/22] Write Objects.LinkFileList
+[20/22] Linking CopperChecks
+[21/22] Applying CopperChecks
+Build of product 'CopperChecks' complete! (18.94s)
+PASS testGerberDimensions 
+PASS testGerberClearPolarity 
+PASS testGerberHole 
+PASS testGerberInches 
+PASS testGerberStepRepeat 
+PASS testGerberRegion 
+PASS testGerberArc 
+PASS testGerberRejectMacro 
+PASS testGerberRejectMissingUnits 
+PASS testGerberRejectTransform 
+PASS testExcellonCoordinates 
+PASS testExcellonSlots 
+PASS testExcellonInchDecimals 
+PASS testUndefinedDrill 
+PASS testUnion 
+PASS testDifference 
+PASS testOffsetHole 
+PASS testIsolation 
+PASS testTabs 
+PASS testPocketTermination 
+PASS testPanelSpacing 
+PASS testPanelRejectNegative 
+PASS testMultiPassGCode 
+PASS testSafeRapidOrdering 
+PASS testInchGCode 
+PASS testRejectRawCopperGCode 
+PASS testRejectWrongDrill 
+PASS testDrillGCode 
+PASS testProjectRoundTrip 
+PASS testFutureProjectVersion 
+PASS testGerberExportRoundtrip 
+PASS testExcellonExportRoundtrip 
+PASS testDXFExportRoundtrip 
+PASS testSVGPhysicalDimensions 
+PASS testSVGRejectTransform 
+PASS testGCodePreview 
+PASS testGCodeRejectUnknown 
+PASS testValidationNaN 
+PASS testValidationZeroOverlapStep 
+PASS testRotationPreservesArea 
+PASS testArcRadiusMismatch 
+PASS testMillDrills 
+PASS testExcellonExplicitFormatSurvivesUnits 
+PASS testSlotBounds 
+PASS testChangedCutterRejected 
+PASS testToolDiameterProjectRoundtrip 
+PASS testHollowApertureStrokeRejected 
+PASS testDuplicateLayerIDsRejected 
+PASS testIntersection 
+PASS testFiducials 
+PASS testDrillSplitting 
+PASS testClearingAvoidsCopper 
+PASS testCutoutToolCompensation 
+PASS testSlotMillingClearsCentre 
+PASS testSimplificationRetainsCorners 
+PASS testPanelCNCInvalidatesProgram 
+PASS testLinuxCNCOutput 
+PASS testDXFRejectsBulges 
+PASS testGerberPolygonAndObround 
+PASS testSVGExportRoundtrip 
+PASS testGCodeExportRoundtrip 
+PASS testReferenceArtifacts 
+62/62 checks; 0 assertion failures

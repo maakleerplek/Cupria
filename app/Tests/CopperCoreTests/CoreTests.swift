@@ -1,0 +1,404 @@
+import XCTest
+
+@testable import CopperCore
+
+final class CoreTests: XCTestCase {
+  let gerber = """
+    %FSLAX24Y24*%
+    %MOMM*%
+    %ADD10C,0.500*%
+    %ADD11C,2.000*%
+    D10*X000000Y000000D02*X200000Y000000D01*X200000Y100000D01*X000000Y100000D01*X000000Y000000D01*
+    D11*X050000Y050000D03*X150000Y050000D03*M02*
+    """
+  let drill =
+    "M48\n;FILE_FORMAT=3:3\nMETRIC,LZ\nT01C0.8\n%\nT01\nX005000Y005000\nX015000Y005000\nM30"
+  func board() throws -> Layer { try GerberParser.parse(gerber) }
+  func testGerberDimensions() throws {
+    let l = try board()
+    XCTAssertEqual(l.bounds.width, 20.5, accuracy: 0.001)
+    XCTAssertEqual(l.bounds.height, 10.5, accuracy: 0.001)
+    XCTAssertTrue(Geometry.contains(Point(5, 5), in: l.contours))
+    XCTAssertFalse(Geometry.contains(Point(10, 5), in: l.contours))
+  }
+  func testGerberClearPolarity() throws {
+    let l = try GerberParser.parse(
+      "%FSLAX24Y24*%%MOMM*%%ADD10C,4*%%ADD11C,2*%D10*X0Y0D03*%LPC*%D11*X0Y0D03*M02*")
+    XCTAssertFalse(Geometry.contains(Point(0, 0), in: l.contours))
+    XCTAssertTrue(Geometry.contains(Point(1.5, 0), in: l.contours))
+  }
+  func testGerberHole() throws {
+    let l = try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%ADD10C,4X2*%D10*X0Y0D03*M02*")
+    XCTAssertFalse(Geometry.contains(Point(0, 0), in: l.contours))
+    XCTAssertEqual(l.area, 3 * .pi, accuracy: 0.03)
+  }
+  func testGerberInches() throws {
+    let l = try GerberParser.parse("%FSLAX24Y24*%%MOIN*%%ADD10C,0.1*%D10*X010000Y010000D03*M02*")
+    XCTAssertEqual(l.bounds.center.x, 25.4, accuracy: 0.001)
+    XCTAssertEqual(l.bounds.width, 2.54, accuracy: 0.001)
+  }
+  func testGerberStepRepeat() throws {
+    let l = try GerberParser.parse(
+      "%FSLAX24Y24*%%MOMM*%%ADD10C,1*%%SRX2Y2I10J20*%D10*X0Y0D03*%SR*%M02*")
+    XCTAssertEqual(l.contours.count, 4)
+    XCTAssertEqual(l.bounds.width, 11, accuracy: 0.001)
+    XCTAssertEqual(l.bounds.height, 21, accuracy: 0.001)
+  }
+  func testGerberRegion() throws {
+    let l = try GerberParser.parse(
+      "%FSLAX24Y24*%%MOMM*%G36*X0Y0D02*X100000Y0D01*X100000Y100000D01*X0Y100000D01*X0Y0D01*G37*M02*"
+    )
+    XCTAssertEqual(l.area, 100, accuracy: 0.001)
+  }
+  func testGerberArc() throws {
+    let l = try GerberParser.parse(
+      "%FSLAX24Y24*%%MOMM*%%ADD10C,0.2*%D10*G75*X100000Y0D02*G03X0Y100000I-100000J0D01*M02*")
+    XCTAssertEqual(l.follow[0].length, 5 * .pi, accuracy: 0.01)
+  }
+  func testGerberRejectMacro() {
+    XCTAssertThrowsError(try GerberParser.parse("%AMFOO*1,1,1,0,0*%"))
+  }
+  func testGerberRejectMissingUnits() {
+    XCTAssertThrowsError(try GerberParser.parse("%FSLAX24Y24*%%ADD10C,1*%D10*X0Y0D03*M02*"))
+  }
+  func testGerberRejectTransform() {
+    XCTAssertThrowsError(try GerberParser.parse("%MOMM*%%LR90*%"))
+  }
+  func testExcellonCoordinates() throws {
+    let l = try ExcellonParser.parse(drill)
+    XCTAssertEqual(l.drills.count, 2)
+    XCTAssertEqual(l.drills[0].position, Point(5, 5))
+    XCTAssertEqual(l.drills[0].diameter, 0.8)
+  }
+  func testExcellonSlots() throws {
+    let l = try ExcellonParser.parse(
+      drill.replacingOccurrences(of: "X005000Y005000", with: "X005000Y005000G85X010000Y005000"))
+    XCTAssertEqual(l.drills[0].end, Point(10, 5))
+  }
+  func testExcellonInchDecimals() throws {
+    let l = try ExcellonParser.parse("M48\nINCH,LZ\nT1C0.0315\n%\nT1\nX1.0Y0.5\nM30")
+    XCTAssertEqual(l.drills[0].position, Point(25.4, 12.7))
+  }
+  func testUndefinedDrill() {
+    XCTAssertThrowsError(try ExcellonParser.parse("M48\nMETRIC,LZ\n%\nT9\nX1Y2\nM30"))
+  }
+  func testUnion() throws {
+    let a = Bounds(minX: 0, minY: 0, maxX: 10, maxY: 10).polygon
+    let b = Bounds(minX: 5, minY: 0, maxX: 15, maxY: 10).polygon
+    let out = try Geometry.boolean([a], [b])
+    XCTAssertEqual(out.reduce(0) { $0 + $1.signedArea }, 150, accuracy: 0.001)
+  }
+  func testDifference() throws {
+    let a = Bounds(minX: 0, minY: 0, maxX: 10, maxY: 10).polygon
+    let b = Bounds(minX: 2, minY: 2, maxX: 8, maxY: 8).polygon
+    let out = try Geometry.boolean([a], [b], operation: 3)
+    XCTAssertEqual(out.reduce(0) { $0 + $1.signedArea }, 64, accuracy: 0.001)
+    XCTAssertFalse(Geometry.contains(Point(5, 5), in: out))
+  }
+  func testOffsetHole() throws {
+    let l = try board()
+    let expanded = try Geometry.offset(l.contours, by: 0.1)
+    XCTAssertEqual(Geometry.bounds(expanded).width, 20.7, accuracy: 0.005)
+  }
+  func testIsolation() throws {
+    let l = try board()
+    var s = Machining()
+    s.passes = 2
+    let out = try CAM.isolation(l, settings: s)
+    XCTAssertEqual(out.kind, .toolpath)
+    XCTAssertEqual(out.bounds.width, 20.98, accuracy: 0.01)
+    XCTAssertGreaterThan(out.contours.count, l.contours.count)
+  }
+  func testTabs() throws {
+    let l = try board()
+    var s = Machining()
+    s.diameter = 1
+    s.tabWidth = 2
+    let out = try CAM.cutout(l, settings: s, tabs: true)
+    XCTAssertEqual(out.contours.count, 4)
+    XCTAssertTrue(out.contours.allSatisfy { !$0.closed })
+  }
+  func testPocketTermination() throws {
+    let l = Layer(
+      name: "square", kind: .geometry,
+      contours: [Bounds(minX: 0, minY: 0, maxX: 10, maxY: 10).polygon])
+    var s = Machining()
+    s.diameter = 2
+    s.overlap = 0.5
+    let p = try CAM.pocket(l, settings: s, clearCopper: false)
+    XCTAssertEqual(p.contours.count, 4)
+    XCTAssertEqual(p.bounds.width, 8, accuracy: 0.01)
+  }
+  func testPanelSpacing() throws {
+    let l = try board()
+    let p = try CAM.panel(l, columns: 3, rows: 2, gap: 2)
+    XCTAssertEqual(p.bounds.width, 65.5, accuracy: 0.001)
+    XCTAssertEqual(p.bounds.height, 23, accuracy: 0.001)
+  }
+  func testPanelRejectNegative() {
+    XCTAssertThrowsError(
+      try CAM.panel(Layer(name: "x", kind: .geometry), columns: -1, rows: 2, gap: 1))
+  }
+  func testMultiPassGCode() throws {
+    let l = Layer(
+      name: "line", kind: .toolpath,
+      contours: [Contour([Point(0, 0), Point(10, 0)], closed: false)])
+    var s = Machining()
+    s.depth = -1
+    s.stepDown = 0.4
+    let code = try XCTUnwrap(CAM.gcode(l, settings: s).gcode)
+    XCTAssertTrue(code.contains("Z-0.4000"))
+    XCTAssertTrue(code.contains("Z-0.8000"))
+    XCTAssertTrue(code.contains("Z-1.0000"))
+    XCTAssertTrue(code.hasSuffix("M5\nM2\n"))
+    XCTAssertFalse(code.contains("nan"))
+  }
+  func testSafeRapidOrdering() throws {
+    let l = try CAM.isolation(board(), settings: Machining())
+    let code = try XCTUnwrap(CAM.gcode(l, settings: Machining()).gcode)
+    let lines = code.components(separatedBy: "\n")
+    for i in lines.indices where lines[i].hasPrefix("G0 X") {
+      XCTAssertTrue(lines[i - 1].hasPrefix("G0 Z2.0000"))
+    }
+  }
+  func testInchGCode() throws {
+    var s = Machining()
+    s.units = .inch
+    let l = Layer(
+      name: "line", kind: .toolpath,
+      contours: [Contour([Point(0, 0), Point(25.4, 0)], closed: false)])
+    let code = try XCTUnwrap(CAM.gcode(l, settings: s).gcode)
+    XCTAssertTrue(code.contains("G20"))
+    XCTAssertTrue(code.contains("X1.0000"))
+  }
+  func testRejectRawCopperGCode() {
+    XCTAssertThrowsError(try CAM.gcode(board(), settings: Machining()))
+  }
+  func testRejectWrongDrill() {
+    XCTAssertThrowsError(try CAM.gcode(ExcellonParser.parse(drill), settings: Machining()))
+  }
+  func testDrillGCode() throws {
+    var s = Machining()
+    s.diameter = 0.8
+    let l = try CAM.gcode(ExcellonParser.parse(drill), settings: s)
+    XCTAssertTrue(l.gcode!.contains("X5.0000 Y5.0000"))
+  }
+  func testProjectRoundTrip() throws {
+    var p = Project()
+    p.layers = [try board(), try ExcellonParser.parse(drill)]
+    p.title = "Round trip"
+    let decoded = try Project.decode(p.encoded())
+    XCTAssertEqual(decoded, p)
+  }
+  func testFutureProjectVersion() {
+    var p = Project()
+    p.schema = 2
+    XCTAssertThrowsError(try Project.decode(p.encoded()))
+  }
+  func testGerberExportRoundtrip() throws {
+    let l = try board()
+    let r = try GerberParser.parse(Export.gerber(l))
+    XCTAssertEqual(l.area, r.area, accuracy: 0.01)
+    XCTAssertEqual(l.bounds.width, r.bounds.width, accuracy: 0.001)
+  }
+  func testExcellonExportRoundtrip() throws {
+    let l = try ExcellonParser.parse(drill)
+    let r = try ExcellonParser.parse(Export.excellon(l))
+    XCTAssertEqual(l.drills, r.drills)
+  }
+  func testDXFExportRoundtrip() throws {
+    let l = try board()
+    let r = try DXFParser.parse(Export.dxf(l))
+    XCTAssertEqual(l.bounds.width, r.bounds.width, accuracy: 0.001)
+  }
+  func testSVGPhysicalDimensions() throws {
+    let l = try SVGParser.parse(
+      "<svg width=\"20mm\" height=\"10mm\" viewBox=\"0 0 200 100\"><rect x=\"0\" y=\"0\" width=\"200\" height=\"100\"/></svg>"
+    )
+    XCTAssertEqual(l.bounds.width, 20, accuracy: 0.001)
+    XCTAssertEqual(l.bounds.height, 10, accuracy: 0.001)
+  }
+  func testSVGRejectTransform() {
+    XCTAssertThrowsError(
+      try SVGParser.parse("<svg><g transform=\"scale(2)\"><circle r=\"5\"/></g></svg>"))
+  }
+  func testGCodePreview() throws {
+    let p = try GCodeParser.parse(
+      "G21 G90\nG0 Z2\nG0 X0 Y0\nG1 Z-1\nG1 X10 Y0\nG1 X10 Y10\nG0 Z2\nM2")
+    XCTAssertEqual(p.contours.count, 1)
+    XCTAssertEqual(p.pathLength, 20, accuracy: 0.001)
+  }
+  func testGCodeRejectUnknown() { XCTAssertThrowsError(try GCodeParser.parse("G18\nG1 X10")) }
+  func testValidationNaN() {
+    var s = Machining()
+    s.feed = .nan
+    XCTAssertThrowsError(try s.validate())
+  }
+  func testValidationZeroOverlapStep() {
+    var s = Machining()
+    s.overlap = 1
+    XCTAssertThrowsError(try s.validate())
+  }
+  func testRotationPreservesArea() throws {
+    let l = try board()
+    let r = l.transformed { Point(-$0.y, $0.x) }
+    XCTAssertEqual(r.area, l.area, accuracy: 0.001)
+    XCTAssertEqual(r.bounds.height, l.bounds.width, accuracy: 0.001)
+  }
+  func testArcRadiusMismatch() {
+    XCTAssertThrowsError(
+      try Geometry.arc(from: Point(1, 0), to: Point(0, 2), center: Point(0, 0), clockwise: false))
+  }
+  func testMillDrills() throws {
+    let l = try ExcellonParser.parse(drill)
+    let result = try CAM.millDrills(l, settings: Machining())
+    XCTAssertEqual(result.contours.count, 8)
+    XCTAssertEqual(Geometry.bounds([result.contours[3]]).width, 0.6, accuracy: 0.001)
+  }
+
+  func testExcellonExplicitFormatSurvivesUnits() throws {
+    let l = try ExcellonParser.parse(
+      "M48\n;FILE_FORMAT=2:4\nMETRIC,LZ\nT1C0.8\n%\nT1\nX010000Y020000\nM30")
+    XCTAssertEqual(l.drills[0].position, Point(1, 2))
+  }
+  func testSlotBounds() throws {
+    let l = Layer(
+      name: "slot", kind: .drill, drills: [Drill(Point(0, 0), diameter: 2, end: Point(10, 0))])
+    XCTAssertEqual(l.bounds.width, 12, accuracy: 0.001)
+    XCTAssertEqual(l.bounds.height, 2, accuracy: 0.001)
+  }
+  func testChangedCutterRejected() throws {
+    let l = try CAM.isolation(board(), settings: Machining())
+    var s = Machining()
+    s.diameter = 0.4
+    XCTAssertThrowsError(try CAM.gcode(l, settings: s))
+  }
+  func testToolDiameterProjectRoundtrip() throws {
+    var p = Project()
+    p.layers = [try CAM.isolation(board(), settings: p.machining)]
+    let decoded = try Project.decode(p.encoded())
+    XCTAssertEqual(decoded.layers[0].toolDiameter, 0.2)
+  }
+  func testHollowApertureStrokeRejected() {
+    XCTAssertThrowsError(
+      try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%ADD10C,4X2*%D10*X0Y0D02*X100000Y0D01*M02*"))
+  }
+  func testDuplicateLayerIDsRejected() throws {
+    var p = Project()
+    let l = try board()
+    p.layers = [l, l]
+    XCTAssertThrowsError(try Project.decode(p.encoded()))
+  }
+  func testIntersection() throws {
+    let a = Bounds(minX: 0, minY: 0, maxX: 10, maxY: 10).polygon
+    let b = Bounds(minX: 5, minY: 0, maxX: 15, maxY: 10).polygon
+    let out = try Geometry.boolean([a], [b], operation: 1)
+    XCTAssertEqual(out.reduce(0) { $0 + $1.signedArea }, 50, accuracy: 0.001)
+  }
+  func testFiducials() throws {
+    let l = try CAM.fiducials(board(), diameter: 1, margin: 2)
+    XCTAssertEqual(l.contours.count, 3)
+    XCTAssertEqual(l.area, 3 * .pi / 4, accuracy: 0.005)
+  }
+  func testDrillSplitting() {
+    let l = Layer(
+      name: "d", kind: .drill,
+      drills: [
+        Drill(Point(0, 0), diameter: 1), Drill(Point(2, 2), diameter: 2),
+        Drill(Point(3, 3), diameter: 1),
+      ])
+    let parts = CAM.splitDrills(l)
+    XCTAssertEqual(parts.count, 2)
+    XCTAssertEqual(parts[0].drills.count, 2)
+  }
+  func testClearingAvoidsCopper() throws {
+    let l = Layer(
+      name: "c", kind: .copper, contours: [Bounds(minX: 0, minY: 0, maxX: 2, maxY: 2).polygon])
+    var s = Machining()
+    s.diameter = 0.5
+    s.margin = 1
+    let out = try CAM.pocket(l, settings: s, clearCopper: true)
+    XCTAssertTrue(!out.contours.isEmpty)
+    for p in out.contours.flatMap(\.points) { XCTAssertFalse(Geometry.contains(p, in: l.contours)) }
+  }
+  func testCutoutToolCompensation() throws {
+    let l = try board()
+    let out = try CAM.cutout(l, settings: Machining(), tabs: false)
+    XCTAssertEqual(out.bounds.width, 22.7, accuracy: 0.002)
+  }
+  func testSlotMillingClearsCentre() throws {
+    let l = Layer(
+      name: "slot", kind: .drill, drills: [Drill(Point(0, 0), diameter: 1, end: Point(10, 0))])
+    var s = Machining()
+    s.diameter = 0.4
+    let out = try CAM.millDrills(l, settings: s)
+    XCTAssertFalse(out.contours[0].closed)
+    XCTAssertEqual(out.contours[0].points, [Point(0, 0), Point(10, 0)])
+    XCTAssertEqual(out.bounds.height, 0.6, accuracy: 0.01)
+  }
+  func testSimplificationRetainsCorners() {
+    let c = Contour([Point(0, 0), Point(5, 0), Point(10, 0), Point(10, 10), Point(0, 10)])
+    let r = Geometry.simplified(c, tolerance: 0.01)
+    XCTAssertEqual(r.points.count, 4)
+    XCTAssertEqual(r.signedArea, 100, accuracy: 0.001)
+  }
+  func testPanelCNCInvalidatesProgram() throws {
+    let l = try CAM.gcode(CAM.isolation(board(), settings: Machining()), settings: Machining())
+    let p = try CAM.panel(l, columns: 2, rows: 2, gap: 2)
+    XCTAssertEqual(p.kind, .toolpath)
+    XCTAssertEqual(p.gcode, nil)
+    XCTAssertEqual(p.toolDiameter, 0.2)
+  }
+  func testLinuxCNCOutput() throws {
+    var s = Machining()
+    s.post = .linuxCNC
+    let out = try CAM.gcode(CAM.isolation(board(), settings: s), settings: s)
+    XCTAssertTrue(out.gcode!.contains("LinuxCNC"))
+    XCTAssertTrue(out.gcode!.contains("G54"))
+  }
+  func testDXFRejectsBulges() {
+    XCTAssertThrowsError(
+      try DXFParser.parse(
+        "0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n90\n2\n10\n0\n20\n0\n42\n1\n10\n10\n20\n0\n0\nENDSEC\n0\nEOF"
+      ))
+  }
+  func testGerberPolygonAndObround() throws {
+    let l = try GerberParser.parse(
+      "%FSLAX24Y24*%%MOMM*%%ADD10O,4X2*%%ADD11P,2X6X30*%D10*X0Y0D03*D11*X100000Y0D03*M02*")
+    XCTAssertTrue(Geometry.contains(Point(0, 0), in: l.contours))
+    XCTAssertTrue(Geometry.contains(Point(10, 0), in: l.contours))
+    XCTAssertEqual(
+      Geometry.bounds([l.contours.max { $0.length < $1.length }!]).width, 4, accuracy: 0.001)
+  }
+  func testSVGExportRoundtrip() throws {
+    let l = try board()
+    let r = try SVGParser.parse(Export.svg(l))
+    XCTAssertEqual(r.bounds.width, l.bounds.width, accuracy: 0.001)
+    XCTAssertEqual(r.bounds.height, l.bounds.height, accuracy: 0.001)
+  }
+  func testGCodeExportRoundtrip() throws {
+    let l = try CAM.isolation(board(), settings: Machining())
+    let nc = try CAM.gcode(l, settings: Machining())
+    let parsed = try GCodeParser.parse(nc.gcode!)
+    XCTAssertEqual(parsed.pathLength, l.pathLength, accuracy: 0.02)
+  }
+  func testReferenceArtifacts() throws {
+    guard let folder = ProcessInfo.processInfo.environment["COPPERCAM_REFERENCE_DIR"] else {
+      return
+    }
+    let dir = URL(fileURLWithPath: folder)
+    let l = try board()
+    var s = Machining()
+    s.passes = 2
+    let iso = try CAM.isolation(l, settings: s)
+    let nc = try CAM.gcode(iso, settings: s)
+    var project = Project()
+    project.layers = [l, iso, nc]
+    project.machining = s
+    try project.encoded().write(to: dir.appendingPathComponent("native-reference.coppercam"))
+    try Export.svg(iso).write(
+      to: dir.appendingPathComponent("native-reference.svg"), atomically: true, encoding: .utf8)
+    try nc.gcode!.write(
+      to: dir.appendingPathComponent("native-reference.nc"), atomically: true, encoding: .utf8)
+  }
+}

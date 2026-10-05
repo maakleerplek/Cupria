@@ -1,0 +1,19 @@
+{
+  "app_archive_signature": "PASS: codesign --verify --deep --strict after extraction",
+  "architecture": "Mach-O 64-bit executable arm64",
+  "native_checks": {
+    "passed": 62,
+    "total": 62
+  },
+  "report_local_links": 80,
+  "report_missing_links": [],
+  "feature_status_count": {
+    "Aanwezig": 5,
+    "Deels": 17,
+    "Ontbreekt": 12
+  },
+  "sha256": {
+    "CopperCAM-Studio-macOS-arm64.zip": "19b2bd6a78a22aaaae7c5d937615938a8cdfebd8eb1c54455c1819630c7732df",
+    "CopperCAM-source.zip": "75d1ffb9cc2b87ff86bb067f1da3e0da7856e6d5a851dfd2355a94bc084234e7"
+  }
+}

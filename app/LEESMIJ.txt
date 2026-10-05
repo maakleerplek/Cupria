@@ -1,0 +1,77 @@
+Cupria 0.1 — native macOS ontwikkelversie
+================================================
+
+START
+Pak Cupria-macOS-arm64.zip uit en open Cupria.app. macOS 14 of nieuwer, Apple Silicon (ARM64).
+De app is lokaal ad-hoc ondertekend. Deze build is niet genotariseerd.
+Docker, Python en Qt zijn niet nodig om Cupria te gebruiken.
+
+SNELLE WORKFLOW
+1. Gebruik het ingebouwde sensorboard of importeer met Cmd-O.
+2. Selecteer een koperlaag. Prepare > Isolation routing > Create toolpaths.
+3. Klik stap 03 of Machine. Kies diameter, negatieve snijdiepte, veilige Z,
+   XY/plunge feed, spindle en diepte per gang.
+4. Generate CNC job toont resultaat en G-code. Exporteer de geselecteerde job.
+5. Cmd-S bewaart alle lagen en parameters als .cupria-project.
+Object bevat SVG/DXF/Gerber/Excellon-export, naam, kleur en laagbeheer.
+
+BEDIENING
+Cmd-N: nieuw project. Cmd-O: project openen of fabricagebestanden importeren.
+Cmd-S: opslaan. Cmd-Shift-S: opslaan als. Cmd-0: alles passend in beeld.
+Cmd-Z / Cmd-Shift-Z: undo / redo. Cmd-D: laag dupliceren.
+Cmd-Backspace: laag verwijderen (alleen niet-vergrendelde lagen).
+Canvas: muiswiel zoomt, Shift+wiel verschuift; Pan sleept de weergave.
+Meetgereedschap: twee punten. Rechthoek/cirkel/lijn: twee klikken.
+Drill plaatst een gat met de huidige diameter. Esc annuleert de lopende actie.
+Alle geometrie en invoerwaarden zijn in mm; NC-output kan mm of inches zijn.
+
+BRON EN BOUWEN
+Swift 6.2.3 met Apple Command Line Tools is hier gebruikt.
+Open Package.swift in Xcode, of voer in deze map uit:
+  ./build-app.sh
+Dit schrijft ../Cupria.app en ../Cupria-macOS-arm64.zip
+en ondertekent lokaal.
+Clipper2 is meegeleverd: commit f9c5eb6e14a59f6f5d65fbfb3564519a561cf4fd.
+De Boost Software License staat in CLIPPER2-LICENSE.txt.
+SwiftUI/AppKit, Foundation en Quartz zijn systeembibliotheken.
+
+TESTS
+  python3 generate-checks.py
+  swift run CopperChecks ../audit/native-tests.json
+De runner voert dezelfde 62 functies uit als Tests/CopperCoreTests/CoreTests.swift
+met een standalone assertionlaag. XCTest was niet beschikbaar in de gebruikte
+Command Line Tools-omgeving. Met de volledige Xcode-toolchain: swift test.
+
+Voor het genereren van referentiefixtures:
+  mkdir -p /tmp/coppercam-reference
+  COPPERCAM_REFERENCE_DIR=/tmp/coppercam-reference swift run CopperChecks
+De directory moet bestaan. Dit schrijft een native project, SVG en NC.
+
+ARCHITECTUUR
+Sources/Cupria: SwiftUI workspace, inspector, documentacties en AppKit canvas.
+Sources/CopperCore: parsers, geometrie, CAM, validatie, projecten en exports.
+Sources/CClipper: C-bridge en vendored Clipper2 voor polygon boolean/offset.
+Fixtures: echt via de GUI opgeslagen/uitgevoerde voorbeeldresultaten.
+
+DEKKING EN BEPERKINGEN
+Dit is een werkende ontwikkelversie, geen volledige FlatCAM-vervanger.
+Alle 24 huidige native bewerkingen hebben een representatieve GUI-smoketest.
+62 kernchecks slagen; niet elke parametercombinatie of elk bestandsdialect is getest.
+De app bewaart bronlagen en maakt nieuwe resultaatlagen. Alleen één laag wordt
+tegelijk gepaneliseerd. Cutout gebruikt een rechthoekige bounding box. Pocketing
+is concentrisch en kan kleine onbereikbare resten laten staan.
+GRBL/LinuxCNC gebruiken een beperkte gemeenschappelijke lineaire 3-assige NC-set.
+Geen hardware is aangestuurd en geen fysieke freesproef is uitgevoerd.
+
+Ontbrekend: volledige Gerber-macro's/blocks/transforms/G74, volledige SVG/DXF,
+auto-leveling/probing, DRC, optimale freeskeuze, multi-tool rest-machining,
+willekeurige board-contours, soldeerpasta, QR, raster/PDF-import, PCBWizard,
+Tcl-compatibiliteit, volledige editors en gekalibreerde filmexport.
+PNG/PDF exporteert het zichtbare canvas en is geen schaalvaste productiefilm.
+.cupria is een eigen JSON-projectformaat; FlatPrj-import is niet aanwezig.
+
+Het gedetailleerde verslag met bronverwijzingen, user stories, fixes en
+bewijs staat in ../audit/Verslag.html.
+
+Oude .coppercam-testprojecten blijven leesbaar. Nieuwe projecten gebruiken .cupria.
+Credits aan FlatCAM / FlatCAM Evo staan in ../CREDITS.md en in About Cupria.

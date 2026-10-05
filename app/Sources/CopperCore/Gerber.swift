@@ -1,0 +1,348 @@
+import Foundation
+
+extension String {
+  func captures(_ pattern: String) -> [[String]] {
+    guard let r = try? NSRegularExpression(pattern: pattern, options: []) else { return [] }
+    let ns = self as NSString
+    return r.matches(in: self, range: NSRange(location: 0, length: ns.length)).map { m in
+      (0..<m.numberOfRanges).map { i in
+        m.range(at: i).location == NSNotFound ? "" : ns.substring(with: m.range(at: i))
+      }
+    }
+  }
+  func field(_ letter: String) -> Double? {
+    captures(letter + "([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))").last.flatMap { Double($0[1]) }
+  }
+}
+public enum GerberParser {
+  struct Aperture {
+    var type: String
+    var values: [Double]
+  }
+  public static func parse(_ text: String, name: String = "Copper") throws -> Layer {
+    guard text.utf8.count < 50_000_000 else {
+      throw CAMError.invalid("Gerber-bestand is groter dan 50 MB.")
+    }
+    if text.contains("%AM") {
+      throw CAMError.unsupported(
+        "Aperturemacro's worden nog niet ondersteund. Exporteer standaard C/R/O/P-apertures; er is niets geïmporteerd."
+      )
+    }
+    let tokens = text.replacingOccurrences(of: "\r", with: "").replacingOccurrences(
+      of: "\n", with: ""
+    ).components(separatedBy: "*")
+    var unit = 1.0
+    var decX = 4
+    var decY = 4
+    var intX = 2
+    var intY = 2
+    var trailing = false
+    var absolute = true
+    var aperture: [Int: Aperture] = [:]
+    var selected = 0
+    var position = Point(0, 0)
+    var mode = 1
+    var operation = 2
+    var region = false
+    var regionPath: [Point] = []
+    var regions: [Contour] = []
+    var dark = true
+    var canvas: [Contour] = []
+    var pending: [Contour] = []
+    var follow: [Contour] = []
+    var repeatX = 1
+    var repeatY = 1
+    var repeatI = 0.0
+    var repeatJ = 0.0
+    var notes: [String] = []
+    var hasFormat = false
+    var hasUnits = false
+    var singleQuadrant = false
+    func flush() throws {
+      if !pending.isEmpty {
+        let merged = try Geometry.boolean(pending)
+        canvas = try Geometry.boolean(canvas, merged, operation: dark ? 2 : 3)
+        pending = []
+      }
+    }
+    func coord(_ c: String, axis: String) -> Double? {
+      guard let s = c.captures(axis + "([+-]?[0-9.]+)").last?[1] else { return nil }
+      if s.contains(".") { return Double(s).map { $0 * unit } }
+      let dec = axis == "X" || axis == "I" ? decX : decY
+      let ints = axis == "X" || axis == "I" ? intX : intY
+      let negative = s.first == "-"
+      var digits = s.trimmingCharacters(in: CharacterSet(charactersIn: "+-"))
+      if trailing && digits.count < ints + dec {
+        digits += String(repeating: "0", count: ints + dec - digits.count)
+      }
+      return Double(digits).map { $0 / pow(10, Double(dec)) * unit * (negative ? -1 : 1) }
+    }
+    func emit(_ shapes: [Contour]) throws {
+      guard repeatX * repeatY <= 10000 else {
+        throw CAMError.invalid("Step-repeat overschrijdt 10.000 exemplaren.")
+      }
+      for x in 0..<repeatX {
+        for y in 0..<repeatY {
+          pending += shapes.map {
+            $0.map { Point($0.x + Double(x) * repeatI, $0.y + Double(y) * repeatJ) }
+          }
+        }
+      }
+      if pending.reduce(0, { $0 + $1.points.count }) > 1_500_000 {
+        throw CAMError.invalid("Gerber-geometrie is te groot.")
+      }
+    }
+    func shape(_ a: Aperture, at p: Point) throws -> [Contour] {
+      let v = a.values
+      guard let d = v.first, d > 0 else {
+        throw CAMError.invalid("Aperture met ongeldige diameter.")
+      }
+      var out: Contour
+      switch a.type {
+      case "C": out = .circle(center: p, radius: d / 2)
+      case "R", "O":
+        guard v.count >= 2, v[1] > 0 else {
+          throw CAMError.invalid("Ongeldige rechthoekige aperture.")
+        }
+        let h = v[1]
+        if a.type == "R" {
+          out =
+            Bounds(minX: p.x - d / 2, minY: p.y - h / 2, maxX: p.x + d / 2, maxY: p.y + h / 2)
+            .polygon
+        } else {
+          let r = min(d, h) / 2
+          let a = Point(p.x - max(0, d - h) / 2, p.y - max(0, h - d) / 2)
+          let b = Point(p.x + max(0, d - h) / 2, p.y + max(0, h - d) / 2)
+          out = Geometry.convexHull(
+            Contour.circle(center: a, radius: r).points
+              + Contour.circle(center: b, radius: r).points)
+        }
+      case "P":
+        guard v.count >= 2, Int(v[1]) >= 3, Int(v[1]) <= 100 else {
+          throw CAMError.invalid("Ongeldige polygonale aperture.")
+        }
+        let n = Int(v[1])
+        let angle = v.count > 2 ? v[2] * Double.pi / 180 : 0
+        out = Contour(
+          (0..<n).map {
+            let t = angle + Double($0) * 2 * .pi / Double(n)
+            return Point(p.x + d / 2 * cos(t), p.y + d / 2 * sin(t))
+          })
+      default: throw CAMError.unsupported("Aperture \(a.type) wordt niet ondersteund.")
+      }
+      let holeIndex = a.type == "C" ? 1 : a.type == "P" ? 3 : 2
+      if v.count > holeIndex, v[holeIndex] > 0 {
+        return try Geometry.boolean(
+          [out], [.circle(center: p, radius: v[holeIndex] / 2)], operation: 3)
+      }
+      return [out]
+    }
+    for token in tokens {
+      let c = token.trimmingCharacters(
+        in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "%")))
+      if c.isEmpty || c.hasPrefix("G04") || c.hasPrefix("G4 ") || c.hasPrefix("TF")
+        || c.hasPrefix("TA") || c.hasPrefix("TO") || c.hasPrefix("TD")
+      {
+        continue
+      }
+      if c.hasPrefix("FS") {
+        guard let m = c.captures("FS([LT])([AI])X([0-9])([0-9])Y([0-9])([0-9])").first else {
+          throw CAMError.unsupported("Niet-ondersteund Gerber-coördinatenformaat.")
+        }
+        trailing = m[1] == "T"
+        absolute = m[2] == "A"
+        intX = Int(m[3])!
+        decX = Int(m[4])!
+        intY = Int(m[5])!
+        decY = Int(m[6])!
+        hasFormat = true
+        continue
+      }
+      if c == "MOMM" || c == "G71" {
+        unit = 1
+        hasUnits = true
+        continue
+      }
+      if c == "MOIN" || c == "G70" {
+        unit = 25.4
+        hasUnits = true
+        continue
+      }
+      if c.hasPrefix("ADD") {
+        guard let m = c.captures("ADD([0-9]+)([A-Za-z_][A-Za-z_0-9]*),?(.+)?").first,
+          let id = Int(m[1])
+        else { throw CAMError.invalid("Ongeldige aperturedefinitie: \(c)") }
+        let raw = m[3].split(separator: "X").compactMap { Double($0) }
+        guard raw.count == m[3].split(separator: "X").count else {
+          throw CAMError.invalid("Ongeldige apertureparameters.")
+        }
+        var vals = raw
+        for i in vals.indices {
+          if m[2] == "P" && (i == 1 || i == 2) { continue }
+          vals[i] *= unit
+        }
+        aperture[id] = Aperture(type: m[2], values: vals)
+        continue
+      }
+      if c == "LPD" || c == "LPC" {
+        try flush()
+        dark = c == "LPD"
+        continue
+      }
+      if c.hasPrefix("SR") {
+        try flush()
+        if c == "SR" {
+          repeatX = 1
+          repeatY = 1
+          repeatI = 0
+          repeatJ = 0
+        } else {
+          repeatX = Int(c.field("X") ?? 1)
+          repeatY = Int(c.field("Y") ?? 1)
+          repeatI = (c.field("I") ?? 0) * unit
+          repeatJ = (c.field("J") ?? 0) * unit
+          guard repeatX > 0, repeatY > 0, repeatX <= 1000, repeatY <= 1000 else {
+            throw CAMError.invalid("Ongeldige step-repeat.")
+          }
+        }
+        continue
+      }
+      if c == "G36" {
+        region = true
+        regionPath = []
+        regions = []
+        continue
+      }
+      if c == "G37" {
+        if regionPath.count > 2 { regions.append(Contour(regionPath)) }
+        try emit(regions)
+        region = false
+        regions = []
+        regionPath = []
+        continue
+      }
+      if c == "G74" {
+        singleQuadrant = true
+        continue
+      }
+      if c == "G75" {
+        singleQuadrant = false
+        continue
+      }
+      if c == "G90" {
+        absolute = true
+        continue
+      }
+      if c == "G91" {
+        absolute = false
+        continue
+      }
+      if c == "M02" || c == "M2" { break }
+      if c == "IPPOS" || c.hasPrefix("LN") || c.hasPrefix("IN") { continue }
+      if c.hasPrefix("IPNEG") || c.hasPrefix("LM") || c.hasPrefix("LR") || c.hasPrefix("LS")
+        || c.hasPrefix("AB") || c.hasPrefix("MI") || c.hasPrefix("OF") || c.hasPrefix("SF")
+        || c.hasPrefix("AS")
+      {
+        throw CAMError.unsupported(
+          "Gerber-instructie \(c) is nog niet ondersteund. Import afgebroken om foutieve geometrie te voorkomen."
+        )
+      }
+      for g in c.captures("G0?([123])(?=[^0-9]|$)") { mode = Int(g[1])! }
+      if let d = c.field("D").map(Int.init) {
+        if d >= 10 {
+          selected = d
+          if !c.contains("X") && !c.contains("Y") { continue }
+        } else {
+          operation = d
+        }
+      }
+      let x = coord(c, axis: "X")
+      let y = coord(c, axis: "Y")
+      guard x != nil || y != nil || operation == 3 && c.hasPrefix("D03") else {
+        if c.hasPrefix("G01") || c.hasPrefix("G02") || c.hasPrefix("G03") || c.hasPrefix("G54") {
+          continue
+        }
+        throw CAMError.unsupported("Onbekende Gerber-instructie: \(c.prefix(80))")
+      }
+      let end =
+        absolute
+        ? Point(x ?? position.x, y ?? position.y)
+        : Point(position.x + (x ?? 0), position.y + (y ?? 0))
+      guard abs(end.x) < 1_000_000, abs(end.y) < 1_000_000 else {
+        throw CAMError.invalid("Gerber-coördinaat buiten bereik.")
+      }
+      if operation == 2 {
+        if region {
+          if regionPath.count > 2 { regions.append(Contour(regionPath)) }
+          regionPath = [end]
+        }
+        position = end
+        continue
+      }
+      if operation == 3 {
+        guard let a = aperture[selected] else {
+          throw CAMError.invalid("Aperture D\(selected) is niet gedefinieerd.")
+        }
+        try emit(shape(a, at: end))
+        position = end
+        continue
+      }
+      guard operation == 1 else {
+        throw CAMError.invalid("Onbekende Gerber-bewerking D\(operation).")
+      }
+      var line = [position]
+      if mode != 1 {
+        guard !singleQuadrant else {
+          throw CAMError.unsupported("G74 single-quadrant bogen nog niet ondersteund; gebruik G75.")
+        }
+        let center = position + Point(coord(c, axis: "I") ?? 0, coord(c, axis: "J") ?? 0)
+        line += try Geometry.arc(from: position, to: end, center: center, clockwise: mode == 2)
+      } else {
+        line.append(end)
+      }
+      if region {
+        if regionPath.isEmpty { regionPath = [position] }
+        regionPath += line.dropFirst()
+      } else {
+        guard let a = aperture[selected] else {
+          throw CAMError.invalid("Aperture D\(selected) ontbreekt.")
+        }
+        let holeIndex = a.type == "C" ? 1 : a.type == "P" ? 3 : 2
+        guard a.values.count <= holeIndex || a.values[holeIndex] == 0 else {
+          throw CAMError.unsupported("Stroken met een holle aperture worden nog niet ondersteund.")
+        }
+        if a.type == "C" {
+          try emit(Geometry.offset([Contour(line, closed: false)], by: a.values[0] / 2, open: true))
+        } else {
+          for (p, q) in zip(line, line.dropFirst()) {
+            try emit([
+              Geometry.convexHull(
+                try shape(a, at: p).flatMap(\.points) + shape(a, at: q).flatMap(\.points))
+            ])
+          }
+        }
+        for ix in 0..<repeatX {
+          for iy in 0..<repeatY {
+            follow.append(
+              Contour(
+                line.map { Point($0.x + Double(ix) * repeatI, $0.y + Double(iy) * repeatJ) },
+                closed: false))
+          }
+        }
+      }
+      position = end
+    }
+    guard !region else { throw CAMError.invalid("Gerber-region mist afsluitende G37.") }
+    try flush()
+    guard !canvas.isEmpty else {
+      throw CAMError.invalid("Geen kopergeometrie gevonden in dit Gerber-bestand.")
+    }
+    if !hasFormat { notes.append("Geen FS-formaat: 2.4 met leading-zero suppression aangenomen.") }
+    if !hasUnits {
+      throw CAMError.invalid("Gerber-bestand specificeert geen eenheden (MOMM/MOIN).")
+    }
+    var layer = Layer(name: name, kind: .copper, contours: canvas, follow: follow, notes: notes)
+    layer.source = text
+    return layer
+  }
+}
