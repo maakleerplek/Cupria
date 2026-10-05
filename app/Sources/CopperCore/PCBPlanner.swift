@@ -39,7 +39,11 @@ public enum PCBPlanner {
       }
     }
     steps.append(JobStep(name:"Cut board outline",layerID:outlines[0].id,toolID:cutter.id,operation:.cutout,depth:-(setup.thickness+0.1)))
-    p.jobSteps = steps
+    p.jobSteps = steps.map { step in
+      var linked=step
+      if [.drilling,.holeMilling,.cutout].contains(step.operation) { linked.throughAllowance=0.1 }
+      return linked
+    }
     return p
   }
 }

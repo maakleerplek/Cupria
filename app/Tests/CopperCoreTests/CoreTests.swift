@@ -680,5 +680,16 @@ final class CoreTests: XCTestCase {
     XCTAssertTrue(issues.contains{$0.id == "leveling" && $0.page == 0})
     XCTAssertTrue(issues.contains{$0.message.contains("missing layer") && $0.page == 2})
   }
+  func testThroughDepthTracksStockWithoutChangingEngravingDepth() throws {
+    var setup=FabricationSetup();setup.thickness=1.6
+    var step=JobStep(name:"cut",layerID:UUID(),toolID:UUID(),operation:.cutout,depth:-1.7)
+    step.throughAllowance=0.1
+    setup.thickness=2.4
+    let depth=try step.resolvedDepth(setup);XCTAssertEqual(depth,-2.5,accuracy:0.000001)
+    step.throughAllowance = -1
+    XCTAssertThrowsError(try step.resolvedDepth(setup))
+    step.throughAllowance=nil
+    let manual=try step.resolvedDepth(setup);XCTAssertEqual(manual,-1.7)
+  }
 
 }

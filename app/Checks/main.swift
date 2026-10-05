@@ -680,6 +680,17 @@ final class CoreTests {
     XCTAssertTrue(issues.contains{$0.id == "leveling" && $0.page == 0})
     XCTAssertTrue(issues.contains{$0.message.contains("missing layer") && $0.page == 2})
   }
+  func testThroughDepthTracksStockWithoutChangingEngravingDepth() throws {
+    var setup=FabricationSetup();setup.thickness=1.6
+    var step=JobStep(name:"cut",layerID:UUID(),toolID:UUID(),operation:.cutout,depth:-1.7)
+    step.throughAllowance=0.1
+    setup.thickness=2.4
+    let depth=try step.resolvedDepth(setup);XCTAssertEqual(depth,-2.5,accuracy:0.000001)
+    step.throughAllowance = -1
+    XCTAssertThrowsError(try step.resolvedDepth(setup))
+    step.throughAllowance=nil
+    let manual=try step.resolvedDepth(setup);XCTAssertEqual(manual,-1.7)
+  }
 
 }
 
@@ -800,7 +811,8 @@ let tests:[(String,() throws->Void)] = [
 ("testDrillRoutingRetainsDuplicateHolesAndReducesTravel", { try suite.testDrillRoutingRetainsDuplicateHolesAndReducesTravel() }),
 ("testHeightMapDecodeCannotCreateInvalidInterpolationGrid", { try suite.testHeightMapDecodeCannotCreateInvalidInterpolationGrid() }),
 ("testHugePeckDrillingIsRejectedBeforeAllocatingNC", { try suite.testHugePeckDrillingIsRejectedBeforeAllocatingNC() }),
-("testPreflightAggregatesActionableErrors", { try suite.testPreflightAggregatesActionableErrors() })]
+("testPreflightAggregatesActionableErrors", { try suite.testPreflightAggregatesActionableErrors() }),
+("testThroughDepthTracksStockWithoutChangingEngravingDepth", { try suite.testThroughDepthTracksStockWithoutChangingEngravingDepth() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
