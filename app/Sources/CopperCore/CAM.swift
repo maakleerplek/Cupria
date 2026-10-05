@@ -125,8 +125,12 @@ public enum CAM {
     var p: [Contour] = []
     for d in layer.drills {
       let outer = (d.diameter - settings.diameter) / 2
-      guard outer > 0 else {
-        throw CAMError.invalid("De frees moet kleiner zijn dan elk boorgat of slot.")
+      guard outer >= -0.000001 else {
+        throw CAMError.invalid("De frees mag niet groter zijn dan een boorgat of slot.")
+      }
+      if abs(outer) < 0.000001 {
+        p.append(Contour(d.end.map { [d.position, $0] } ?? [d.position], closed:false))
+        continue
       }
       let step = settings.diameter * (1 - settings.overlap)
       let count = Int(ceil(outer / step))
