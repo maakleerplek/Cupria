@@ -382,6 +382,16 @@ struct FabricationView: View {
             }
             field("Cut depth", stepValue(step, \.depth))
             Toggle("Include in job", isOn: stepValue(step, \.enabled))
+            DisclosureGroup("Passes, overlap and holding tabs") {
+              Stepper("Isolation passes: \(step.options?.passes ?? 2)", value: optionValue(step, \.passes), in:1...100)
+              field("Overlap (0–0.99)", optionValue(step, \.overlap), unit: "fraction")
+              if step.operation == .cutout {
+                field("Outline allowance", optionValue(step, \.outlineMargin))
+                Stepper("Holding tabs: \(step.options?.tabs ?? 4)", value:optionValue(step, \.tabs), in:0...20)
+                field("Tab width", optionValue(step, \.tabWidth))
+                Text("Zero allowance cuts to the design size. Tabs are full-height bridges.").font(.caption)
+              }
+            }
           }
           Spacer()
           Button {
@@ -602,6 +612,15 @@ struct FabricationView: View {
         model.checkpoint()
         model.project.jobSteps?[i][keyPath: key] = value
       })
+  }
+  private func optionValue<T>(_ step: JobStep, _ key: WritableKeyPath<JobOptions,T>) -> Binding<T> {
+    Binding(get: { (steps.first { $0.id == step.id }?.options ?? JobOptions())[keyPath:key] }, set: { value in
+      guard let i = model.project.jobSteps?.firstIndex(where: { $0.id == step.id }) else { return }
+      model.checkpoint()
+      var options = model.project.jobSteps?[i].options ?? JobOptions()
+      options[keyPath:key] = value
+      model.project.jobSteps?[i].options = options
+    })
   }
   private func operationName(_ operation: JobOperation) -> String {
     switch operation {

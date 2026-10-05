@@ -8,6 +8,7 @@ public struct JobStep: Codable, Equatable, Identifiable, Sendable {
   public var toolID: UUID
   public var operation: JobOperation
   public var depth: Double
+  public var options: JobOptions?
   public var enabled=true
   public init(name: String, layerID: UUID, toolID: UUID, operation: JobOperation, depth: Double) { self.name=name;self.layerID=layerID;self.toolID=toolID;self.operation=operation;self.depth=depth }
 }
@@ -57,6 +58,8 @@ public enum JobBuilder {
         }
       }
       var s=try tool.settings(depth:step.depth,safeZ:safeZ);s.post=setup.machine.id == "linuxcnc" ? .linuxCNC : .grbl
+      let options = step.options ?? JobOptions()
+      try options.apply(to: &s)
       guard tool.rpm<=setup.machine.maxRPM,tool.feed<=setup.machine.maxFeed,tool.plunge<=setup.machine.maxFeed else { throw CAMError.invalid("\(tool.name) exceeds configured spindle/feed limits.") }
       var path:Layer
       switch step.operation {
@@ -65,7 +68,7 @@ public enum JobBuilder {
       case .drilling:
         guard tool.kind == .drill else { throw CAMError.invalid("Assign a drill to drilling operations.") };path=layer
       case .holeMilling: path=try CAM.millDrills(layer,settings:s)
-      case .cutout: path=try BoardOutline.cutout(layer,settings:s,tabs:4)
+      case .cutout: path=try BoardOutline.cutout(layer,settings:s,tabs:options.tabs)
       case .preparedPaths:
         guard layer.kind == .toolpath || layer.kind == .geometry else { throw CAMError.invalid("Prepared paths requires a toolpath/geometry layer.") };path=layer
       }
