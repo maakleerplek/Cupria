@@ -91,6 +91,9 @@ struct FabricationView: View {
                 }
               }
             }
+            if page == 0 || page == 2 || page == 5 {
+              FabricationPreview(project:model.project,package:package)
+            }
             switch page {
             case 0: setupPage
             case 1: toolsPage
