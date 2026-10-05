@@ -716,5 +716,16 @@ final class CoreTests: XCTestCase {
     XCTAssertTrue(text.contains("Disable controller auto-leveling"))
     XCTAssertTrue(text.contains("not an anchor-coordinate command"))
   }
+  func testDrillEnvelopeDoesNotCountRadiusTwice() throws {
+    let drill=Layer(name:"drill",kind:.drill,drills:[Drill(Point(0.4,0.4),diameter:0.8)])
+    var p=Project();p.layers=[drill]
+    var setup=FabricationSetup();setup.stockWidth=1;setup.stockHeight=1
+    let step=JobStep(name:"drill",layerID:drill.id,toolID:setup.tools[2].id,operation:.drilling,depth:-0.1)
+    let job=try JobBuilder.build(project:p,setup:setup,steps:[step])
+    XCTAssertEqual(job.machiningBounds.minX,0,accuracy:0.000001)
+    XCTAssertEqual(job.machiningBounds.width,0.8,accuracy:0.000001)
+    setup.origin=Point(-0.01,0)
+    XCTAssertThrowsError(try JobBuilder.build(project:p,setup:setup,steps:[step]))
+  }
 
 }

@@ -20,6 +20,7 @@ public struct JobStep: Codable, Equatable, Identifiable, Sendable {
 }
 public struct NCFile: Sendable { public var name: String; public var code: String }
 public struct JobPackage: Sendable {
+  public var machiningBounds: Bounds
   public var sourceFingerprint: String
   public var files: [NCFile]
   public var paths: [Layer]
@@ -39,6 +40,7 @@ public enum JobBuilder {
     if let cut=active.firstIndex(where:{$0.operation == .cutout}), cut != active.count-1 { throw CAMError.invalid("Move board cutout to the final step so the board stays held.") }
     guard !setup.controllerLeveling || setup.machine.controllerLeveling else { throw CAMError.invalid("This profile does not declare controller leveling support.") }
     var files:[NCFile]=[];var paths:[Layer]=[];var minutes=0.0;var combined=["(Cupria ordered PCB job)","G21","G90","G17","G94","G54","G0 Z\(number(safeZ))","M5"]
+    var footprint:[Contour]=[]
     var lastTool:Int?
     var instructions=["Check stock thickness, fixture clearance, tool assignments and work origin in the controller."]
     if setup.machine.id.hasPrefix("carvera") {
@@ -86,7 +88,8 @@ public enum JobBuilder {
         guard layer.kind == .toolpath || layer.kind == .geometry else { throw CAMError.invalid("Prepared paths requires a toolpath/geometry layer.") };path=layer
       }
       path=path.transformed { $0 + setup.origin }
-      let b=path.bounds.expanded(s.diameter/2)
+      let b=try MachiningEnvelope.bounds(of:path,diameter:s.diameter)
+      footprint.append(b.polygon)
       guard b.minX>=0,b.minY>=0,b.maxX<=min(setup.stockWidth,setup.machine.width),b.maxY<=min(setup.stockHeight,setup.machine.height) else { throw CAMError.invalid("\(step.name) crosses the stock/machine boundary. Move the board or increase verified stock size.") }
       let nc=try CAM.gcode(path,settings:s,heightMap:project.heightMap,preserveOrder:step.operation == .cutout)
       let header="(Step \(index+1): \(safeComment(step.name)))\n(T\(tool.number): \(safeComment(tool.name)))\n"
@@ -101,7 +104,7 @@ public enum JobBuilder {
     combined += ["M5","M2"]
     if setup.machine.change != .separateFiles { files.insert(NCFile(name:"00_complete_job.nc",code:combined.joined(separator:"\n")+"\n"),at:0) }
     else { instructions.append("Run the numbered files in order. Change and re-zero/calibrate the tool between files; GRBL receives no unsupported M6 commands.") }
-    return JobPackage(sourceFingerprint:try JobIntegrity.fingerprint(project:project,setup:setup,steps:steps),files:files,paths:paths,instructions:instructions,cuttingMinutes:minutes)
+    return JobPackage(machiningBounds:Geometry.bounds(footprint),sourceFingerprint:try JobIntegrity.fingerprint(project:project,setup:setup,steps:steps),files:files,paths:paths,instructions:instructions,cuttingMinutes:minutes)
   }
   static func safeComment(_ text:String)->String { String(text.unicodeScalars.filter { $0.value>=32 && $0.value<127 && !"();".unicodeScalars.contains($0) }).prefix(120).description }
 }

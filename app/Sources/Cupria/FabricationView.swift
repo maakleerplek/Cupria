@@ -638,6 +638,9 @@ struct FabricationView: View {
           "\(package.files.count) NC files · \(number(package.cuttingMinutes,1)) min cutting estimate",
           systemImage: "checkmark.circle.fill"
         ).foregroundStyle(.green)
+        Text("Cutting envelope · X \(number(package.machiningBounds.minX,2)) to \(number(package.machiningBounds.maxX,2)) mm · Y \(number(package.machiningBounds.minY,2)) to \(number(package.machiningBounds.maxY,2)) mm")
+          .font(.callout.monospacedDigit()).textSelection(.enabled)
+        Text("Use this full envelope when reviewing stock fit and controller probing coverage.").font(.caption).foregroundStyle(.secondary)
         Text("Estimate excludes travel, acceleration, probing and tool changes.").font(.caption)
           .foregroundStyle(.secondary)
         ForEach(package.files.indices, id: \.self) { i in
