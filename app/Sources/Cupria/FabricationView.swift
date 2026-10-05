@@ -38,6 +38,7 @@ struct FabricationView: View {
   ]
   private var setup: FabricationSetup { model.project.fabrication ?? FabricationSetup() }
   private var steps: [JobStep] { model.project.jobSteps ?? [] }
+  private var preflight: [PreflightIssue] { JobPreflight.evaluate(model.project) }
   private var selected: Layer? { model.project.layers.first { $0.id == selectedLayer } }
 
   var body: some View {
@@ -75,6 +76,21 @@ struct FabricationView: View {
         Divider()
         ScrollView {
           VStack(alignment: .leading, spacing: 20) {
+            if page == 0 || page == 2 || page == 5 {
+              if !preflight.isEmpty {
+                GroupBox("Job readiness · select a finding to fix it") {
+                  VStack(alignment:.leading,spacing:8) {
+                    ForEach(preflight) { finding in
+                      Button { page = finding.page } label: {
+                        Label(finding.message,systemImage:finding.blocking ? "exclamationmark.circle" : "info.circle")
+                          .foregroundStyle(finding.blocking ? Color.red : Color.secondary)
+                          .multilineTextAlignment(.leading)
+                      }.buttonStyle(.plain)
+                    }
+                  }.frame(maxWidth:.infinity,alignment:.leading).padding(8)
+                }
+              }
+            }
             switch page {
             case 0: setupPage
             case 1: toolsPage
@@ -719,6 +735,10 @@ struct FabricationView: View {
     } catch { message = error.localizedDescription }
   }
   private func build() {
+    guard !preflight.contains(where: \.blocking) else {
+      message = "Resolve the highlighted job readiness findings before building."
+      return
+    }
     let p = model.project
     let s = setup
     let steps = steps

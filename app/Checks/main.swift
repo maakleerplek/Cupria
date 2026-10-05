@@ -671,6 +671,15 @@ final class CoreTests {
     var s=Machining(); s.diameter=0.8; s.depth = -1; s.stepDown=0.001
     XCTAssertThrowsError(try CAM.gcode(holes,settings:s))
   }
+  func testPreflightAggregatesActionableErrors() throws {
+    var p=Project(); p.fabrication=FabricationSetup()
+    p.fabrication!.controllerLeveling=true
+    p.heightMap=try HeightMap(xs:[0,1],ys:[0,1],offsets:[0,0,0,0])
+    p.jobSteps=[JobStep(name:"Lost layer",layerID:UUID(),toolID:UUID(),operation:.isolation,depth:-0.1)]
+    let issues=JobPreflight.evaluate(p)
+    XCTAssertTrue(issues.contains{$0.id == "leveling" && $0.page == 0})
+    XCTAssertTrue(issues.contains{$0.message.contains("missing layer") && $0.page == 2})
+  }
 
 }
 
@@ -790,7 +799,8 @@ let tests:[(String,() throws->Void)] = [
 ("testOrderingUsesNearestClosedVertexAndNeverWorsensTravel", { try suite.testOrderingUsesNearestClosedVertexAndNeverWorsensTravel() }),
 ("testDrillRoutingRetainsDuplicateHolesAndReducesTravel", { try suite.testDrillRoutingRetainsDuplicateHolesAndReducesTravel() }),
 ("testHeightMapDecodeCannotCreateInvalidInterpolationGrid", { try suite.testHeightMapDecodeCannotCreateInvalidInterpolationGrid() }),
-("testHugePeckDrillingIsRejectedBeforeAllocatingNC", { try suite.testHugePeckDrillingIsRejectedBeforeAllocatingNC() })]
+("testHugePeckDrillingIsRejectedBeforeAllocatingNC", { try suite.testHugePeckDrillingIsRejectedBeforeAllocatingNC() }),
+("testPreflightAggregatesActionableErrors", { try suite.testPreflightAggregatesActionableErrors() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}

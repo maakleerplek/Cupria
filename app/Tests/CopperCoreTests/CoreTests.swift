@@ -671,5 +671,14 @@ final class CoreTests: XCTestCase {
     var s=Machining(); s.diameter=0.8; s.depth = -1; s.stepDown=0.001
     XCTAssertThrowsError(try CAM.gcode(holes,settings:s))
   }
+  func testPreflightAggregatesActionableErrors() throws {
+    var p=Project(); p.fabrication=FabricationSetup()
+    p.fabrication!.controllerLeveling=true
+    p.heightMap=try HeightMap(xs:[0,1],ys:[0,1],offsets:[0,0,0,0])
+    p.jobSteps=[JobStep(name:"Lost layer",layerID:UUID(),toolID:UUID(),operation:.isolation,depth:-0.1)]
+    let issues=JobPreflight.evaluate(p)
+    XCTAssertTrue(issues.contains{$0.id == "leveling" && $0.page == 0})
+    XCTAssertTrue(issues.contains{$0.message.contains("missing layer") && $0.page == 2})
+  }
 
 }
