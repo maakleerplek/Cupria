@@ -691,6 +691,21 @@ final class CoreTests {
     step.throughAllowance=nil
     let manual=try step.resolvedDepth(setup);XCTAssertEqual(manual,-1.7)
   }
+  func testExportDetectsStaleInputsAndChangedFiles() throws {
+    var p=Project();let copper=try board();p.layers=[copper]
+    var setup=FabricationSetup();setup.origin=Point(5,5)
+    let steps=[JobStep(name:"isolate",layerID:copper.id,toolID:setup.tools[0].id,operation:.isolation,depth:-0.1)]
+    let job=try JobBuilder.build(project:p,setup:setup,steps:steps)
+    let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:dir) }
+    var changed=p;changed.title="changed"
+    XCTAssertThrowsError(try JobExport.write(job,project:changed,setup:setup,steps:steps,to:dir))
+    XCTAssertFalse(FileManager.default.fileExists(atPath:dir.path))
+    try JobExport.write(job,project:p,setup:setup,steps:steps,to:dir)
+    try JobIntegrity.verify(dir)
+    try Data("altered".utf8).write(to:dir.appendingPathComponent(job.files[0].name))
+    XCTAssertThrowsError(try JobIntegrity.verify(dir))
+  }
 
 }
 
@@ -812,7 +827,8 @@ let tests:[(String,() throws->Void)] = [
 ("testHeightMapDecodeCannotCreateInvalidInterpolationGrid", { try suite.testHeightMapDecodeCannotCreateInvalidInterpolationGrid() }),
 ("testHugePeckDrillingIsRejectedBeforeAllocatingNC", { try suite.testHugePeckDrillingIsRejectedBeforeAllocatingNC() }),
 ("testPreflightAggregatesActionableErrors", { try suite.testPreflightAggregatesActionableErrors() }),
-("testThroughDepthTracksStockWithoutChangingEngravingDepth", { try suite.testThroughDepthTracksStockWithoutChangingEngravingDepth() })]
+("testThroughDepthTracksStockWithoutChangingEngravingDepth", { try suite.testThroughDepthTracksStockWithoutChangingEngravingDepth() }),
+("testExportDetectsStaleInputsAndChangedFiles", { try suite.testExportDetectsStaleInputsAndChangedFiles() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}

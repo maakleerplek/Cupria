@@ -691,5 +691,20 @@ final class CoreTests: XCTestCase {
     step.throughAllowance=nil
     let manual=try step.resolvedDepth(setup);XCTAssertEqual(manual,-1.7)
   }
+  func testExportDetectsStaleInputsAndChangedFiles() throws {
+    var p=Project();let copper=try board();p.layers=[copper]
+    var setup=FabricationSetup();setup.origin=Point(5,5)
+    let steps=[JobStep(name:"isolate",layerID:copper.id,toolID:setup.tools[0].id,operation:.isolation,depth:-0.1)]
+    let job=try JobBuilder.build(project:p,setup:setup,steps:steps)
+    let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:dir) }
+    var changed=p;changed.title="changed"
+    XCTAssertThrowsError(try JobExport.write(job,project:changed,setup:setup,steps:steps,to:dir))
+    XCTAssertFalse(FileManager.default.fileExists(atPath:dir.path))
+    try JobExport.write(job,project:p,setup:setup,steps:steps,to:dir)
+    try JobIntegrity.verify(dir)
+    try Data("altered".utf8).write(to:dir.appendingPathComponent(job.files[0].name))
+    XCTAssertThrowsError(try JobIntegrity.verify(dir))
+  }
 
 }
