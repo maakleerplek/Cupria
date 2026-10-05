@@ -80,7 +80,7 @@ public enum JobBuilder {
       path=path.transformed { $0 + setup.origin }
       let b=path.bounds.expanded(s.diameter/2)
       guard b.minX>=0,b.minY>=0,b.maxX<=min(setup.stockWidth,setup.machine.width),b.maxY<=min(setup.stockHeight,setup.machine.height) else { throw CAMError.invalid("\(step.name) crosses the stock/machine boundary. Move the board or increase verified stock size.") }
-      let nc=try CAM.gcode(path,settings:s,heightMap:project.heightMap)
+      let nc=try CAM.gcode(path,settings:s,heightMap:project.heightMap,preserveOrder:step.operation == .cutout)
       let header="(Step \(index+1): \(safeComment(step.name)))\n(T\(tool.number): \(safeComment(tool.name)))\n"
       files.append(NCFile(name:String(format:"%02d_T%d.nc",index+1,tool.number),code:header+nc.gcode!))
       combined.append(header)
