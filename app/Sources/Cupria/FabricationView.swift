@@ -18,6 +18,9 @@ struct FabricationView: View {
   @State private var outlineLayer: UUID?
   @State private var rules = DFMRuleSet()
   @State private var working = false
+  @State private var jobTask: Task<JobPackage,Error>?
+  @State private var checkTask: Task<[DFMFinding],Error>?
+  @State private var workToken = UUID()
   @State private var message = ""
   @State private var columns = 2
   @State private var rows = 1
@@ -107,12 +110,15 @@ struct FabricationView: View {
             case 4: artworkPage
             default: exportPage
             }
-          }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+          }.padding(24).frame(maxWidth: .infinity, alignment: .leading).disabled(working || model.busy)
         }
       }
       Divider()
       HStack {
-        if working || model.busy { ProgressView().controlSize(.small) }
+        if working || model.busy {
+          ProgressView().controlSize(.small)
+          Button("Cancel calculation") { cancelWork() }
+        }
         Text(
           message.isEmpty
             ? "Nothing is sent to a machine. Review the exported job in your controller." : message
@@ -125,6 +131,7 @@ struct FabricationView: View {
         }.buttonStyle(.borderedProminent).disabled(working || model.busy)
       }.padding(15)
     }.frame(minWidth: 900, idealWidth: 1080, minHeight: 620, idealHeight: 720)
+      .onDisappear { cancelWork() }
       .onAppear {
         selectedLayer = model.selected ?? model.project.layers.first?.id
         selectedTool = setup.tools.first?.id
@@ -756,57 +763,60 @@ struct FabricationView: View {
       message = "Complete PCB sequence created. All drill sizes and slots are assigned; outline is last."
     } catch { message = error.localizedDescription }
   }
+  private func cancelWork() {
+    jobTask?.cancel(); checkTask?.cancel(); model.cancelProcessing()
+    workToken = UUID(); working = false
+    jobTask = nil; checkTask = nil
+    message = "Calculation cancelled. Previous artwork is unchanged."
+  }
   private func build() {
+    guard !working, !model.busy else { return }
     guard !preflight.contains(where: \.blocking) else {
-      message = "Resolve the highlighted job readiness findings before building."
-      return
+      message = "Resolve the highlighted job readiness findings before building."; return
     }
-    let p = model.project
-    let s = setup
-    let steps = steps
-    working = true
-    package = nil
+    let p=model.project, s=setup, steps=steps
+    let token=UUID(); workToken=token; working=true; package=nil
+    let task=Task.detached { try JobBuilder.build(project:p,setup:s,steps:steps) }
+    jobTask=task
     Task {
       do {
-        let result = try await Task.detached {
-          try JobBuilder.build(project: p, setup: s, steps: steps)
-        }.value
-        guard model.project == p else {
-          working = false
-          message = "Project changed while building; rebuild."
-          return
+        let result=try await task.value
+        guard token == workToken else { return }
+        guard model.project == p, !task.isCancelled else {
+          working=false; message="Project changed; rebuild the current job."; return
         }
-        package = result
-        message = "Job validated and built. Inspect paths and setup sheet before machining."
-      } catch { message = error.localizedDescription }
-      working = false
+        package=result
+        message="Job built. Inspect the stock preview, toolpaths and controller handoff."
+      } catch {
+        guard token == workToken else { return }
+        message=error is CancellationError ? "Calculation cancelled." : error.localizedDescription
+      }
+      guard token == workToken else { return }
+      working=false;jobTask=nil
     }
   }
   private func runChecks() {
-    guard let copper = selected else {
-      message = "Select a copper layer."
-      return
-    }
-    let drill = model.project.layers.first { $0.id == drillLayer }
-    let outline = model.project.layers.first { $0.id == outlineLayer }
-    let r = rules
-    let p = model.project
-    working = true
+    guard !working, !model.busy else { return }
+    guard let copper=selected else { message="Select a copper layer."; return }
+    let drill=model.project.layers.first { $0.id == drillLayer }
+    let outline=model.project.layers.first { $0.id == outlineLayer }
+    let r=rules,p=model.project,token=UUID();workToken=token;working=true
+    let task=Task.detached { try ManufacturingChecks.run(copper:copper,drills:drill,outline:outline,rules:r) }
+    checkTask=task
     Task {
       do {
-        let result = try await Task.detached {
-          try ManufacturingChecks.run(copper: copper, drills: drill, outline: outline, rules: r)
-        }.value
-        guard p == model.project, r == rules, selectedLayer == copper.id,
-          drillLayer == drill?.id, outlineLayer == outline?.id else {
-          working = false
-          message = "Project, selection or rules changed; run checks again."
-          return
+        let result=try await task.value
+        guard token == workToken else { return }
+        guard p == model.project,r == rules,selectedLayer == copper.id,drillLayer == drill?.id,outlineLayer == outline?.id,!task.isCancelled else {
+          working=false;message="Inputs changed; run checks again.";return
         }
-        findings = result
-        report = ManufacturingChecks.report(result)
-      } catch { report = error.localizedDescription }
-      working = false
+        findings=result;report=ManufacturingChecks.report(result)
+      } catch {
+        guard token == workToken else { return }
+        report=error is CancellationError ? "Checks cancelled." : error.localizedDescription
+      }
+      guard token == workToken else { return }
+      working=false;checkTask=nil
     }
   }
   private func exportJob() {
