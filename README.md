@@ -46,14 +46,14 @@ Missing or incomplete: aperture blocks and macro strokes, advanced SVG/DXF, full
 ## Tests
 
 ```sh
-cd app
-python3 generate-checks.py
-swift run CopperChecks ../audit/cupria-tests.json
-# Requires a full Xcode toolchain:
-swift test
+./scripts/check-local.sh
+# Optional explicit report path:
+./scripts/check-local.sh /tmp/cupria-test-results.json
 ```
 
 The standalone runner executes the same test functions using a small assertion adapter; this host has Command Line Tools, without XCTest. All new validation runs locally. GitHub Actions is disabled at repository level at the owner’s request; no hosted CI is used. Core/build checks do not establish GUI or hardware coverage.
+
+The local script regenerates the runner, runs core checks, builds the native app, and runs XCTest too when full Xcode is selected. It stops on failure. Packaging is a separate local command: `./app/build-app.sh`. There are no GitHub workflow files in this branch; keep repository Actions disabled when merging older PR branches.
 
 For reference output, create a directory and set `COPPERCAM_REFERENCE_DIR` when running CopperChecks. This legacy environment variable and internal `CopperCore` module name remain stable.
 
