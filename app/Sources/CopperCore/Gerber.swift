@@ -50,6 +50,7 @@ public enum GerberParser {
     var canvas: [Contour] = []
     var pending: [Contour] = []
     var follow: [Contour] = []
+    var pads: [Drill] = []
     var repeatX = 1
     var repeatY = 1
     var repeatI = 0.0
@@ -294,7 +295,9 @@ public enum GerberParser {
         guard let a = aperture[selected] else {
           throw CAMError.invalid("Aperture D\(selected) is niet gedefinieerd.")
         }
-        try emit(shape(a, at: end))
+        let flash=try shape(a,at:end)
+        try emit(flash)
+        if dark,a.custom == nil {let width=min(Geometry.bounds(flash).width,Geometry.bounds(flash).height);for x in 0..<repeatX {for y in 0..<repeatY {pads.append(Drill(end+Point(Double(x)*repeatI,Double(y)*repeatJ),diameter:width))}}}
         position = end
         continue
       }
@@ -361,6 +364,7 @@ public enum GerberParser {
       throw CAMError.invalid("Gerber-bestand specificeert geen eenheden (MOMM/MOIN).")
     }
     var layer = Layer(name: name, kind: .copper, contours: canvas, follow: follow, notes: notes)
+    layer.pads = pads
     layer.source = text
     return layer
   }

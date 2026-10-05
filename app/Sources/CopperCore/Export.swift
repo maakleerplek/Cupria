@@ -2,7 +2,7 @@ import Foundation
 
 public enum Export {
   public static func svg(_ layer: Layer) -> String {
-    let b = layer.bounds.expanded(1)
+    let b = layer.bounds.expanded(max(1,layer.minimumExportMargin ?? 0))
     let data = layer.displayContours.map { p in
       p.points.enumerated().map {
         "\($0.offset==0 ? "M":"L")\(number($0.element.x)) \(number(-$0.element.y))"
