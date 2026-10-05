@@ -575,5 +575,15 @@ final class CoreTests: XCTestCase {
     let repeated = try ToolLibrary.applyingMakeraPCB(to:refreshed)
     XCTAssertEqual(repeated, refreshed)
   }
+  func testPCBRolesDistinguishOutlineAndIgnoredArtwork() throws {
+    var outline = Layer(name:"board-Edge_Cuts.gbr",kind:.copper)
+    XCTAssertEqual(PCBRole.inferred(for:outline), .outline)
+    outline.pcbRole = .auxiliary
+    XCTAssertEqual(PCBRole.inferred(for:outline), .auxiliary)
+    XCTAssertEqual(PCBRole.inferred(for:Layer(name:"board.gbl",kind:.copper)), .bottomCopper)
+    XCTAssertEqual(PCBRole.inferred(for:Layer(name:"F_Silkscreen",kind:.copper)), .auxiliary)
+    var p = Project(); p.layers = [outline]
+    let saved = try Project.decode(p.encoded()); XCTAssertEqual(saved.layers[0].pcbRole, .auxiliary)
+  }
 
 }

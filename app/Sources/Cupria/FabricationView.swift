@@ -188,6 +188,16 @@ struct FabricationView: View {
             }
           })
       ) { ForEach(MachineProfile.presets) { p in Text(p.name).tag(p.id) } }
+      DisclosureGroup("PCB layer roles · check before planning") {
+        ForEach(artworkLayers) { layer in
+          Picker(layer.name, selection: Binding(get: { PCBRole.inferred(for: layer) }, set: { role in
+            guard let i = model.project.layers.firstIndex(where: { $0.id == layer.id }) else { return }
+            model.checkpoint(); model.project.layers[i].pcbRole = role
+          })) {
+            ForEach(PCBRole.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+          }
+        }
+      }
       GroupBox("Stock and placement") {
         VStack(alignment: .leading) {
           field("Stock width", setupValue(\.stockWidth))
