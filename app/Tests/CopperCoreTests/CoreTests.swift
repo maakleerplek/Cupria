@@ -641,5 +641,15 @@ final class CoreTests: XCTestCase {
     let rapid = nc.gcode!.components(separatedBy:"\n").first { $0.hasPrefix("G0 X") }
     XCTAssertEqual(rapid,"G0 X\(number(first.x)) Y\(number(first.y))")
   }
+  func testOrderingUsesNearestClosedVertexAndNeverWorsensTravel() {
+    let path = Contour([Point(100,100),Point(1,1),Point(100,0)])
+    let other = Contour([Point(5,5),Point(6,5)],closed:false)
+    let input=[other,path]
+    let ordered=PathOrdering.optimized(input)
+    XCTAssertEqual(ordered[0].points[0],Point(1,1))
+    XCTAssertTrue(PathOrdering.travel(ordered)<=PathOrdering.travel(input))
+    XCTAssertEqual(ordered.reduce(0){$0+$1.length},input.reduce(0){$0+$1.length},accuracy:1e-8)
+    XCTAssertEqual(PathOrdering.optimized(input,budget:0),input)
+  }
 
 }
