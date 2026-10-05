@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct FabricationView: View {
   @ObservedObject var model: Workspace
   @State private var page = 0
+  @State private var exportedFolder: URL?
   @State private var selectedTool: UUID?
   @State private var selectedLayer: UUID?
   @State private var chosenOperation: JobOperation = .isolation
@@ -617,6 +618,21 @@ struct FabricationView: View {
           working)
         Button("Export job folder…") { exportJob() }.disabled(package == nil || working)
       }
+      GroupBox("Controller handoff") {
+        VStack(alignment:.leading,spacing:10) {
+          ForEach(Array(ControllerHandoff.instructions(setup:setup,project:model.project).enumerated()),id: \.offset) { index,text in
+            Label(text,systemImage:"\(index+1).circle").fixedSize(horizontal:false,vertical:true)
+          }
+          Button("Copy setup instructions") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(ControllerHandoff.instructions(setup:setup,project:model.project).joined(separator:"\n\n"),forType:.string)
+            message = "Controller setup instructions copied."
+          }
+          if let exportedFolder {
+            Button("Show exported job in Finder") { NSWorkspace.shared.activateFileViewerSelecting([exportedFolder]) }
+          }
+        }.padding(10)
+      }
       if let package {
         Label(
           "\(package.files.count) NC files · \(number(package.cuttingMinutes,1)) min cutting estimate",
@@ -838,7 +854,8 @@ struct FabricationView: View {
     guard p.runModal() == .OK, let url = p.url else { return }
     do {
       try JobExport.write(package, project: model.project, setup: setup, steps: steps, to: url)
-      message = "Exported \(url.lastPathComponent): NC, setup sheet, project and tool library."
+      exportedFolder = url
+      message = "Exported \(url.lastPathComponent): NC, setup sheet, project, tool library and verified manifest."
     } catch { message = error.localizedDescription }
   }
 }

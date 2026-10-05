@@ -706,5 +706,15 @@ final class CoreTests: XCTestCase {
     try Data("altered".utf8).write(to:dir.appendingPathComponent(job.files[0].name))
     XCTAssertThrowsError(try JobIntegrity.verify(dir))
   }
+  func testControllerHandoffExplainsAirChangesAndSingleLevelingMethod() throws {
+    var p=Project();p.fabrication=FabricationSetup()
+    var setup=FabricationSetup();setup.machine = .air;setup.controllerLeveling=true
+    var text=ControllerHandoff.instructions(setup:setup,project:p).joined(separator:"\n")
+    XCTAssertTrue(text.contains("Air pauses"));XCTAssertTrue(text.contains("Enable controller auto-leveling"))
+    setup.controllerLeveling=false;p.heightMap=try HeightMap(xs:[0,1],ys:[0,1],offsets:[0,0,0,0])
+    text=ControllerHandoff.instructions(setup:setup,project:p).joined(separator:"\n")
+    XCTAssertTrue(text.contains("Disable controller auto-leveling"))
+    XCTAssertTrue(text.contains("not an anchor-coordinate command"))
+  }
 
 }
