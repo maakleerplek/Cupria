@@ -27,3 +27,5 @@ Implement one branch/PR per row. Later branches depend on earlier ones, with the
 - [Bantam PCB workflow](https://support.bantamtools.com/hc/en-us/articles/115001829134-Installing-and-Using-the-PCB-Probing-System): surface probing is a distinct setup step; do not mix nominal CAM geometry with physical machine state.
 
 Other Makera models remain custom profiles until their exact controller behavior and tooling are verified. The generic strategy is capability-based (separate files/manual M6/ATC), not a claim that one G-code dialect works on every CNC.
+
+Gerber work follows [Ucamco's specification](https://www.ucamco.com/en/gerber), including macro primitive definitions and transform order. Macro flashes support circle, vector line, center/lower-left line, outline, polygon, moiré and thermal primitives. Blocks and macro-aperture strokes remain explicitly unsupported; this is not full Gerber conformance.

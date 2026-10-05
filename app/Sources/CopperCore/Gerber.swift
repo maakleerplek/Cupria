@@ -18,19 +18,19 @@ public enum GerberParser {
   struct Aperture {
     var type: String
     var values: [Double]
+    var custom: [Contour]? = nil
   }
   public static func parse(_ text: String, name: String = "Copper") throws -> Layer {
     guard text.utf8.count < 50_000_000 else {
       throw CAMError.invalid("Gerber-bestand is groter dan 50 MB.")
     }
-    if text.contains("%AM") {
-      throw CAMError.unsupported(
-        "Aperturemacro's worden nog niet ondersteund. Exporteer standaard C/R/O/P-apertures; er is niets geïmporteerd."
-      )
-    }
-    let tokens = text.replacingOccurrences(of: "\r", with: "").replacingOccurrences(
-      of: "\n", with: ""
-    ).components(separatedBy: "*")
+    var macros:[String:String]=[:]
+    let expression=try NSRegularExpression(pattern:"(?s)%AM([^*%]+)\\*([^%]*)%")
+    let ns=text as NSString
+    for match in expression.matches(in:text,range:NSRange(location:0,length:ns.length)) { macros[ns.substring(with:match.range(at:1))]=ns.substring(with:match.range(at:2)) }
+    let stripped=expression.stringByReplacingMatches(in:text,range:NSRange(location:0,length:ns.length),withTemplate:"")
+    let tokens=stripped.replacingOccurrences(of:"\r",with:"").replacingOccurrences(of:"\n",with:"").components(separatedBy:"*")
+    var mirrorX=false,mirrorY=false,rotation=0.0,scale=1.0
     var unit = 1.0
     var decX = 4
     var decY = 4
@@ -92,7 +92,8 @@ public enum GerberParser {
         throw CAMError.invalid("Gerber-geometrie is te groot.")
       }
     }
-    func shape(_ a: Aperture, at p: Point) throws -> [Contour] {
+    func plainShape(_ a: Aperture, at p: Point) throws -> [Contour] {
+      if let custom=a.custom {return custom.map{$0.map{$0+p}}}
       let v = a.values
       guard let d = v.first, d > 0 else {
         throw CAMError.invalid("Aperture met ongeldige diameter.")
@@ -137,6 +138,13 @@ public enum GerberParser {
       }
       return [out]
     }
+    func shape(_ a:Aperture,at p:Point) throws -> [Contour] {
+      let angle=rotation * .pi/180
+      return try plainShape(a,at:Point(0,0)).map { c in
+        let transformed=c.map {q in let x=q.x*(mirrorX ? -scale:scale),y=q.y*(mirrorY ? -scale:scale);return Point(p.x+x*cos(angle)-y*sin(angle),p.y+x*sin(angle)+y*cos(angle))}
+        return mirrorX != mirrorY ? Contour(Array(transformed.points.reversed())):transformed
+      }
+    }
     for token in tokens {
       let c = token.trimmingCharacters(
         in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "%")))
@@ -176,6 +184,7 @@ public enum GerberParser {
         guard raw.count == m[3].split(separator: "X").count else {
           throw CAMError.invalid("Ongeldige apertureparameters.")
         }
+        if let macro=macros[m[2]] {aperture[id]=Aperture(type:m[2],values:raw,custom:try GerberMacro.render(macro,parameters:raw,unit:unit));continue}
         var vals = raw
         for i in vals.indices {
           if m[2] == "P" && (i == 1 || i == 2) { continue }
@@ -184,6 +193,8 @@ public enum GerberParser {
         aperture[id] = Aperture(type: m[2], values: vals)
         continue
       }
+      if c.hasPrefix("LM") {guard ["LMN","LMX","LMY","LMXY"].contains(c) else{throw CAMError.invalid("Invalid aperture mirror.")};mirrorX=c.contains("X");mirrorY=c.contains("Y");continue}
+      if c.hasPrefix("LR") || c.hasPrefix("LS") {guard let value=Double(c.dropFirst(2)),value.isFinite,abs(value)<10000 else{throw CAMError.invalid("Invalid aperture transform.")};if c.hasPrefix("LR"){rotation=value}else{guard value>0 else{throw CAMError.invalid("Scale must be positive.")};scale=value};continue}
       if c == "LPD" || c == "LPC" {
         try flush()
         dark = c == "LPD"
@@ -292,10 +303,17 @@ public enum GerberParser {
       }
       var line = [position]
       if mode != 1 {
-        guard !singleQuadrant else {
-          throw CAMError.unsupported("G74 single-quadrant bogen nog niet ondersteund; gebruik G75.")
+        let delta=Point(coord(c,axis:"I") ?? 0,coord(c,axis:"J") ?? 0)
+        var center=position+delta
+        if singleQuadrant {
+          let candidates=Set([-1.0,1.0].flatMap{x in [-1.0,1.0].map{y in position+Point(abs(delta.x)*x,abs(delta.y)*y)}})
+          let valid=candidates.filter {q in
+            let start=atan2(position.y-q.y,position.x-q.x),finish=atan2(end.y-q.y,end.x-q.x)
+            var sweep=mode==2 ? start-finish:finish-start;while sweep<0{sweep+=2*Double.pi}
+            return position.distance(to:q)>0 && abs(position.distance(to:q)-end.distance(to:q))<0.03 && sweep>1e-9 && sweep<=Double.pi/2+0.001
+          }
+          guard let candidate=valid.min(by:{abs(position.distance(to:$0)-end.distance(to:$0))<abs(position.distance(to:$1)-end.distance(to:$1))}) else{throw CAMError.invalid("Invalid G74 quadrant arc.")};center=candidate
         }
-        let center = position + Point(coord(c, axis: "I") ?? 0, coord(c, axis: "J") ?? 0)
         line += try Geometry.arc(from: position, to: end, center: center, clockwise: mode == 2)
       } else {
         line.append(end)
@@ -307,12 +325,13 @@ public enum GerberParser {
         guard let a = aperture[selected] else {
           throw CAMError.invalid("Aperture D\(selected) ontbreekt.")
         }
+        guard a.custom == nil else{throw CAMError.unsupported("Macro apertures are supported for flashes, not strokes.")}
         let holeIndex = a.type == "C" ? 1 : a.type == "P" ? 3 : 2
         guard a.values.count <= holeIndex || a.values[holeIndex] == 0 else {
           throw CAMError.unsupported("Stroken met een holle aperture worden nog niet ondersteund.")
         }
         if a.type == "C" {
-          try emit(Geometry.offset([Contour(line, closed: false)], by: a.values[0] / 2, open: true))
+          try emit(Geometry.offset([Contour(line, closed: false)], by: a.values[0] * scale / 2, open: true))
         } else {
           for (p, q) in zip(line, line.dropFirst()) {
             try emit([
