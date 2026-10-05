@@ -591,11 +591,11 @@ final class CoreTests: XCTestCase {
     p.layers = [copper,holes,Layer(name:"outline",kind:.geometry,contours:[Bounds(minX:-1,minY:-1,maxX:22,maxY:12).polygon])]
     p = AirRecipe.apply(to:p)
     let planned = try PCBPlanner.plan(p)
-    XCTAssertEqual(planned.jobSteps!.map(\.operation), [.isolation,.drilling,.holeMilling,.cutout])
+    XCTAssertEqual(planned.jobSteps!.map(\.operation), [.isolation,.clearing,.drilling,.holeMilling,.cutout])
     let again = try PCBPlanner.plan(planned)
     XCTAssertEqual(again.layers.count,planned.layers.count)
     let job = try JobBuilder.build(project:planned,setup:planned.fabrication!,steps:planned.jobSteps!)
-    XCTAssertEqual(job.paths.count,4)
+    XCTAssertEqual(job.paths.count,5)
     p.layers[1].drills.append(Drill(Point(6,5),diameter:0.3))
     XCTAssertThrowsError(try PCBPlanner.plan(p))
   }
@@ -617,6 +617,17 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(path.bounds.width,10+s.diameter,accuracy:0.001)
     options.overlap = 1
     XCTAssertThrowsError(try options.apply(to:&s))
+  }
+  func testClearingSweptAreaStaysInsideNonrectangularBoard() throws {
+    let outline = Layer(name:"outline",kind:.geometry,contours:[Contour([Point(0,0),Point(20,0),Point(0,20)])])
+    let copper = Layer(name:"copper",kind:.copper,contours:[Bounds(minX:3,minY:3,maxX:5,maxY:5).polygon])
+    var s = Machining(); s.diameter = 0.8
+    let paths = try CopperClearing.paths(copper:copper,outline:outline,settings:s)
+    let swept = try RestMachining.swept(paths.contours,diameter:s.diameter)
+    let outside = try Geometry.boolean(swept,outline.contours,operation:3)
+    let damage = try Geometry.boolean(swept,copper.contours,operation:1)
+    XCTAssertTrue(abs(outside.reduce(0){$0+$1.signedArea})<0.01)
+    XCTAssertTrue(abs(damage.reduce(0){$0+$1.signedArea})<0.01)
   }
 
 }

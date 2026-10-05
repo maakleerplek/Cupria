@@ -385,6 +385,9 @@ struct FabricationView: View {
             DisclosureGroup("Passes, overlap and holding tabs") {
               Stepper("Isolation passes: \(step.options?.passes ?? 2)", value: optionValue(step, \.passes), in:1...100)
               field("Overlap (0–0.99)", optionValue(step, \.overlap), unit: "fraction")
+              if step.operation == .clearing {
+                layerPicker("Board boundary", optionValue(step, \.boundaryLayerID))
+              }
               if step.operation == .cutout {
                 field("Outline allowance", optionValue(step, \.outlineMargin))
                 Stepper("Holding tabs: \(step.options?.tabs ?? 4)", value:optionValue(step, \.tabs), in:0...20)
