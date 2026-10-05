@@ -666,6 +666,11 @@ final class CoreTests {
     XCTAssertEqual(height,0.25,accuracy:0.00001)
     XCTAssertThrowsError(try HeightMap.csv("0,,0\n1,0,0\n0,1,0\n1,1,0"))
   }
+  func testHugePeckDrillingIsRejectedBeforeAllocatingNC() throws {
+    let holes=Layer(name:"many holes",kind:.drill,drills:(0..<1100).map{Drill(Point(Double($0),0),diameter:0.8)})
+    var s=Machining(); s.diameter=0.8; s.depth = -1; s.stepDown=0.001
+    XCTAssertThrowsError(try CAM.gcode(holes,settings:s))
+  }
 
 }
 
@@ -784,7 +789,8 @@ let tests:[(String,() throws->Void)] = [
 ("testInternalCutoutsPrecedeOuterRelease", { try suite.testInternalCutoutsPrecedeOuterRelease() }),
 ("testOrderingUsesNearestClosedVertexAndNeverWorsensTravel", { try suite.testOrderingUsesNearestClosedVertexAndNeverWorsensTravel() }),
 ("testDrillRoutingRetainsDuplicateHolesAndReducesTravel", { try suite.testDrillRoutingRetainsDuplicateHolesAndReducesTravel() }),
-("testHeightMapDecodeCannotCreateInvalidInterpolationGrid", { try suite.testHeightMapDecodeCannotCreateInvalidInterpolationGrid() })]
+("testHeightMapDecodeCannotCreateInvalidInterpolationGrid", { try suite.testHeightMapDecodeCannotCreateInvalidInterpolationGrid() }),
+("testHugePeckDrillingIsRejectedBeforeAllocatingNC", { try suite.testHugePeckDrillingIsRejectedBeforeAllocatingNC() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}

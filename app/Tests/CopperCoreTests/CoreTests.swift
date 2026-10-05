@@ -666,5 +666,10 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(height,0.25,accuracy:0.00001)
     XCTAssertThrowsError(try HeightMap.csv("0,,0\n1,0,0\n0,1,0\n1,1,0"))
   }
+  func testHugePeckDrillingIsRejectedBeforeAllocatingNC() throws {
+    let holes=Layer(name:"many holes",kind:.drill,drills:(0..<1100).map{Drill(Point(Double($0),0),diameter:0.8)})
+    var s=Machining(); s.diameter=0.8; s.depth = -1; s.stepDown=0.001
+    XCTAssertThrowsError(try CAM.gcode(holes,settings:s))
+  }
 
 }

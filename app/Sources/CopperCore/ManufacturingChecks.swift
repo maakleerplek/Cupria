@@ -15,7 +15,7 @@ public enum Distances {
     let sa=a.flatMap(segments),sb=b.flatMap(segments)
     guard !sa.isEmpty,!sb.isEmpty,Double(sa.count)*Double(sb.count)<=4_000_000 else {throw CAMError.invalid("Distance check requires nonempty paths and at most four million segment pairs. Simplify or check smaller selections.")}
     var best=DistanceWitness(distance:.infinity,a:sa[0].0,b:sb[0].0)
-    for x in sa {for y in sb {let r=pair(x.0,x.1,y.0,y.1);if r.distance<best.distance {best=r};if best.distance==0{return best}}};return best
+    for x in sa {try CalculationBudget.check();for y in sb {let r=pair(x.0,x.1,y.0,y.1);if r.distance<best.distance {best=r};if best.distance==0{return best}}};return best
   }
 }
 public struct DFMRuleSet: Codable, Equatable, Sendable {
@@ -53,6 +53,7 @@ public enum ManufacturingChecks {
       if d.distance<rules.edgeClearance || outside != nil {findings.append(DFMFinding(title:"Copper to board edge",detail:outside == nil ? "\(number(d.distance,3)) mm edge clearance." : "Copper extends outside the board outline.",witnesses:outside.map{[$0]} ?? [d.a,d.b]))}
     }
     for drill in drills?.drills ?? [] {
+      try CalculationBudget.check()
       if drill.diameter<rules.minDrill {findings.append(DFMFinding(title:"Small drill",detail:"Ø\(number(drill.diameter,3)) mm is below the configured minimum.",witnesses:[drill.position]))}
       // Sample the required annular boundary, including both ends of a slot.
       let footprint=Layer(name:"check",kind:.drill,drills:[Drill(drill.position,diameter:drill.diameter+2*rules.annularRing,end:drill.end)]).displayContours
