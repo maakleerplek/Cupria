@@ -401,6 +401,9 @@ final class CoreTests {
     try nc.gcode!.write(
       to: dir.appendingPathComponent("native-reference.nc"), atomically: true, encoding: .utf8)
   }
+  func testVBitEffectiveWidth() throws { let t=Cutter.makeraPCB[0]; let width = try t.effectiveDiameter(depth:-0.1); XCTAssertEqual(width, 0.253589838, accuracy:0.000001) }
+  func testMakeraToolModes() { XCTAssertEqual(MachineProfile.air.change,.manualM6);XCTAssertEqual(MachineProfile.carvera.change,.automaticM6);XCTAssertEqual(MachineProfile.generic.change,.separateFiles) }
+  func testSetupRoundtripAndDuplicateTool() throws { var p=Project();p.fabrication=FabricationSetup();let r=try Project.decode(p.encoded());XCTAssertEqual(r.fabrication,p.fabrication);p.fabrication!.tools[1].number=2;XCTAssertThrowsError(try Project.decode(p.encoded())) }
 }
 
 
@@ -477,7 +480,10 @@ let tests:[(String,() throws->Void)] = [
 ("testGerberPolygonAndObround", { try suite.testGerberPolygonAndObround() }),
 ("testSVGExportRoundtrip", { try suite.testSVGExportRoundtrip() }),
 ("testGCodeExportRoundtrip", { try suite.testGCodeExportRoundtrip() }),
-("testReferenceArtifacts", { try suite.testReferenceArtifacts() })]
+("testReferenceArtifacts", { try suite.testReferenceArtifacts() }),
+("testVBitEffectiveWidth", { try suite.testVBitEffectiveWidth() }),
+("testMakeraToolModes", { try suite.testMakeraToolModes() }),
+("testSetupRoundtripAndDuplicateTool", { try suite.testSetupRoundtripAndDuplicateTool() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}

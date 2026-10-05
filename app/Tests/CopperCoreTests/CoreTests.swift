@@ -401,4 +401,7 @@ final class CoreTests: XCTestCase {
     try nc.gcode!.write(
       to: dir.appendingPathComponent("native-reference.nc"), atomically: true, encoding: .utf8)
   }
+  func testVBitEffectiveWidth() throws { let t=Cutter.makeraPCB[0]; let width = try t.effectiveDiameter(depth:-0.1); XCTAssertEqual(width, 0.253589838, accuracy:0.000001) }
+  func testMakeraToolModes() { XCTAssertEqual(MachineProfile.air.change,.manualM6);XCTAssertEqual(MachineProfile.carvera.change,.automaticM6);XCTAssertEqual(MachineProfile.generic.change,.separateFiles) }
+  func testSetupRoundtripAndDuplicateTool() throws { var p=Project();p.fabrication=FabricationSetup();let r=try Project.decode(p.encoded());XCTAssertEqual(r.fabrication,p.fabrication);p.fabrication!.tools[1].number=2;XCTAssertThrowsError(try Project.decode(p.encoded())) }
 }

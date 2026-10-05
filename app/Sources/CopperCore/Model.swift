@@ -177,6 +177,7 @@ public struct Project: Codable, Equatable, Sendable {
   public var layers: [Layer] = []
   public var machining = Machining()
   public var notes: String = ""
+  public var fabrication: FabricationSetup?
   public init() {}
   public func encoded() throws -> Data {
     let e = JSONEncoder()
@@ -210,6 +211,7 @@ public struct Project: Codable, Equatable, Sendable {
       else { throw CAMError.invalid("Ongeldige boorgegevens.") }
     }
     try p.machining.validate()
+    try p.fabrication?.validate()
     return p
   }
 }
