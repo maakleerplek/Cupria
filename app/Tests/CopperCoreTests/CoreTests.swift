@@ -550,5 +550,18 @@ final class CoreTests: XCTestCase {
       XCTAssertThrowsError(try JobBuilder.build(project: project, setup: setup, steps: [step]))
     }
   }
+  func testAirRecipeIsUsableWithoutHiddenOriginAssumptions() throws {
+    var p = Project(); p.layers = [try board()]
+    let air = AirRecipe.apply(to: p)
+    XCTAssertEqual(air.fabrication!.machine, .air)
+    XCTAssertTrue(air.fabrication!.controllerLeveling)
+    XCTAssertEqual(air.fabrication!.stockWidth, 150)
+    XCTAssertEqual(air.machining.depth, -0.1)
+    XCTAssertEqual(air.machining.safeZ, 5)
+    XCTAssertEqual(p.layers, air.layers)
+    XCTAssertEqual(air.layers[0].bounds.minX + air.fabrication!.origin.x, 3, accuracy: 0.001)
+    p.heightMap = try HeightMap(xs:[0,1],ys:[0,1],offsets:[0,0,0,0])
+    XCTAssertFalse(AirRecipe.apply(to:p).fabrication!.controllerLeveling)
+  }
 
 }
