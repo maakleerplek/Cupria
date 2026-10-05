@@ -1,0 +1,67 @@
+import Foundation
+
+public enum JobOperation: String, Codable, CaseIterable, Sendable { case isolation, clearing, drilling, holeMilling, cutout, preparedPaths }
+public struct JobStep: Codable, Equatable, Identifiable, Sendable {
+  public var id=UUID()
+  public var name: String
+  public var layerID: UUID
+  public var toolID: UUID
+  public var operation: JobOperation
+  public var depth: Double
+  public var enabled=true
+  public init(name: String, layerID: UUID, toolID: UUID, operation: JobOperation, depth: Double) { self.name=name;self.layerID=layerID;self.toolID=toolID;self.operation=operation;self.depth=depth }
+}
+public struct NCFile: Sendable { public var name: String; public var code: String }
+public struct JobPackage: Sendable {
+  public var files: [NCFile]
+  public var paths: [Layer]
+  public var instructions: [String]
+  public var cuttingMinutes: Double
+}
+public enum JobBuilder {
+  public static func build(project: Project, setup: FabricationSetup, steps: [JobStep]) throws -> JobPackage {
+    try setup.validate()
+    let active=steps.filter(\.enabled)
+    guard !active.isEmpty, active.count<=100 else { throw CAMError.invalid("Add between 1 and 100 enabled job steps.") }
+    if let cut=active.firstIndex(where:{$0.operation == .cutout}), cut != active.count-1 { throw CAMError.invalid("Move board cutout to the final step so the board stays held.") }
+    guard !setup.controllerLeveling || setup.machine.controllerLeveling else { throw CAMError.invalid("This profile does not declare controller leveling support.") }
+    var files:[NCFile]=[];var paths:[Layer]=[];var minutes=0.0;var combined=["(Cupria ordered PCB job)","G21","G90","G17","G94","G54","G0 Z2.0000","M5"]
+    var lastTool:Int?
+    var instructions=["Check stock thickness, fixture clearance, tool assignments and work origin in the controller."]
+    if setup.machine.id.hasPrefix("carvera") {
+      instructions += ["Secure PCB and wasteboard at the chosen anchor. Set XY origin in Carvera Controller; Cupria does not assume an anchor offset.","Fit the appropriate wired/wireless probe and complete Z setup before cutting.", setup.controllerLeveling ? "Enable controller auto-leveling over the entire job area. Cupria has not baked a height map into these paths." : "Controller auto-leveling is not selected in this job.", setup.machine.change == .manualM6 ? "Air: follow each controller tool-change prompt, fit the named tool/collar and let the controller calibrate it before resuming." : "Carvera: load each assigned magazine slot and verify tool calibration before the ATC job."]
+    }
+    for (index,step) in active.enumerated() {
+      guard let layer=project.layers.first(where:{$0.id==step.layerID}),let tool=setup.tools.first(where:{$0.id==step.toolID}) else { throw CAMError.invalid("A job references a missing layer or tool. Reassign it in Job.") }
+      var s=try tool.settings(depth:step.depth);s.post=setup.machine.id == "linuxcnc" ? .linuxCNC : .grbl
+      guard tool.rpm<=setup.machine.maxRPM,tool.feed<=setup.machine.maxFeed,tool.plunge<=setup.machine.maxFeed else { throw CAMError.invalid("\(tool.name) exceeds configured spindle/feed limits.") }
+      var path:Layer
+      switch step.operation {
+      case .isolation: path=try CAM.isolation(layer,settings:s)
+      case .clearing: path=try CAM.pocket(layer,settings:s,clearCopper:true)
+      case .drilling:
+        guard tool.kind == .drill else { throw CAMError.invalid("Assign a drill to drilling operations.") };path=layer
+      case .holeMilling: path=try CAM.millDrills(layer,settings:s)
+      case .cutout: path=try CAM.cutout(layer,settings:s,tabs:true)
+      case .preparedPaths:
+        guard layer.kind == .toolpath || layer.kind == .geometry else { throw CAMError.invalid("Prepared paths requires a toolpath/geometry layer.") };path=layer
+      }
+      path=path.transformed { $0 + setup.origin }
+      let b=path.bounds.expanded(s.diameter/2)
+      guard b.minX>=0,b.minY>=0,b.maxX<=min(setup.stockWidth,setup.machine.width),b.maxY<=min(setup.stockHeight,setup.machine.height) else { throw CAMError.invalid("\(step.name) crosses the stock/machine boundary. Move the board or increase verified stock size.") }
+      let nc=try CAM.gcode(path,settings:s)
+      let header="(Step \(index+1): \(safeComment(step.name)))\n(T\(tool.number): \(safeComment(tool.name)))\n"
+      files.append(NCFile(name:String(format:"%02d_T%d.nc",index+1,tool.number),code:header+nc.gcode!))
+      combined.append(header)
+      if lastTool != tool.number { combined += ["G0 Z\(number(s.safeZ))","M5","M6 T\(tool.number)"];lastTool=tool.number }
+      combined += nc.gcode!.components(separatedBy:"\n").filter { $0 != "M2" && !$0.isEmpty }
+      paths.append(path)
+      minutes += path.pathLength * ceil(abs(s.depth)/s.stepDown)/s.feed + Double(path.drills.count)*abs(s.depth)/s.plunge
+    }
+    combined += ["M5","M2"]
+    if setup.machine.change != .separateFiles { files.insert(NCFile(name:"00_complete_job.nc",code:combined.joined(separator:"\n")+"\n"),at:0) }
+    else { instructions.append("Run the numbered files in order. Change and re-zero/calibrate the tool between files; GRBL receives no unsupported M6 commands.") }
+    return JobPackage(files:files,paths:paths,instructions:instructions,cuttingMinutes:minutes)
+  }
+  static func safeComment(_ text:String)->String { String(text.unicodeScalars.filter { $0.value>=32 && $0.value<127 && !"();".unicodeScalars.contains($0) }).prefix(120).description }
+}

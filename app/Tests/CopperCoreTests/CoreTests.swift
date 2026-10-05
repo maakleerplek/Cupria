@@ -404,4 +404,15 @@ final class CoreTests: XCTestCase {
   func testVBitEffectiveWidth() throws { let t=Cutter.makeraPCB[0]; let width = try t.effectiveDiameter(depth:-0.1); XCTAssertEqual(width, 0.253589838, accuracy:0.000001) }
   func testMakeraToolModes() { XCTAssertEqual(MachineProfile.air.change,.manualM6);XCTAssertEqual(MachineProfile.carvera.change,.automaticM6);XCTAssertEqual(MachineProfile.generic.change,.separateFiles) }
   func testSetupRoundtripAndDuplicateTool() throws { var p=Project();p.fabrication=FabricationSetup();let r=try Project.decode(p.encoded());XCTAssertEqual(r.fabrication,p.fabrication);p.fabrication!.tools[1].number=2;XCTAssertThrowsError(try Project.decode(p.encoded())) }
+  func testJobToolChangesAndGRBLFiles() throws {
+    var p=Project();let l=try board();p.layers=[l];var setup=FabricationSetup();setup.origin=Point(5,5);setup.machine = .air
+    let step=JobStep(name:"Isolation",layerID:l.id,toolID:setup.tools[0].id,operation:.isolation,depth:-0.08)
+    let air=try JobBuilder.build(project:p,setup:setup,steps:[step]);XCTAssertTrue(air.files[0].code.contains("M6 T2"));XCTAssertTrue(air.files[0].code.contains("M3 S12000"))
+    setup.machine = .generic;let generic=try JobBuilder.build(project:p,setup:setup,steps:[step]);XCTAssertEqual(generic.files.count,1);XCTAssertFalse(generic.files[0].code.contains("M6"))
+    setup.stockWidth=1;XCTAssertThrowsError(try JobBuilder.build(project:p,setup:setup,steps:[step]))
+  }
+  func testJobRejectsCutoutBeforeOtherOperations() throws {
+    var p=Project();let l=try board();p.layers=[l];let setup=FabricationSetup();let step=JobStep(name:"Cutout",layerID:l.id,toolID:setup.tools[1].id,operation:.cutout,depth:-1.7)
+    XCTAssertThrowsError(try JobBuilder.build(project:p,setup:setup,steps:[step,step]))
+  }
 }
