@@ -65,6 +65,9 @@ struct FabricationView: View {
                 Spacer()
               }.padding(11).contentShape(Rectangle())
             }.buttonStyle(.plain)
+              .accessibilityLabel("\(pages[i]), step \(i+1)")
+              .accessibilityValue(page == i ? "Current step" : "")
+              .keyboardShortcut(KeyEquivalent(Character(String(i+1))),modifiers:[.command,.option])
               .background(
                 page == i ? Color.orange.opacity(0.18) : .clear,
                 in: RoundedRectangle(cornerRadius: 9))
@@ -72,7 +75,7 @@ struct FabricationView: View {
           Spacer()
           Text("Your setup, tools and job are saved with the project.")
             .font(.caption).foregroundStyle(.secondary).padding(10)
-        }.padding(14).frame(width: 180)
+        }.padding(14).frame(width: 160)
         Divider()
         ScrollView {
           VStack(alignment: .leading, spacing: 20) {
@@ -92,7 +95,9 @@ struct FabricationView: View {
               }
             }
             if page == 0 || page == 2 || page == 5 {
-              FabricationPreview(project:model.project,package:package)
+              DisclosureGroup("Stock and toolpath preview") {
+                FabricationPreview(project:model.project,package:package)
+              }
             }
             switch page {
             case 0: setupPage
@@ -119,7 +124,7 @@ struct FabricationView: View {
           if page == 5 { build() } else { page += 1 }
         }.buttonStyle(.borderedProminent).disabled(working || model.busy)
       }.padding(15)
-    }.frame(minWidth: 1050, idealWidth: 1160, minHeight: 730, idealHeight: 800)
+    }.frame(minWidth: 900, idealWidth: 1080, minHeight: 620, idealHeight: 720)
       .onAppear {
         selectedLayer = model.selected ?? model.project.layers.first?.id
         selectedTool = setup.tools.first?.id
@@ -826,15 +831,23 @@ private struct CutterEditor: View {
           TextField("Diameter", value: $tool.diameter, format: .number).frame(width: 70)
           Text("mm")
         }
-        HStack {
-          Text("Feed")
-          TextField("Feed", value: $tool.feed, format: .number)
-          Text("Plunge")
-          TextField("Plunge", value: $tool.plunge, format: .number)
-          Text("RPM")
-          TextField("RPM", value: $tool.rpm, format: .number)
-          Text("Stepdown")
-          TextField("Stepdown", value: $tool.stepDown, format: .number)
+        Grid(alignment:.leading,horizontalSpacing:10,verticalSpacing:8) {
+          GridRow {
+            Text("XY feed")
+            TextField("XY feed in mm/min",value:$tool.feed,format:.number).frame(width:100)
+            Text("mm/min")
+            Text("Plunge")
+            TextField("Plunge in mm/min",value:$tool.plunge,format:.number).frame(width:100)
+            Text("mm/min")
+          }
+          GridRow {
+            Text("Spindle")
+            TextField("Spindle RPM",value:$tool.rpm,format:.number).frame(width:100)
+            Text("rpm")
+            Text("Stepdown")
+            TextField("Stepdown in mm",value:$tool.stepDown,format:.number).frame(width:100)
+            Text("mm/pass")
+          }
         }
         if tool.kind == .vBit {
           HStack {
