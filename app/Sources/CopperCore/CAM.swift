@@ -205,7 +205,7 @@ public enum CAM {
     let depths = (1...count).map { max(s.depth, -Double($0) * s.stepDown) }
     var preview: [Contour] = []
     if layer.kind == .drill {
-      for drill in layer.drills {
+      for drill in PathOrdering.drills(layer.drills) {
         code += ["G0 Z\(n(s.safeZ))", "G0 X\(n(drill.position.x)) Y\(n(drill.position.y))"]
         for depth in depths { code += ["G1 Z\(n(depth + (try heightMap?.height(at: drill.position) ?? 0))) F\(n(s.plunge))", "G0 Z\(n(s.safeZ))"] }
         preview.append(.circle(center: drill.position, radius: drill.diameter / 2))

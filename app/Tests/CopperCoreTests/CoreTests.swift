@@ -651,5 +651,12 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(ordered.reduce(0){$0+$1.length},input.reduce(0){$0+$1.length},accuracy:1e-8)
     XCTAssertEqual(PathOrdering.optimized(input,budget:0),input)
   }
+  func testDrillRoutingRetainsDuplicateHolesAndReducesTravel() {
+    let drills=[Drill(Point(20,0),diameter:0.8),Drill(Point(1,0),diameter:0.8),Drill(Point(10,0),diameter:0.8),Drill(Point(1,0),diameter:0.8)]
+    let ordered=PathOrdering.drills(drills)
+    XCTAssertEqual(ordered.map(\.position),[Point(1,0),Point(1,0),Point(10,0),Point(20,0)])
+    XCTAssertEqual(ordered.count,drills.count)
+    XCTAssertTrue(ordered.allSatisfy{$0.diameter == 0.8})
+  }
 
 }
