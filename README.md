@@ -29,17 +29,19 @@ The script produces `Cupria.app` and a distribution ZIP in the repository root. 
 
 The app includes layer visibility/locking, undo/redo, drawing, grid snapping, measurement, isolation, rectangular cutout with tabs, pocketing, copper clearing, hole milling, panelization, booleans, transforms and basic interchange exports. See [usage instructions](app/LEESMIJ.txt) and the [feature matrix](audit/features-user-stories.csv).
 
+For the new multi-tool flow, open **Fabrication** (⇧⌘P): **Setup → Tools → Job → Checks → Artwork → Export**. The workspace adds persistent machine/tool settings, ordered operations, geometric checks and a reproducible controller handoff. See [the ten-improvement plan](docs/IMPLEMENTATION-PLAN.md), [workflow review](docs/WORKFLOW-REVIEW.md) and [Makera setup](docs/MAKERA-WORKFLOW.md). These changes are under review in dependent PRs; the downloadable v0.1 preview predates them.
+
 ## Evidence and limits
 
-- 24 implemented operations exercised through the native GUI on representative fixtures.
-- 62 core checks passed locally; 61 test behavior and one optionally exports reference fixtures.
+- 24 baseline operations exercised through the native GUI on representative fixtures. The new Fabrication screens compile, but GUI acceptance is pending: the native automation connection currently fails before interaction.
+- 89 core check functions passed locally; 88 test behavior and one optionally exports reference fixtures. The new combined job test covers isolation, drilling, tabbed cutout, height compensation and Air/Carvera/GRBL output.
 - FlatCAM ran in an Ubuntu Docker GUI. Core workflows were exercised, 19 additional plugin panels and nine preference categories inspected.
 - 262 Python modules inventoried, with user stories for all 34 plugin modules. Static extraction is not a full manual review or exhaustive GUI test.
 - A two-pass isolation overwrite defect in the reference Tcl route was reproduced. The separately tested [patch](audit/proposed-isolation-fix.patch) retains both passes. This does not establish the same defect in FlatCAM's separate GUI isolation plugin.
 
 The [Dutch audit report](audit/Verslag.html) includes screenshots, source links, observations, measured geometry comparisons and open acceptance work. Download/clone the repository and open this HTML file locally; GitHub's file view displays its source. Historical screenshots and evidence retain the original temporary name *CopperCAM Studio*. That name was replaced with Cupria because CopperCAM is an existing unrelated product.
 
-Missing or incomplete: full Gerber macros/blocks/transforms/G74, advanced SVG/DXF, probing and auto-leveling, DRC, multi-tool rest machining, arbitrary board cutout contours, several editors, raster/PDF import, solder paste, Tcl compatibility and calibrated film export. No physical milling or machine connection has been tested. See [ROADMAP.md](ROADMAP.md).
+Missing or incomplete: aperture blocks and macro strokes, advanced SVG/DXF, full electrical/netlist DRC, interactive registration, several editors, solder paste, Tcl compatibility and calibrated film output. Offline height maps, geometric checks, rest machining, actual-outline cutouts and bounded raster/PDF import now have implementations and focused core coverage. No physical milling or machine connection has been tested. See [ROADMAP.md](ROADMAP.md).
 
 ## Tests
 
@@ -51,7 +53,7 @@ swift run CopperChecks ../audit/cupria-tests.json
 swift test
 ```
 
-The standalone runner executes the same 62 test functions using a small assertion adapter; the initial host only had Command Line Tools, without XCTest. CI runs both forms on macOS and builds the app. CI is a core/build check, not unattended GUI coverage.
+The standalone runner executes the same test functions using a small assertion adapter; this host has Command Line Tools, without XCTest. All new validation runs locally. GitHub Actions is disabled at repository level at the owner’s request; no hosted CI is used. Core/build checks do not establish GUI or hardware coverage.
 
 For reference output, create a directory and set `COPPERCAM_REFERENCE_DIR` when running CopperChecks. This legacy environment variable and internal `CopperCore` module name remain stable.
 

@@ -1,0 +1,48 @@
+# Makera PCB workflow and Cupria integration
+
+Research date: 5 October 2026. Primary references are linked below. No machine was connected, jogged, probed or started during development.
+
+## Carvera Air versus Carvera
+
+The Air uses operator-assisted quick tool changes. The original Carvera uses an automatic magazine. Both get an ordered job with `M6 Tn`, but the human setup instructions differ. The active profile and change mode are visible and editable. Air must never be presented as unattended ATC.
+
+Cupria's Makera library starts with the example's 30° / 0.2 mm engraving tool, 0.8 mm corn bit, a matching drill, and an optional mask remover. Tool numbers are editable assignments, not a claim that every machine's magazine is loaded identically. A V-bit's cutting width is computed from its tip, angle and operation depth; it is not assumed to remain 0.2 mm below the tip.
+
+| Tool family | Spindle | XY feed | Plunge | Preset interpretation |
+|---|---:|---:|---:|---|
+| 0.2 mm / 30° engraving | 12,000 RPM | 500 mm/min | 200 mm/min | Makera PCB table; 0.1 mm stepdown |
+| 0.8 mm corn bit | 12,000 RPM | 500 mm/min | 300 mm/min | Makera PCB table; 0.3 mm stepdown |
+| PCB drill | 10,000 RPM | 1,000 mm/min | 200 mm/min | Tool diameter must match the drill layer; 0.5 mm stepdown is Cupria’s conservative default (the cited 0.8 mm drill table lists 1 mm); editable |
+| Mask remover | 6,000 RPM | 400 mm/min | 200 mm/min | Optional tool, verify cured mask and actual depth |
+
+These are source-based starting presets, not measured Cupria cutting results. The stock thickness and breakthrough depth must be verified. The profile's 12,000 RPM / 2,000 mm/min limits are conservative configurable job limits, not full machine specifications.
+
+## Guided sequence
+
+1. Import copper, drill and outline files; verify dimensions and inspect the selected side.
+2. Enter stock width, height and measured thickness. Set the exported board offset; optionally place artwork 3 mm from the stock edges. Cupria never invents an anchor-coordinate offset.
+3. Select the machine and populate tools. Check cutter identity, physical diameter, collars, number/slot and feeds.
+4. Build isolation/clearing/drilling/outline steps. Mixed drill diameters must first be split, and slots use a smaller end mill. Cutout is last so the workpiece remains held.
+5. Inspect geometric findings, witness positions and residual material. These checks are not netlist/electrical DRC.
+6. For Makera, normally choose controller leveling. Fit the proper probe, establish XY/Z and map the complete machining area in Carvera Controller. Alternatively import a measured complete CSV map into Cupria. Using both compensation methods is rejected.
+7. Export a fresh job folder containing a combined M6 file, individual step files, `SETUP.txt`, tools, ordered steps and the project snapshot.
+8. In Carvera Controller, upload and inspect the NC, configure work zero and detection, verify workholding/dust collection, and follow the machine's tool-change and calibration prompts. Only the operator starts execution.
+
+A baked map is in work coordinates, so changing placement may move the paths outside its measured area; generation then stops. Safe Z must exceed the highest mapped surface. Compensation subdivides XY cuts and interpolates Z, rather than only correcting endpoints.
+
+## Other machines and Makera models
+
+Generic/GRBL exports separate tool files without M6. LinuxCNC supports a configured M6 path. The profile system allows editable travel/feed/RPM limits and manual/automatic change modes; it does not assume all controllers accept one dialect.
+
+Other Makera models (including Z1) require model/firmware-specific validation before receiving a named preset. Selecting a similar capability profile is not hardware certification. Direct network/USB control, tool-setter state and machine-side probing remain in the manufacturer controller.
+
+## Sources
+
+- [Air LED PCB example](https://wiki.makera.com/en/Air/Manual/Air-LED-Light): workholding, anchor setup, example cutters, leveling and process order.
+- [Air controller manual](https://wiki.makera.com/en/Air/Manual/Air-software): upload, task settings and operator tool changes.
+- [Carvera controller manual](https://wiki.makera.com/en/carvera/manual/software): automatic tool and calibration workflow.
+- [Makera speeds and feeds](https://wiki.makera.com/en/speeds-and-feeds): PCB column, per-tool starting feeds and depth increments.
+- [Supported codes](https://wiki.makera.com/en/supported-codes): M6 Tn and supported motion/spindle commands.
+- [Air toolkit](https://wiki.makera.com/Air/Manual/toolkit): wired probe, collars and spindle collets.
+
+Open acceptance: actual Air manual changes, Carvera magazine/ATC behavior, controller file interpretation, tool-length calibration, both leveling methods and physical PCB results need controlled hardware tests. No firmware compatibility beyond the cited documentation is asserted.

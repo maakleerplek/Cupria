@@ -1,28 +1,32 @@
 # Remaining acceptance work
 
-The preview is useful for evaluation, but the original request for complete FlatCAM coverage remains unfinished. The detailed feature-by-feature status lives in `audit/Verslag.html` and `audit/features-user-stories.csv`.
+The development preview is not yet a complete FlatCAM replacement. The historical inventory is in `audit/features-user-stories.csv`; the current implementation delta is in `docs/WORKFLOW-REVIEW.md` and `docs/IMPLEMENTATION-PLAN.md`.
+
+## Implemented in the ten-PR workflow series
+
+Persistent machine/tool setup; multi-tool jobs; offline height maps; geometric manufacturing checks; shared board panels and numeric registration; actual-outline cutouts with bridges; rest machining; Gerber macro flashes/LM/LR/LS/G74; artwork helpers; and the integrated Fabrication workspace. These have focused local core coverage. The new native screens still need GUI acceptance; implementation is not the same as completion.
 
 ## Interoperability and correctness
 
 - A diverse real-world Gerber/Excellon corpus with independently verified output.
-- Aperture macros, blocks, transforms, single-quadrant arcs and full supported-format specifications.
-- Arbitrary board outlines, multi-layer panelization, minimum-distance and DRC checks.
-- Multi-tool/rest machining, trace optimization and controller-specific postprocessors.
-- Reference comparisons across more than the current small fixture board.
+- Gerber aperture blocks, macro-aperture strokes, legacy transforms and broader specification conformance.
+- Advanced SVG/DXF entities and lossless vector PDF import.
+- Net-aware/electrical DRC, independent annular-ring verification and complex nested-outline cases.
+- More controller postprocessors, optimization and reference comparisons beyond synthetic fixtures.
 
 ## Workflow completion
 
-- Interactive alignment and double-sided registration.
-- Probing/height maps and auto-leveling.
-- Gerber/geometry/drill editors, film workflow, QR/raster/PDF import and solder paste.
-- Tool database, full calculators, reports and scripting.
+- Interactive canvas alignment; fixture/clamp and tab placement controls.
+- Full Gerber/geometry/drill editing parity, solder paste, calculators and scripting/Tcl compatibility.
+- Negative/mirrored/calibrated film controls; large high-resolution raster workflows.
+- Cancellation/progress and memory profiling for expensive operations.
+- Generic CNC profiles require validation against each controller; other Makera models need verified presets.
 
 ## Usability and release validation
 
-- Large-file responsiveness, cancellation and memory profiling.
-- Complete keyboard/VoiceOver, light-mode, trackpad and multi-file drag/drop checks.
-- Systematic testing of every UI parameter, failure path and file format.
-- Real operator evaluation and physical milling with explicit machine/job approval.
-- Developer ID signing/notarization and verified Intel support if required.
+- Restore native GUI automation; exercise all six Fabrication pages, invalid inputs, undo, persistence and export.
+- Keyboard/VoiceOver, light mode, small displays, trackpad and multi-file drag/drop checks.
+- Real operator evaluation, Air manual changes, Carvera ATC, leveling and physical PCB results.
+- Developer ID signing/notarization and Intel validation if required.
 
-A feature is complete only when implemented, covered by meaningful core checks, exercised through its GUI and documented with limitations. Passing current smoke tests does not close these items.
+A feature is complete only when implemented, covered by meaningful core checks, exercised through its GUI and documented with limitations. All tests/builds run locally; GitHub Actions remains disabled.

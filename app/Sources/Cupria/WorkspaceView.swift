@@ -85,6 +85,7 @@ struct WorkspaceView: View {
         }
       }
       ToolbarItemGroup(placement: .automatic) {
+        Button("Fabrication",systemImage:"list.bullet.clipboard") {model.openFabrication()}.help("Guided PCB setup, tools, checks and job export")
         Button {
           model.openPanel()
         } label: {
@@ -117,6 +118,7 @@ struct WorkspaceView: View {
     } message: {
       Text(model.errorMessage ?? "")
     }
+    .sheet(isPresented: $model.showFabrication) { FabricationView(model:model) }
     .sheet(isPresented: $model.showCatalogue) { GuideView() }
     .onDrop(of: [.fileURL], isTargeted: nil) { providers in
       Task { @MainActor in

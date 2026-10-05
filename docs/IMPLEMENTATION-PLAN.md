@@ -15,7 +15,7 @@ The 0.1 audit showed a capable geometry workspace but too much manual coordinati
 | 9 | Artwork utilities | Copper thieving, markers, pad extraction and mask geometry | Clearances and dimensions checked; originals retained |
 | 10 | Guided fabrication workspace and export package | Files → Setup → Tools → Job → Check → Export | All new modules reachable; saved setup; setup sheet; Makera handoff |
 
-Implement one branch/PR per row. Later branches depend on earlier ones, with their immediate predecessor as PR base. Each PR has focused core checks; the integrated UI is exercised after row 10. Hardware execution requires separate machine validation.
+Implement one branch/PR per row. Later branches depend on earlier ones, with their immediate predecessor as PR base. Each PR has focused core checks; the integrated UI requires GUI acceptance after row 10 (currently blocked by the native automation connection). Hardware execution requires separate machine validation.
 
 ## Research and design decisions
 
