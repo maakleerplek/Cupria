@@ -188,6 +188,12 @@ struct FabricationView: View {
           field("Stock width", setupValue(\.stockWidth))
           field("Stock height", setupValue(\.stockHeight))
           field("Thickness", setupValue(\.thickness))
+          field("Retract height", Binding(get: { model.project.machining.safeZ }, set: { value in
+            model.checkpoint()
+            model.project.machining.safeZ = value
+          }))
+          Text("Retract is measured above work zero. Set it above the board, measured surface and fixtures, within your machine’s Z travel.")
+            .font(.caption).foregroundStyle(.secondary)
           field(
             "Board offset X",
             Binding(get: { setup.origin.x }, set: { v in changeSetup { $0.origin.x = v } }))

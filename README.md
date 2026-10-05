@@ -34,7 +34,7 @@ For the new multi-tool flow, open **Fabrication** (⇧⌘P): **Setup → Tools �
 ## Evidence and limits
 
 - 24 baseline operations exercised through the native GUI on representative fixtures. The new Fabrication screens compile, but GUI acceptance is pending: the native automation connection currently fails before interaction.
-- 89 core check functions passed locally; 88 test behavior and one optionally exports reference fixtures. The new combined job test covers isolation, drilling, tabbed cutout, height compensation and Air/Carvera/GRBL output.
+- 92 core check functions passed locally; 91 test behavior and one optionally exports reference fixtures. The new combined job test covers isolation, drilling, tabbed cutout, height compensation and Air/Carvera/GRBL output.
 - FlatCAM ran in an Ubuntu Docker GUI. Core workflows were exercised, 19 additional plugin panels and nine preference categories inspected.
 - 262 Python modules inventoried, with user stories for all 34 plugin modules. Static extraction is not a full manual review or exhaustive GUI test.
 - A two-pass isolation overwrite defect in the reference Tcl route was reproduced. The separately tested [patch](audit/proposed-isolation-fix.patch) retains both passes. This does not establish the same defect in FlatCAM's separate GUI isolation plugin.

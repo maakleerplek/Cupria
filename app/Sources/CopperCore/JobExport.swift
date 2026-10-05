@@ -41,6 +41,7 @@ public enum JobExport {
       "CUPRIA — PCB JOB SETUP", project.title, "Machine: \(setup.machine.name)",
       "Stock: \(number(setup.stockWidth,2)) × \(number(setup.stockHeight,2)) × \(number(setup.thickness,2)) mm",
       "Board offset: X\(number(setup.origin.x,3)) Y\(number(setup.origin.y,3)) mm",
+      "Retract height above work zero: \(number(project.machining.safeZ,3)) mm",
       "Controller leveling: \(setup.controllerLeveling ? "YES":"NO")",
       "Baked height map: \(project.heightMap == nil ? "NO":"YES")",
       "Cutting-time estimate: \(number(package.cuttingMinutes,1)) min (excludes acceleration, travel, probing and tool changes)",
