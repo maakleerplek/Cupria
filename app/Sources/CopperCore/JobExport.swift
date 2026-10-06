@@ -55,9 +55,12 @@ public enum JobExport {
       "Baked height map: \(project.heightMap == nil ? "NO":"YES")",
       "Cutting-time estimate: \(number(package.cuttingMinutes,1)) min (excludes acceleration, travel, probing and tool changes)",
       "",
-      setup.machine.change == .separateFiles
-        ? "Run the numbered NC files in order, changing/calibrating the cutter between files."
-        : "Run 00_complete_job.nc OR the individual step files, never both. The combined file includes M6 tool changes.",
+      "NC files: " + package.files.map(\.name).joined(separator: ", "),
+      setup.resolvedOutput == .combined
+        ? "Run 00_complete_job.nc. It contains every operation below with M6 tool changes."
+        : setup.machine.change == .separateFiles
+          ? "Run the numbered NC files in order, changing/calibrating the cutter between files."
+          : "Run the numbered NC files in order. Each file starts with its own M6 tool change.",
       "", "ORDERED OPERATIONS",
     ]
     for (i, s) in steps.filter(\.enabled).enumerated() {

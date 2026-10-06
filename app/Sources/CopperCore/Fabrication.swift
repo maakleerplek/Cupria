@@ -3,6 +3,10 @@ import Foundation
 public enum ToolChangeMode: String, Codable, CaseIterable, Sendable {
   case separateFiles, manualM6, automaticM6
 }
+/// What an export writes: one program with M6 tool changes, or one numbered file per step.
+public enum NCOutputMode: String, Codable, CaseIterable, Sendable {
+  case combined, perStep
+}
 public struct MachineProfile: Codable, Equatable, Sendable, Identifiable {
   public var id: String
   public var name: String
@@ -118,6 +122,11 @@ public struct FabricationSetup: Codable, Equatable, Sendable {
   public var machineScene: MachineSceneSetup?
   public var controllerLeveling = false
   public var notes = ""
+  /// nil follows the machine: combined with M6, otherwise one file per step.
+  public var output: NCOutputMode?
+  public var resolvedOutput: NCOutputMode {
+    output ?? (machine.change == .separateFiles ? .perStep : .combined)
+  }
   public init() {}
   public func validate() throws {
     try machine.validate()
