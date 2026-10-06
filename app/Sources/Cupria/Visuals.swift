@@ -4,6 +4,11 @@ import SwiftUI
 // Shared visual vocabulary: one icon, colour and name per concept, used by the workspace,
 // Fabrication and controller so the same thing always looks the same.
 
+extension Color {
+  /// The app accent; `Color.accentColor` follows the system accent instead.
+  static let cupria = Color(red: 0.83, green: 0.55, blue: 0.32)
+}
+
 extension JobOperation {
   var title: String {
     switch self {

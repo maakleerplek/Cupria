@@ -550,7 +550,7 @@ private struct IconToggle: View {
     } label: {
       Image(systemName: symbol).frame(width: 30, height: 24)
         .foregroundStyle(isOn ? Color.white : Color.secondary)
-        .background(isOn ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(isOn ? Color.cupria : Color.clear, in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
     }
     .buttonStyle(.plain).help(title).accessibilityLabel(title)
