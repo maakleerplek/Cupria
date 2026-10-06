@@ -1,0 +1,1066 @@
+[
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraStatusUnitsAndExtraAxes",
+    "passed" : true,
+    "seconds" : 0.00014102458953857422
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraRejectsMalformedStatus",
+    "passed" : true,
+    "seconds" : 1.1086463928222656e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraStatusQueryMatchesCommunityFrame",
+    "passed" : true,
+    "seconds" : 2.7060508728027344e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraRejectsEmptyRecognizedFields",
+    "passed" : true,
+    "seconds" : 1.8000602722167969e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraEveryFrameSplitAndCorruption",
+    "passed" : true,
+    "seconds" : 0.00045299530029296875
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraDecoderBoundedNoiseRecovery",
+    "passed" : true,
+    "seconds" : 0.0075750350952148438
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraTimeoutDespiteUnrelatedTraffic",
+    "passed" : true,
+    "seconds" : 8.0026390552520752
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraUSBReleaseOnDeinitialization",
+    "passed" : true,
+    "seconds" : 0.050333976745605469
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraFragmentedAndCorruptFrames",
+    "passed" : true,
+    "seconds" : 3.6001205444335938e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraTextFragmentationAndBounds",
+    "passed" : true,
+    "seconds" : 0.00083398818969726562
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testControllerEndpointValidation",
+    "passed" : true,
+    "seconds" : 0.000102996826171875
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testMachineRegistrationAndNCOffsetSeparation",
+    "passed" : true,
+    "seconds" : 5.9008598327636719e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testMachineSceneRoundTripAndOldProjects",
+    "passed" : true,
+    "seconds" : 0.00087201595306396484
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testMachineAlignmentUsesReportedWorkZero",
+    "passed" : true,
+    "seconds" : 2.3961067199707031e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraNetworkTextMonitor",
+    "passed" : true,
+    "seconds" : 0.025716066360473633
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraNetworkFramedMonitor",
+    "passed" : true,
+    "seconds" : 1.5302079916000366
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraUSBMonitor",
+    "passed" : true,
+    "seconds" : 0.025262951850891113
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraUSBImmediateReconnect",
+    "passed" : true,
+    "seconds" : 0.050291895866394043
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCarveraReconnectResetsProtocolAndReportsClosure",
+    "passed" : true,
+    "seconds" : 1.5523190498352051
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberDimensions",
+    "passed" : true,
+    "seconds" : 0.0013740062713623047
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberClearPolarity",
+    "passed" : true,
+    "seconds" : 0.00017297267913818359
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberHole",
+    "passed" : true,
+    "seconds" : 0.00012803077697753906
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberInches",
+    "passed" : true,
+    "seconds" : 8.8095664978027344e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberStepRepeat",
+    "passed" : true,
+    "seconds" : 0.00016295909881591797
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberRegion",
+    "passed" : true,
+    "seconds" : 0.00015699863433837891
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberArc",
+    "passed" : true,
+    "seconds" : 0.0001430511474609375
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberRejectMacro",
+    "passed" : true,
+    "seconds" : 2.3961067199707031e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberRejectMissingUnits",
+    "passed" : true,
+    "seconds" : 8.4996223449707031e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberRejectTransform",
+    "passed" : true,
+    "seconds" : 1.4066696166992188e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExcellonCoordinates",
+    "passed" : true,
+    "seconds" : 0.00012600421905517578
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExcellonSlots",
+    "passed" : true,
+    "seconds" : 0.00012803077697753906
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExcellonInchDecimals",
+    "passed" : true,
+    "seconds" : 8.0943107604980469e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testUndefinedDrill",
+    "passed" : true,
+    "seconds" : 5.3048133850097656e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testUnion",
+    "passed" : true,
+    "seconds" : 5.9604644775390625e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDifference",
+    "passed" : true,
+    "seconds" : 3.9339065551757812e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testOffsetHole",
+    "passed" : true,
+    "seconds" : 0.00038897991180419922
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testIsolation",
+    "passed" : true,
+    "seconds" : 0.00047600269317626953
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testTabs",
+    "passed" : true,
+    "seconds" : 0.00031495094299316406
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPocketTermination",
+    "passed" : true,
+    "seconds" : 2.2053718566894531e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPanelSpacing",
+    "passed" : true,
+    "seconds" : 0.00032699108123779297
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPanelRejectNegative",
+    "passed" : true,
+    "seconds" : 1.0728836059570312e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testMultiPassGCode",
+    "passed" : true,
+    "seconds" : 0.0016460418701171875
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSafeRapidOrdering",
+    "passed" : true,
+    "seconds" : 0.021758913993835449
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testInchGCode",
+    "passed" : true,
+    "seconds" : 0.00019001960754394531
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRejectRawCopperGCode",
+    "passed" : true,
+    "seconds" : 0.00034499168395996094
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRejectWrongDrill",
+    "passed" : true,
+    "seconds" : 0.00017404556274414062
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDrillGCode",
+    "passed" : true,
+    "seconds" : 0.00039505958557128906
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testProjectRoundTrip",
+    "passed" : true,
+    "seconds" : 0.0012249946594238281
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testFutureProjectVersion",
+    "passed" : true,
+    "seconds" : 4.1961669921875e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberExportRoundtrip",
+    "passed" : true,
+    "seconds" : 0.006358027458190918
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExcellonExportRoundtrip",
+    "passed" : true,
+    "seconds" : 0.00035309791564941406
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDXFExportRoundtrip",
+    "passed" : true,
+    "seconds" : 0.0077290534973144531
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSVGPhysicalDimensions",
+    "passed" : true,
+    "seconds" : 0.00015997886657714844
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSVGRejectTransform",
+    "passed" : true,
+    "seconds" : 2.09808349609375e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGCodePreview",
+    "passed" : true,
+    "seconds" : 0.00026392936706542969
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGCodeRejectUnknown",
+    "passed" : true,
+    "seconds" : 1.0013580322265625e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testValidationNaN",
+    "passed" : true,
+    "seconds" : 0
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testValidationZeroOverlapStep",
+    "passed" : true,
+    "seconds" : 0
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRotationPreservesArea",
+    "passed" : true,
+    "seconds" : 0.00032198429107666016
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testArcRadiusMismatch",
+    "passed" : true,
+    "seconds" : 0
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testMillDrills",
+    "passed" : true,
+    "seconds" : 0.00013101100921630859
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExcellonExplicitFormatSurvivesUnits",
+    "passed" : true,
+    "seconds" : 8.9049339294433594e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSlotBounds",
+    "passed" : true,
+    "seconds" : 3.8981437683105469e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testChangedCutterRejected",
+    "passed" : true,
+    "seconds" : 0.00044202804565429688
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testToolDiameterProjectRoundtrip",
+    "passed" : true,
+    "seconds" : 0.0014530420303344727
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testHollowApertureStrokeRejected",
+    "passed" : true,
+    "seconds" : 9.1910362243652344e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDuplicateLayerIDsRejected",
+    "passed" : true,
+    "seconds" : 0.0014989376068115234
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testIntersection",
+    "passed" : true,
+    "seconds" : 5.0067901611328125e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testFiducials",
+    "passed" : true,
+    "seconds" : 0.00030195713043212891
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDrillSplitting",
+    "passed" : true,
+    "seconds" : 6.198883056640625e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testClearingAvoidsCopper",
+    "passed" : true,
+    "seconds" : 2.4080276489257812e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCutoutToolCompensation",
+    "passed" : true,
+    "seconds" : 0.00030004978179931641
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSlotMillingClearsCentre",
+    "passed" : true,
+    "seconds" : 1.1086463928222656e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSimplificationRetainsCorners",
+    "passed" : true,
+    "seconds" : 2.0265579223632812e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPanelCNCInvalidatesProgram",
+    "passed" : true,
+    "seconds" : 0.021309018135070801
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testLinuxCNCOutput",
+    "passed" : true,
+    "seconds" : 0.0211639404296875
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDXFRejectsBulges",
+    "passed" : true,
+    "seconds" : 1.2040138244628906e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberPolygonAndObround",
+    "passed" : true,
+    "seconds" : 0.00018298625946044922
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSVGExportRoundtrip",
+    "passed" : true,
+    "seconds" : 0.007861018180847168
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGCodeExportRoundtrip",
+    "passed" : true,
+    "seconds" : 0.034301996231079102
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testReferenceArtifacts",
+    "passed" : true,
+    "seconds" : 6.0915946960449219e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testVBitEffectiveWidth",
+    "passed" : true,
+    "seconds" : 1.9073486328125e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testMakeraToolModes",
+    "passed" : true,
+    "seconds" : 0
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSetupRoundtripAndDuplicateTool",
+    "passed" : true,
+    "seconds" : 0.00019800662994384766
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testJobToolChangesAndGRBLFiles",
+    "passed" : true,
+    "seconds" : 0.094119906425476074
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testJobRejectsCutoutBeforeOtherOperations",
+    "passed" : true,
+    "seconds" : 0.00040197372436523438
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testHeightMapInterpolationAndCoverage",
+    "passed" : true,
+    "seconds" : 6.103515625e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCompensatedCutAndSafeZ",
+    "passed" : true,
+    "seconds" : 0.0003910064697265625
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRejectDoubleLeveling",
+    "passed" : true,
+    "seconds" : 4.0531158447265625e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDistanceWitnessCrossingAndParallel",
+    "passed" : true,
+    "seconds" : 1.0967254638671875e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDFMClearanceAndDrillFindings",
+    "passed" : true,
+    "seconds" : 7.3909759521484375e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testSharedPanelKeepsDrillRegistration",
+    "passed" : true,
+    "seconds" : 0.00034391880035400391
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRigidAlignmentAndFlipRoundtrip",
+    "passed" : true,
+    "seconds" : 5.0067901611328125e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testStitchedOutlineAndOpenFailure",
+    "passed" : true,
+    "seconds" : 5.1975250244140625e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testActualCutoutTabsPreserveLength",
+    "passed" : true,
+    "seconds" : 1.9073486328125e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRestMachiningReportsResidualAndToolDiameters",
+    "passed" : true,
+    "seconds" : 0.00019502639770507812
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRestMachiningRejectsDuplicateAndReportsNoFit",
+    "passed" : true,
+    "seconds" : 1.0013580322265625e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberMacroVariablesAndClearExposure",
+    "passed" : true,
+    "seconds" : 0.00018000602722167969
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberApertureRotationScaleMirror",
+    "passed" : true,
+    "seconds" : 9.0003013610839844e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberSingleQuadrantArc",
+    "passed" : true,
+    "seconds" : 0.00012803077697753906
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberMacroThermalAndOutline",
+    "passed" : true,
+    "seconds" : 0.00030195713043212891
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testGerberMacroInvalidExpression",
+    "passed" : true,
+    "seconds" : 3.8027763366699219e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPadExtractionAndMarkers",
+    "passed" : true,
+    "seconds" : 0.0003299713134765625
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testThievingClearance",
+    "passed" : true,
+    "seconds" : 0.00093901157379150391
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testQRAndPhysicalFilmExport",
+    "passed" : true,
+    "seconds" : 0.056373000144958496
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testQRFilmIsMachineReadable",
+    "passed" : true,
+    "seconds" : 1.3904010057449341
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testJobExportSnapshotAndOverwriteProtection",
+    "passed" : true,
+    "seconds" : 0.050723075866699219
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCompleteMakeraJobSequenceAndMappedExport",
+    "passed" : true,
+    "seconds" : 0.39607405662536621
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testJobUsesConfiguredRetractForEveryFile",
+    "passed" : true,
+    "seconds" : 0.095540046691894531
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testJobRejectsDrillUsedForLateralMilling",
+    "passed" : true,
+    "seconds" : 0.00046396255493164062
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testJobRejectsVBitForCutoutAndHoleMilling",
+    "passed" : true,
+    "seconds" : 0.00016200542449951172
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testAirRecipeIsUsableWithoutHiddenOriginAssumptions",
+    "passed" : true,
+    "seconds" : 0.00031495094299316406
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testRefreshingPresetsPreservesJobsAndCustomTools",
+    "passed" : true,
+    "seconds" : 2.09808349609375e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPCBRolesDistinguishOutlineAndIgnoredArtwork",
+    "passed" : true,
+    "seconds" : 7.5101852416992188e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPCBPlannerAssignsMixedHolesAndSlotsWithoutDuplicates",
+    "passed" : true,
+    "seconds" : 0.20831394195556641
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExactSizeEndMillCanPlungeHoleOrSlot",
+    "passed" : true,
+    "seconds" : 0.00025701522827148438
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testJobOptionsKeepOutlineAtDesignSizeAndPersist",
+    "passed" : true,
+    "seconds" : 1.0013580322265625e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testClearingSweptAreaStaysInsideNonrectangularBoard",
+    "passed" : true,
+    "seconds" : 0.00064098834991455078
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testInternalCutoutsPrecedeOuterRelease",
+    "passed" : true,
+    "seconds" : 0.0013990402221679688
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testOrderingUsesNearestClosedVertexAndNeverWorsensTravel",
+    "passed" : true,
+    "seconds" : 3.0994415283203125e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDrillRoutingRetainsDuplicateHolesAndReducesTravel",
+    "passed" : true,
+    "seconds" : 3.9339065551757812e-06
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testHeightMapDecodeCannotCreateInvalidInterpolationGrid",
+    "passed" : true,
+    "seconds" : 6.3061714172363281e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testHugePeckDrillingIsRejectedBeforeAllocatingNC",
+    "passed" : true,
+    "seconds" : 0.026815056800842285
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testPreflightAggregatesActionableErrors",
+    "passed" : true,
+    "seconds" : 2.8014183044433594e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testThroughDepthTracksStockWithoutChangingEngravingDepth",
+    "passed" : true,
+    "seconds" : 1.5020370483398438e-05
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testExportDetectsStaleInputsAndChangedFiles",
+    "passed" : true,
+    "seconds" : 0.084578990936279297
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testControllerHandoffExplainsAirChangesAndSingleLevelingMethod",
+    "passed" : true,
+    "seconds" : 0.00017690658569335938
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testDrillEnvelopeDoesNotCountRadiusTwice",
+    "passed" : true,
+    "seconds" : 0.00031399726867675781
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testAirSensorFixtureEndToEnd",
+    "passed" : true,
+    "seconds" : 1.291314959526062
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testAirPlacementIgnoresSilkscreenAndExplicitAuxiliaryGeometry",
+    "passed" : true,
+    "seconds" : 0.00039601325988769531
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testAirCannotAccidentallyBecomeAnATCProfile",
+    "passed" : true,
+    "seconds" : 0.00011301040649414062
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testAirPlannerCanUseOnlyOfficialExampleCutters",
+    "passed" : true,
+    "seconds" : 0.14033007621765137
+  },
+  {
+    "errors" : [
+
+    ],
+    "name" : "testCancelledWorkerStopsAtCAMCheckpoint",
+    "passed" : true,
+    "seconds" : 0.00015795230865478516
+  }
+]

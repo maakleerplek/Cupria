@@ -28,6 +28,7 @@ public final class ControllerMonitor: @unchecked Sendable {
   public init(receive: @escaping @Sendable (ControllerEvent) -> Void) { self.receive = receive }
   deinit {
     timer?.cancel()
+    connection?.stateUpdateHandler = nil
     connection?.cancel()
     serial?.cancel()
   }

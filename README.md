@@ -42,7 +42,7 @@ For the new multi-tool flow, open **Fabrication** (⇧⌘P): **Setup → Tools �
 ## Evidence and limits
 
 - 24 baseline operations exercised through the native GUI on representative fixtures. The new Fabrication screens compile, but GUI acceptance is pending: the native automation connection currently fails before interaction.
-- 128 local check functions cover CAM plus controller parsing, TCP/USB simulation and machine-view coordinates; one optionally exports reference fixtures. The combined job test covers isolation, drilling, tabbed cutout, height compensation and Air/Carvera/GRBL output. Controller transport tests use loopback TCP and a pseudo-terminal, not physical hardware.
+- 133 local check functions pass in debug, release and AddressSanitizer builds; one optionally exports reference fixtures. Nine additional native scene checks cover camera updates, visibility and coordinate conversion. Controller transport tests use loopback TCP and a pseudo-terminal, not physical hardware. See the [local validation report](docs/LOCAL-VALIDATION-2026-10-06-NL.md) for evidence, fixes and untested GUI/hardware paths.
 - FlatCAM ran in an Ubuntu Docker GUI. Core workflows were exercised, 19 additional plugin panels and nine preference categories inspected.
 - 262 Python modules inventoried, with user stories for all 34 plugin modules. Static extraction is not a full manual review or exhaustive GUI test.
 - A two-pass isolation overwrite defect in the reference Tcl route was reproduced. The separately tested [patch](audit/proposed-isolation-fix.patch) retains both passes. This does not establish the same defect in FlatCAM's separate GUI isolation plugin.
@@ -57,6 +57,8 @@ Missing or incomplete: aperture blocks and macro strokes, advanced SVG/DXF, full
 ./scripts/check-local.sh
 # Optional explicit report path:
 ./scripts/check-local.sh /tmp/cupria-test-results.json
+# Native 3D component checks and off-screen renders:
+./scripts/render-machine-preview.sh /tmp/cupria-scenes
 ```
 
 The standalone runner executes the same test functions using a small assertion adapter; this host has Command Line Tools, without XCTest. All new validation runs locally. GitHub Actions is disabled at repository level at the owner’s request; no hosted CI is used. Core/build checks do not establish GUI or hardware coverage.
