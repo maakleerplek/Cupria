@@ -1,6 +1,12 @@
 import Foundation
 
 public enum PathOrdering {
+  public static func drills(_ drills:[Drill]) -> [Drill] {
+    var buckets = Dictionary(grouping:drills,by: \.position)
+    return optimized(drills.map { Contour([$0.position],closed:false) }).map { path in
+      buckets[path.points[0]]!.removeLast()
+    }
+  }
   public static func travel(_ paths:[Contour], from start:Point = Point(0,0)) -> Double {
     var cursor=start; var distance=0.0
     for p in paths where !p.points.isEmpty {

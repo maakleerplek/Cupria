@@ -651,6 +651,13 @@ final class CoreTests {
     XCTAssertEqual(ordered.reduce(0){$0+$1.length},input.reduce(0){$0+$1.length},accuracy:1e-8)
     XCTAssertEqual(PathOrdering.optimized(input,budget:0),input)
   }
+  func testDrillRoutingRetainsDuplicateHolesAndReducesTravel() {
+    let drills=[Drill(Point(20,0),diameter:0.8),Drill(Point(1,0),diameter:0.8),Drill(Point(10,0),diameter:0.8),Drill(Point(1,0),diameter:0.8)]
+    let ordered=PathOrdering.drills(drills)
+    XCTAssertEqual(ordered.map(\.position),[Point(1,0),Point(1,0),Point(10,0),Point(20,0)])
+    XCTAssertEqual(ordered.count,drills.count)
+    XCTAssertTrue(ordered.allSatisfy{$0.diameter == 0.8})
+  }
 
 }
 
@@ -767,7 +774,8 @@ let tests:[(String,() throws->Void)] = [
 ("testJobOptionsKeepOutlineAtDesignSizeAndPersist", { try suite.testJobOptionsKeepOutlineAtDesignSizeAndPersist() }),
 ("testClearingSweptAreaStaysInsideNonrectangularBoard", { try suite.testClearingSweptAreaStaysInsideNonrectangularBoard() }),
 ("testInternalCutoutsPrecedeOuterRelease", { try suite.testInternalCutoutsPrecedeOuterRelease() }),
-("testOrderingUsesNearestClosedVertexAndNeverWorsensTravel", { try suite.testOrderingUsesNearestClosedVertexAndNeverWorsensTravel() })]
+("testOrderingUsesNearestClosedVertexAndNeverWorsensTravel", { try suite.testOrderingUsesNearestClosedVertexAndNeverWorsensTravel() }),
+("testDrillRoutingRetainsDuplicateHolesAndReducesTravel", { try suite.testDrillRoutingRetainsDuplicateHolesAndReducesTravel() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
