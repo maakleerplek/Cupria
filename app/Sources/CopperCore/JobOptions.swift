@@ -1,0 +1,17 @@
+import Foundation
+
+public struct JobOptions: Codable, Equatable, Sendable {
+  public var passes = 2
+  public var overlap = 0.4
+  public var outlineMargin = 0.0
+  public var tabs = 4
+  public var tabWidth = 2.0
+  public var boundaryLayerID: UUID?
+  public init() {}
+  public func apply(to settings: inout Machining) throws {
+    guard tabs >= 0, tabs <= 100 else { throw CAMError.invalid("Use 0–100 holding tabs.") }
+    settings.passes = passes; settings.overlap = overlap
+    settings.margin = outlineMargin; settings.tabWidth = tabWidth
+    try settings.validate()
+  }
+}

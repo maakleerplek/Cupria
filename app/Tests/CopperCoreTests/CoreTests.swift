@@ -607,5 +607,16 @@ final class CoreTests: XCTestCase {
     let nc = try CAM.gcode(paths,settings:s)
     XCTAssertTrue(nc.gcode!.contains("X7.0000 Y2.0000"))
   }
+  func testJobOptionsKeepOutlineAtDesignSizeAndPersist() throws {
+    var s = Machining(); var options = JobOptions()
+    try options.apply(to:&s)
+    XCTAssertEqual(s.margin,0)
+    XCTAssertEqual(s.passes,2)
+    let layer = Layer(name:"outline",kind:.geometry,contours:[Bounds(minX:0,minY:0,maxX:10,maxY:10).polygon])
+    let path = try BoardOutline.cutout(layer,settings:s,tabs:0)
+    XCTAssertEqual(path.bounds.width,10+s.diameter,accuracy:0.001)
+    options.overlap = 1
+    XCTAssertThrowsError(try options.apply(to:&s))
+  }
 
 }
