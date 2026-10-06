@@ -1060,6 +1060,30 @@ final class CoreTests {
     try VNImageRequestHandler(cgImage: ctx.makeImage()!, options: [:]).perform([req])
     XCTAssertTrue(req.results?.contains { $0.payloadStringValue == "Cupria PCB" } ?? false)
   }
+  func testMachinePlacementDoesNotChangeToolpathInput() throws {
+    var p = Project()
+    let l = try board()
+    p.layers = [l]
+    var setup = FabricationSetup()
+    setup.origin = Point(5, 5)
+    let step = JobStep(
+      name: "isolate", layerID: l.id, toolID: setup.tools[0].id, operation: .isolation,
+      depth: -0.08)
+    p.fabrication = setup
+    p.jobSteps = [step]
+    let before = try JobBuilder.build(project: p, setup: setup, steps: [step])
+    var placed = p
+    setup.machineScene = .preset(for: setup.machine)
+    setup.machineScene?.stockX = 55
+    setup.machineScene?.registeredMachineID = setup.machine.id
+    placed.fabrication = setup
+    XCTAssertTrue(placed != p)
+    XCTAssertTrue(placed.toolpathInput == p.toolpathInput)
+    let after = try JobBuilder.build(project: placed, setup: setup, steps: [step])
+    XCTAssertTrue(before.paths.map(\.contours) == after.paths.map(\.contours))
+    placed.fabrication?.origin = Point(6, 5)
+    XCTAssertTrue(placed.toolpathInput != p.toolpathInput)
+  }
   func testJobExportSnapshotAndOverwriteProtection() throws {
     var p = Project()
     let l = try board()
@@ -1819,6 +1843,7 @@ let tests:[(String,() throws->Void)] = [
 ("testRasterImportKeepsImageUpright", { try suite.testRasterImportKeepsImageUpright() }),
 ("testPDFImportKeepsPhysicalScale", { try suite.testPDFImportKeepsPhysicalScale() }),
 ("testQRFilmIsMachineReadable", { try suite.testQRFilmIsMachineReadable() }),
+("testMachinePlacementDoesNotChangeToolpathInput", { try suite.testMachinePlacementDoesNotChangeToolpathInput() }),
 ("testJobExportSnapshotAndOverwriteProtection", { try suite.testJobExportSnapshotAndOverwriteProtection() }),
 ("testCompleteMakeraJobSequenceAndMappedExport", { try suite.testCompleteMakeraJobSequenceAndMappedExport() }),
 ("testJobUsesConfiguredRetractForEveryFile", { try suite.testJobUsesConfiguredRetractForEveryFile() }),
