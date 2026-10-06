@@ -10,7 +10,7 @@ public enum Export {
     }.joined(separator: " ")
     let fill = layer.kind == .copper ? "#bd783f" : "none"
     return
-      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(number(b.width))mm\" height=\"\(number(b.height))mm\" viewBox=\"\(number(b.minX)) \(number(-b.maxY)) \(number(b.width)) \(number(b.height))\"><path d=\"\(data)\" fill=\"\(fill)\" fill-rule=\"nonzero\" stroke=\"#bd783f\" stroke-width=\"0.05\"/></svg>"
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" data-cupria-origin=\"\(number(b.minX)) \(number(b.minY))\" width=\"\(number(b.width))mm\" height=\"\(number(b.height))mm\" viewBox=\"\(number(b.minX)) \(number(-b.maxY)) \(number(b.width)) \(number(b.height))\"><path d=\"\(data)\" fill=\"\(fill)\" fill-rule=\"nonzero\" stroke=\"#bd783f\" stroke-width=\"0.05\"/></svg>"
   }
   public static func gerber(_ layer: Layer) throws -> String {
     guard !layer.contours.isEmpty, layer.contours.allSatisfy(\.closed) else {

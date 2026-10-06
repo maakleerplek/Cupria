@@ -829,6 +829,20 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(r.bounds.width, l.bounds.width, accuracy: 0.001)
     XCTAssertEqual(r.bounds.height, l.bounds.height, accuracy: 0.001)
   }
+  func testSVGExportRoundtripKeepsCoordinates() throws {
+    let square = Contour(Bounds(minX: 1, minY: 2, maxX: 11, maxY: 12).polygon.points, closed: true)
+    let line = Contour([Point(0, 0), Point(5, 3)], closed: false)
+    let l = Layer(name: "T", kind: .geometry, contours: [square, line])
+    let r = try SVGParser.parse(Export.svg(l))
+    XCTAssertEqual(r.bounds.minX, l.bounds.minX, accuracy: 1e-6)
+    XCTAssertEqual(r.bounds.minY, l.bounds.minY, accuracy: 1e-6)
+    XCTAssertEqual(r.bounds.maxX, l.bounds.maxX, accuracy: 1e-6)
+    XCTAssertEqual(r.bounds.maxY, l.bounds.maxY, accuracy: 1e-6)
+    let third = try SVGParser.parse(
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10mm\" height=\"10mm\" viewBox=\"0 0 10 10\"><rect x=\"2\" y=\"3\" width=\"4\" height=\"4\"/></svg>")
+    XCTAssertEqual(third.bounds.minX, 2, accuracy: 1e-6)
+    XCTAssertEqual(third.bounds.minY, 3, accuracy: 1e-6)
+  }
   func testGCodeExportRoundtrip() throws {
     let l = try CAM.isolation(board(), settings: Machining())
     let nc = try CAM.gcode(l, settings: Machining())
