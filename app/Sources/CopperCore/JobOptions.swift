@@ -10,8 +10,10 @@ public struct JobOptions: Codable, Equatable, Sendable {
   public init() {}
   public func apply(to settings: inout Machining) throws {
     guard tabs >= 0, tabs <= 100 else { throw CAMError.invalid("Use 0–100 holding tabs.") }
-    settings.passes = passes; settings.overlap = overlap
-    settings.margin = outlineMargin; settings.tabWidth = tabWidth
+    settings.passes = passes
+    settings.overlap = overlap
+    settings.margin = outlineMargin
+    settings.tabWidth = tabWidth
     try settings.validate()
   }
 }

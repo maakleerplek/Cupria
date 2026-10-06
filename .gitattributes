@@ -1,0 +1,5 @@
+# Keep generated acceptance artifacts out of the default source review diff.
+app/Checks/main.swift linguist-generated=true
+examples/carvera-air-sensor/*.nc linguist-generated=true
+examples/carvera-air-sensor/*.json linguist-generated=true
+examples/carvera-air-sensor/*.cupria linguist-generated=true

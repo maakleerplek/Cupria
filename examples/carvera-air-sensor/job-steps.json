@@ -1,0 +1,48 @@
+[
+  {
+    "depth" : -0.1,
+    "enabled" : true,
+    "id" : "C8401ED4-FFAE-493F-907B-E06B1E2C9526",
+    "layerID" : "FD1441D7-2A82-4201-8C57-369C81C31398",
+    "name" : "Isolate Top copper",
+    "operation" : "isolation",
+    "toolID" : "55BBCC0C-620E-459C-BBF9-E8BD066CB2D2"
+  },
+  {
+    "depth" : -0.1,
+    "enabled" : true,
+    "id" : "F8C5244D-9ED5-4FBB-832C-E05C6DB8D510",
+    "layerID" : "FD1441D7-2A82-4201-8C57-369C81C31398",
+    "name" : "Clear copper inside board",
+    "operation" : "clearing",
+    "options" : {
+      "boundaryLayerID" : "88C16487-F583-4EB5-B67C-5960CC6E2F05",
+      "outlineMargin" : 0,
+      "overlap" : 0.4,
+      "passes" : 2,
+      "tabWidth" : 2,
+      "tabs" : 4
+    },
+    "toolID" : "FF76553A-3A01-47B5-AAC2-C9D417F790AD"
+  },
+  {
+    "depth" : -1.7000000000000002,
+    "enabled" : true,
+    "id" : "21C8B14B-87B7-4135-8F1D-5149F4AB1046",
+    "layerID" : "5DF8E8B5-CCC5-4444-9F0C-46D88F48C0B3",
+    "name" : "Mill Ø0.800 mm",
+    "operation" : "holeMilling",
+    "throughAllowance" : 0.1,
+    "toolID" : "FF76553A-3A01-47B5-AAC2-C9D417F790AD"
+  },
+  {
+    "depth" : -1.7000000000000002,
+    "enabled" : true,
+    "id" : "7F6FA9F5-5976-454F-8E9C-410D6589F6D2",
+    "layerID" : "88C16487-F583-4EB5-B67C-5960CC6E2F05",
+    "name" : "Cut board outline",
+    "operation" : "cutout",
+    "throughAllowance" : 0.1,
+    "toolID" : "FF76553A-3A01-47B5-AAC2-C9D417F790AD"
+  }
+]

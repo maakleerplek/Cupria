@@ -6,6 +6,8 @@ The development preview is not yet a complete FlatCAM replacement. The historica
 
 Persistent machine/tool setup; multi-tool jobs; offline height maps; geometric manufacturing checks; shared board panels and numeric registration; actual-outline cutouts with bridges; rest machining; Gerber macro flashes/LM/LR/LS/G74; artwork helpers; and the integrated Fabrication workspace. These have focused local core coverage. The new native screens still need GUI acceptance; implementation is not the same as completion.
 
+The next twenty improvements are implemented in PRs #13–32; see `docs/USABILITY-20-NL.md` for per-feature evidence and remaining GUI/hardware acceptance. The Air recipe and complete sensor-board export have a local end-to-end test.
+
 ## Interoperability and correctness
 
 - A diverse real-world Gerber/Excellon corpus with independently verified output.
@@ -19,7 +21,7 @@ Persistent machine/tool setup; multi-tool jobs; offline height maps; geometric m
 - Interactive canvas alignment; fixture/clamp and tab placement controls.
 - Full Gerber/geometry/drill editing parity, solder paste, calculators and scripting/Tcl compatibility.
 - Negative/mirrored/calibrated film controls; large high-resolution raster workflows.
-- Cancellation/progress and memory profiling for expensive operations.
+- Extend cooperative cancellation to all native geometry calls; profile memory and large imported boards.
 - Generic CNC profiles require validation against each controller; other Makera models need verified presets.
 
 ## Usability and release validation

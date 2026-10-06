@@ -1,6 +1,6 @@
 # Makera PCB workflow and Cupria integration
 
-Research date: 5 October 2026. Primary references are linked below. No machine was connected, jogged, probed or started during development.
+Research date: 5 October 2026; official feeds/example rechecked 6 October 2026. Primary references are linked below. No machine was connected, jogged, probed or started during development.
 
 ## Carvera Air versus Carvera
 
@@ -16,6 +16,8 @@ Cupria's Makera library starts with the example's 30° / 0.2 mm engraving tool, 
 | Mask remover | 6,000 RPM | 400 mm/min | 200 mm/min | Optional tool, verify cured mask and actual depth |
 
 These are source-based starting presets, not measured Cupria cutting results. The stock thickness and breakthrough depth must be verified. The profile's 12,000 RPM / 2,000 mm/min limits are conservative configurable job limits, not full machine specifications.
+
+See the current [Air quickstart](CARVERA-AIR-QUICKSTART-NL.md) for the one-click recipe, complete planner and verifiable export package.
 
 ## Guided sequence
 

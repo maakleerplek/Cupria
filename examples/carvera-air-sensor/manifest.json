@@ -1,0 +1,52 @@
+{
+  "files" : [
+    {
+      "bytes" : 487070,
+      "name" : "00_complete_job.nc",
+      "sha256" : "721f0a3dfe2abae5fb7c69c5892d44b0b3673d1a99025b4746d1db0bff4238f4"
+    },
+    {
+      "bytes" : 257340,
+      "name" : "01_T2.nc",
+      "sha256" : "048ef580d68c4131d3e533f950ca81ed29155fe3c9e0f043a02b7a1d78a1b286"
+    },
+    {
+      "bytes" : 219589,
+      "name" : "02_T3.nc",
+      "sha256" : "b638e058ef58aac1eb2046d8b22d502f99949945b21e8c9f38d8468878efaf2a"
+    },
+    {
+      "bytes" : 5592,
+      "name" : "03_T3.nc",
+      "sha256" : "c2a4fc7fa8f85d00c8182ef7bec4b2eedc42a5da23833145daf5a555f95e2803"
+    },
+    {
+      "bytes" : 4612,
+      "name" : "04_T3.nc",
+      "sha256" : "de0f0d0eab1493071561b89bdcb1ca42a70dcd33071978de2b2fb78d2f2caa12"
+    },
+    {
+      "bytes" : 2417,
+      "name" : "SETUP.txt",
+      "sha256" : "ffe358fcb0752204e613b7c903ca845bd1ff0bf8a3b9161817a26ce2f21baf1f"
+    },
+    {
+      "bytes" : 1405,
+      "name" : "job-steps.json",
+      "sha256" : "96e1547c38978e8d74e1c249b14964db6e1175deaa9927ca4aa6418264b77835"
+    },
+    {
+      "bytes" : 1910,
+      "name" : "machine-and-tools.json",
+      "sha256" : "60b2649bfdc29265449ba5f8b4661106f9a3abe5246c33a3f4cfc1245d9f8811"
+    },
+    {
+      "bytes" : 314832,
+      "name" : "project.cupria",
+      "sha256" : "efe70a1a84b72ebda8e28d9982c74b007c23306b2c2272fa262e02cdd6c83af7"
+    }
+  ],
+  "format" : 1,
+  "generator" : "Cupria",
+  "sourceFingerprint" : "3b762a2fccc32ed268c68af20e912b4b47499eb448ea32503871f98763ec2fb9"
+}
