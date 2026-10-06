@@ -1,6 +1,10 @@
 import Foundation
 
 public enum BoardOutline {
+  /// Board boundary of an outline layer: Gerber centrelines when present, stitched, winding by nesting.
+  public static func boundary(of layer: Layer) throws -> [Contour] {
+    try stitched(layer.kind == .copper && !layer.follow.isEmpty ? layer.follow : layer.contours)
+  }
   public static func stitched(_ input: [Contour], tolerance: Double = 0.01) throws -> [Contour] {
     try Geometry.validate(input)
     guard tolerance.isFinite, tolerance > 0, input.count <= 10000 else {
@@ -86,8 +90,7 @@ public enum BoardOutline {
   public static func cutout(_ layer: Layer, settings: Machining, tabs: Int = 4) throws -> Layer {
     try settings.validate()
     guard tabs >= 0, tabs <= 100 else { throw CAMError.invalid("Choose 0–100 holding tabs.") }
-    let source = layer.kind == .copper && !layer.follow.isEmpty ? layer.follow : layer.contours
-    let boundary = try stitched(source)
+    let boundary = try boundary(of: layer)
     let offsets = try Geometry.offset(boundary, by: settings.diameter / 2 + settings.margin)
     var paths: [Contour] = []
     for loop in offsets.sorted(by: { abs($0.signedArea) < abs($1.signedArea) }) {

@@ -116,12 +116,10 @@ public enum ManufacturingChecks {
       }
     }
     if let outline, !outline.contours.isEmpty {
-      guard outline.contours.allSatisfy(\.closed) else {
-        throw CAMError.invalid("Edge checking requires closed board geometry.")
-      }
-      let d = try Distances.minimum(contours, outline.contours)
+      let boundary = try BoardOutline.boundary(of: outline)
+      let d = try Distances.minimum(contours, boundary)
       let outside = positive.flatMap(\.points).first {
-        !Geometry.contains($0, in: outline.contours)
+        !Geometry.contains($0, in: boundary)
       }
       if d.distance < rules.edgeClearance || outside != nil {
         findings.append(

@@ -949,6 +949,27 @@ final class CoreTests {
     XCTAssertTrue(f.contains { $0.title == "Small drill" })
     XCTAssertTrue(f.contains { $0.title.hasPrefix("Annular") })
   }
+  func testEdgeCheckUsesDerivedBoardBoundary() throws {
+    let edge = try GerberParser.parse(
+      "%FSLAX46Y46*%%MOMM*%%ADD10C,0.1*%D10*X0Y0D02*X30000000Y0D01*X30000000Y20000000D01*X0Y20000000D01*X0Y0D01*M02*",
+      name: "Edge_Cuts.gm1")
+    let pad = Layer(
+      name: "pad", kind: .copper, contours: [Bounds(minX: 14, minY: 9, maxX: 16, maxY: 11).polygon])
+    let gerberEdge = try ManufacturingChecks.run(copper: pad, outline: edge)
+    XCTAssertFalse(gerberEdge.contains { $0.title == "Copper to board edge" })
+    // An inner cutout drawn with the same winding as the outer boundary must still be a hole.
+    let outer = Bounds(minX: 0, minY: 0, maxX: 30, maxY: 20).polygon
+    let cutout = Bounds(minX: 10, minY: 5, maxX: 20, maxY: 15).polygon
+    let holed = Layer(name: "outline", kind: .geometry, contours: [outer, cutout])
+    let inCutout = Layer(
+      name: "pad", kind: .copper, contours: [Bounds(minX: 14, minY: 9, maxX: 16, maxY: 11).polygon])
+    let onBoard = Layer(
+      name: "pad", kind: .copper, contours: [Bounds(minX: 2, minY: 2, maxX: 4, maxY: 4).polygon])
+    let bad = try ManufacturingChecks.run(copper: inCutout, outline: holed)
+    let good = try ManufacturingChecks.run(copper: onBoard, outline: holed)
+    XCTAssertTrue(bad.contains { $0.title == "Copper to board edge" })
+    XCTAssertFalse(good.contains { $0.title == "Copper to board edge" })
+  }
   func testSharedPanelKeepsDrillRegistration() throws {
     let copper = try board()
     let drill = Layer(name: "drill", kind: .drill, drills: [Drill(Point(5, 5), diameter: 0.8)])
@@ -1945,6 +1966,7 @@ let tests:[(String,() throws->Void)] = [
 ("testRejectDoubleLeveling", { try suite.testRejectDoubleLeveling() }),
 ("testDistanceWitnessCrossingAndParallel", { try suite.testDistanceWitnessCrossingAndParallel() }),
 ("testDFMClearanceAndDrillFindings", { try suite.testDFMClearanceAndDrillFindings() }),
+("testEdgeCheckUsesDerivedBoardBoundary", { try suite.testEdgeCheckUsesDerivedBoardBoundary() }),
 ("testSharedPanelKeepsDrillRegistration", { try suite.testSharedPanelKeepsDrillRegistration() }),
 ("testRigidAlignmentAndFlipRoundtrip", { try suite.testRigidAlignmentAndFlipRoundtrip() }),
 ("testStitchedOutlineAndOpenFailure", { try suite.testStitchedOutlineAndOpenFailure() }),

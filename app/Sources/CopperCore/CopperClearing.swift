@@ -5,9 +5,7 @@ public enum CopperClearing {
     guard copper.kind == .copper else {
       throw CAMError.invalid("Copper clearing needs a copper source.")
     }
-    let source =
-      outline.kind == .copper && !outline.follow.isEmpty ? outline.follow : outline.contours
-    let boundary = try BoardOutline.stitched(source)
+    let boundary = try BoardOutline.boundary(of: outline)
     let region = try Geometry.boolean(boundary, copper.contours, operation: 3)
     guard !region.isEmpty else {
       throw CAMError.invalid("No exposed region remains inside the board outline.")
