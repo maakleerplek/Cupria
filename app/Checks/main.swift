@@ -431,6 +431,8 @@ final class CoreTests {
   func testRigidAlignmentAndFlipRoundtrip() throws {let l=Layer(name:"line",kind:.geometry,contours:[Contour([Point(0,0),Point(10,0)],closed:false)]);let a=try BoardLayout.align(l,sourceA:Point(0,0),sourceB:Point(10,0),targetA:Point(2,3),targetB:Point(2,13));XCTAssertEqual(a.contours[0].points[1].y,13,accuracy:0.0001);XCTAssertThrowsError(try BoardLayout.align(l,sourceA:Point(0,0),sourceB:Point(10,0),targetA:Point(0,0),targetB:Point(20,0)));let f=try BoardLayout.flip(BoardLayout.flip([l],axisX:3),axisX:3);XCTAssertEqual(f[0].contours,l.contours) }
   func testStitchedOutlineAndOpenFailure() throws {let lines=[Contour([Point(0,0),Point(10,0)],closed:false),Contour([Point(10,10),Point(10,0)],closed:false),Contour([Point(10,10),Point(0,0)],closed:false)];let r=try BoardOutline.stitched(lines);XCTAssertEqual(r.count,1);XCTAssertEqual(r[0].signedArea,50,accuracy:0.001);XCTAssertThrowsError(try BoardOutline.stitched(Array(lines.prefix(2)))) }
   func testActualCutoutTabsPreserveLength() throws {let l=Layer(name:"triangle",kind:.geometry,contours:[Contour([Point(0,0),Point(20,0),Point(10,20)])]);var s=Machining();s.diameter=1;s.margin=0;s.tabWidth=2;let full=try BoardOutline.cutout(l,settings:s,tabs:0);let tabbed=try BoardOutline.cutout(l,settings:s,tabs:4);XCTAssertEqual(tabbed.contours.count,4);XCTAssertEqual(full.pathLength-tabbed.pathLength,12,accuracy:0.02);XCTAssertTrue(full.bounds.width<22) }
+  func testRestMachiningReportsResidualAndToolDiameters() throws {let l=Layer(name:"pocket",kind:.geometry,contours:[Bounds(minX:0,minY:0,maxX:10,maxY:10).polygon]);let r=try RestMachining.clear(l,diameters:[2,0.5],settings:Machining());XCTAssertTrue(r.removedArea>90);XCTAssertTrue(r.residual.area<l.area);XCTAssertEqual(r.paths[0].toolDiameter,2);for path in r.paths {let swept=try RestMachining.swept(path.contours,diameter:path.toolDiameter!);let outside=try Geometry.boolean(swept,l.contours,operation:3);XCTAssertTrue(abs(outside.reduce(0){$0+$1.signedArea})<0.1)} }
+  func testRestMachiningRejectsDuplicateAndReportsNoFit() throws {let l=Layer(name:"tiny",kind:.geometry,contours:[Bounds(minX:0,minY:0,maxX:0.1,maxY:0.1).polygon]);XCTAssertThrowsError(try RestMachining.clear(l,diameters:[1,1],settings:Machining()));let r=try RestMachining.clear(l,diameters:[1],settings:Machining());XCTAssertTrue(r.paths.isEmpty);XCTAssertEqual(r.residual.area,l.area,accuracy:0.0001)}
 }
 
 
@@ -521,7 +523,9 @@ let tests:[(String,() throws->Void)] = [
 ("testSharedPanelKeepsDrillRegistration", { try suite.testSharedPanelKeepsDrillRegistration() }),
 ("testRigidAlignmentAndFlipRoundtrip", { try suite.testRigidAlignmentAndFlipRoundtrip() }),
 ("testStitchedOutlineAndOpenFailure", { try suite.testStitchedOutlineAndOpenFailure() }),
-("testActualCutoutTabsPreserveLength", { try suite.testActualCutoutTabsPreserveLength() })]
+("testActualCutoutTabsPreserveLength", { try suite.testActualCutoutTabsPreserveLength() }),
+("testRestMachiningReportsResidualAndToolDiameters", { try suite.testRestMachiningReportsResidualAndToolDiameters() }),
+("testRestMachiningRejectsDuplicateAndReportsNoFit", { try suite.testRestMachiningRejectsDuplicateAndReportsNoFit() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
