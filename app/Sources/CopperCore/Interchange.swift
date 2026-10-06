@@ -335,6 +335,16 @@ public enum GCodeParser {
     var z = 0.0
     var paths: [Contour] = []
     var path: [Point] = []
+    var drills: [Drill] = []
+    var plunged = false  // fed to Z <= 0 at p without XY movement since
+    var hitHere = false
+    let stated = text.uppercased().captures("TOOL DIAMETER\\s*([0-9]+(?:\\.[0-9]+)?)\\s*MM")
+      .first.flatMap { Double($0[1]) }.flatMap { $0 > 0 ? $0 : nil }
+    func hit(_ at: Point) {
+      if !hitHere { drills.append(Drill(at, diameter: stated ?? 0.8)) }
+      hitHere = true
+      plunged = false
+    }
     func flush() {
       if path.count > 1 {
         paths.append(Contour(path, closed: false))
@@ -368,7 +378,20 @@ public enum GCodeParser {
       let q = absolute ? Point(nx ?? p.x, ny ?? p.y) : p + Point(nx ?? 0, ny ?? 0)
       let nextZ = absolute ? nz ?? z : z + (nz ?? 0)
       let circle = (mode == 2 || mode == 3) && ["I", "J", "R"].contains { c.field($0) != nil }
-      if nx != nil || ny != nil || circle {  // G2/G3 without X/Y but with I/J: full circle
+      let moves = nx != nil || ny != nil || circle
+      let cutting = mode != 0 && nextZ <= 0
+      if moves {
+        if plunged && !cutting { hit(p) }
+        plunged = false
+        if q != p || cutting { hitHere = false }
+      } else if nz != nil {
+        if mode != 0 && nextZ <= 0 && nextZ < z {
+          plunged = true
+        } else if nextZ > 0 && plunged {
+          hit(p)
+        }
+      }
+      if moves {  // G2/G3 without X/Y but with I/J: full circle
         if mode == 0 || nextZ > 0 {
           flush()
         } else {
@@ -387,13 +410,20 @@ public enum GCodeParser {
       p = q
       z = nextZ
     }
+    if plunged { hit(p) }
     flush()
-    guard !paths.isEmpty else {
-      throw CAMError.invalid("Geen XY-snijlijnen gevonden (Z moet ≤ 0 zijn).")
+    guard !paths.isEmpty || !drills.isEmpty else {
+      throw CAMError.invalid("Geen XY-snijlijnen of boorgaten gevonden (Z moet ≤ 0 zijn).")
     }
-    var layer = Layer(
-      name: name, kind: .cnc, contours: paths,
-      notes: ["Geïmporteerde G-code: geometrische XY-preview; geen machinesimulatie."])
+    var notes = ["Geïmporteerde G-code: geometrische XY-preview; geen machinesimulatie."]
+    if !drills.isEmpty && stated == nil {
+      notes.append("Boordiameter niet in de G-code vermeld; Ø0.8 mm aangenomen.")
+    }
+    // Only drill hits: a drill layer (usable as such); otherwise milling plus the hits.
+    guard !paths.isEmpty else {
+      return Layer(name: name, kind: .drill, drills: drills, notes: notes)
+    }
+    var layer = Layer(name: name, kind: .cnc, contours: paths, drills: drills, notes: notes)
     layer.gcode = text
     return layer
   }

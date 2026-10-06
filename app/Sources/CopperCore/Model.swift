@@ -127,7 +127,8 @@ public struct Layer: Identifiable, Codable, Equatable, Sendable {
   /// has no lateral cutting moves.
   public var ncDrills: [Drill] {
     guard kind == .cnc else { return [] }
-    if !drills.isEmpty { return drills }
+    // Milling with extra drill hits (imported G-code) stays a toolpath when edited.
+    if !drills.isEmpty { return gcode?.contains("G1 X") == true ? [] : drills }
     guard let gcode, !contours.isEmpty, !gcode.contains("G1 X") else { return [] }
     return contours.map {
       let b = Geometry.bounds([$0])
