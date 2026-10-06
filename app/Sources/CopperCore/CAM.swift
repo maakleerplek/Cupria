@@ -156,33 +156,7 @@ public enum CAM {
       Layer(name: layer.name + " · Hole milling", kind: .toolpath, contours: p),
       diameter: settings.diameter)
   }
-  public static func optimized(_ paths: [Contour]) -> [Contour] {
-    var remain = paths.filter { !$0.points.isEmpty }
-    var out: [Contour] = []
-    var cursor = Point(0, 0)
-    while !remain.isEmpty {
-      let i = remain.indices.min {
-        min(
-          remain[$0].points.first!.distance(to: cursor),
-          remain[$0].points.last!.distance(to: cursor))
-          < min(
-            remain[$1].points.first!.distance(to: cursor),
-            remain[$1].points.last!.distance(to: cursor))
-      }!
-      var p = remain.remove(at: i)
-      if p.closed {
-        let k = p.points.indices.min {
-          p.points[$0].distance(to: cursor) < p.points[$1].distance(to: cursor)
-        }!
-        p.points = Array(p.points[k...]) + Array(p.points[..<k])
-      } else if p.points.last!.distance(to: cursor) < p.points.first!.distance(to: cursor) {
-        p.points.reverse()
-      }
-      cursor = p.closed ? p.points.first! : p.points.last!
-      out.append(p)
-    }
-    return out
-  }
+  public static func optimized(_ paths: [Contour]) -> [Contour] { PathOrdering.optimized(paths) }
   public static func gcode(_ layer: Layer, settings s: Machining, heightMap: HeightMap? = nil, preserveOrder: Bool = false) throws -> Layer {
     try heightMap?.validate()
     if let map=heightMap { guard s.safeZ > (map.offsets.max() ?? 0) else { throw CAMError.invalid("Safe Z must be above the highest mapped surface.") } }

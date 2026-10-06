@@ -641,6 +641,16 @@ final class CoreTests {
     let rapid = nc.gcode!.components(separatedBy:"\n").first { $0.hasPrefix("G0 X") }
     XCTAssertEqual(rapid,"G0 X\(number(first.x)) Y\(number(first.y))")
   }
+  func testOrderingUsesNearestClosedVertexAndNeverWorsensTravel() {
+    let path = Contour([Point(100,100),Point(1,1),Point(100,0)])
+    let other = Contour([Point(5,5),Point(6,5)],closed:false)
+    let input=[other,path]
+    let ordered=PathOrdering.optimized(input)
+    XCTAssertEqual(ordered[0].points[0],Point(1,1))
+    XCTAssertTrue(PathOrdering.travel(ordered)<=PathOrdering.travel(input))
+    XCTAssertEqual(ordered.reduce(0){$0+$1.length},input.reduce(0){$0+$1.length},accuracy:1e-8)
+    XCTAssertEqual(PathOrdering.optimized(input,budget:0),input)
+  }
 
 }
 
@@ -756,7 +766,8 @@ let tests:[(String,() throws->Void)] = [
 ("testExactSizeEndMillCanPlungeHoleOrSlot", { try suite.testExactSizeEndMillCanPlungeHoleOrSlot() }),
 ("testJobOptionsKeepOutlineAtDesignSizeAndPersist", { try suite.testJobOptionsKeepOutlineAtDesignSizeAndPersist() }),
 ("testClearingSweptAreaStaysInsideNonrectangularBoard", { try suite.testClearingSweptAreaStaysInsideNonrectangularBoard() }),
-("testInternalCutoutsPrecedeOuterRelease", { try suite.testInternalCutoutsPrecedeOuterRelease() })]
+("testInternalCutoutsPrecedeOuterRelease", { try suite.testInternalCutoutsPrecedeOuterRelease() }),
+("testOrderingUsesNearestClosedVertexAndNeverWorsensTravel", { try suite.testOrderingUsesNearestClosedVertexAndNeverWorsensTravel() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
