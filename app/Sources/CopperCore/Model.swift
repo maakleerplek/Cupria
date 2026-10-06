@@ -85,6 +85,8 @@ public struct Layer: Identifiable, Codable, Equatable, Sendable {
   public var locked: Bool
   public var colorIndex: Int
   public var toolDiameter: Double?
+  public var pads: [Drill]?
+  public var minimumExportMargin: Double?
   public var source: String?
   public var notes: [String]
   public var gcode: String?
@@ -124,6 +126,8 @@ public struct Layer: Identifiable, Codable, Equatable, Sendable {
     copy.drills = drills.map {
       Drill(f($0.position), diameter: $0.diameter * abs(scaleDiameter), end: $0.end.map(f))
     }
+    copy.minimumExportMargin = minimumExportMargin.map { $0 * abs(scaleDiameter) }
+    copy.pads = pads?.map { Drill(f($0.position),diameter:$0.diameter * abs(scaleDiameter)) }
     copy.gcode = nil
     copy.toolDiameter = toolDiameter.map { $0 * abs(scaleDiameter) }
     if copy.kind == .cnc { copy.kind = .toolpath }
@@ -197,13 +201,14 @@ public struct Project: Codable, Equatable, Sendable {
     guard p.layers.count <= 5000 else { throw CAMError.invalid("Te veel lagen in dit project.") }
     for l in p.layers {
       try Geometry.validate(l.contours + l.follow)
+      if let margin=l.minimumExportMargin {guard margin.isFinite,margin>=0,margin<10000 else{throw CAMError.invalid("Invalid export margin.")}}
       if let d = l.toolDiameter {
         guard d.isFinite, d > 0, d <= 100 else {
           throw CAMError.invalid("Ongeldige gereedschapsdiameter in project.")
         }
       }
       guard
-        l.drills.allSatisfy({
+        (l.drills + (l.pads ?? [])).allSatisfy({
           $0.position.x.isFinite && $0.position.y.isFinite && abs($0.position.x) < 1_000_000
             && abs($0.position.y) < 1_000_000 && $0.diameter.isFinite && $0.diameter > 0
             && ($0.end == nil

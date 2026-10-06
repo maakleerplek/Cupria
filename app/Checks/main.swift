@@ -1,4 +1,6 @@
 import Foundation
+import CoreGraphics
+import Vision
 
 import CopperCore
 
@@ -438,6 +440,15 @@ final class CoreTests {
   func testGerberSingleQuadrantArc() throws {let l=try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%ADD10C,0.1*%D10*G74*X10000Y0D02*G03X0Y10000I10000J0D01*M02*");XCTAssertTrue(l.follow[0].length>1.5);XCTAssertTrue(l.follow[0].length<1.6)}
   func testGerberMacroThermalAndOutline() throws {let t=try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%AMT*7,0,0,4,2,0.2,0*%%ADD10T*%D10*X0Y0D03*M02*");XCTAssertFalse(Geometry.contains(Point(1.5,0),in:t.contours));XCTAssertTrue(Geometry.contains(Point(1,1),in:t.contours));let p=try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%AMP*4,1,3,0,0,2,0,0,2,0,0,0*%%ADD10P*%D10*X0Y0D03*M02*");XCTAssertEqual(p.area,2,accuracy:0.001)}
   func testGerberMacroInvalidExpression() {XCTAssertThrowsError(try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%AMB*1,1,1/0,0,0*%%ADD10B*%D10*X0Y0D03*M02*"))}
+  func testPadExtractionAndMarkers() throws {let l=try board();let d=try Artwork.extractDrills(l,diameter:0.8);XCTAssertEqual(d.drills.count,2);XCTAssertEqual(d.drills[0].position,Point(5,5));let m=try Artwork.markers(bounds:l.bounds,size:2,width:0.2,margin:2);XCTAssertEqual(m.contours.count,4)}
+  func testThievingClearance() throws {let l=Layer(name:"copper",kind:.copper,contours:[Bounds(minX:2,minY:2,maxX:8,maxY:8).polygon]);let t=try Artwork.thieving(l,margin:3,clearance:0.5,diameter:0.5,pitch:1);XCTAssertFalse(t.contours.isEmpty);let collision=try Geometry.boolean(t.contours,Geometry.offset(l.contours,by:0.49),operation:1);XCTAssertTrue(collision.isEmpty)}
+  func testQRAndPhysicalFilmExport() throws {let q=try Artwork.qr("Cupria PCB",width:20);XCTAssertFalse(q.contours.isEmpty);XCTAssertTrue(q.bounds.width<20);let pdf=try Artwork.filmPDF(q);XCTAssertTrue(pdf.starts(with:Data("%PDF".utf8)));let imported=try Artwork.pdf(pdf);XCTAssertFalse(imported.contours.isEmpty)}
+  func testQRFilmIsMachineReadable() throws {
+    let q=try Artwork.qr("Cupria PCB",width:30);let data=try Artwork.filmPDF(q);let provider=CGDataProvider(data:data as CFData)!;let doc=CGPDFDocument(provider)!;let page=doc.page(at:1)!;let box=page.getBoxRect(.mediaBox)
+    let ctx=CGContext(data:nil,width:512,height:512,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setFillColor(CGColor(gray:1,alpha:1));ctx.fill(CGRect(x:0,y:0,width:512,height:512));ctx.scaleBy(x:512/box.width,y:512/box.height);ctx.drawPDFPage(page)
+    let req=VNDetectBarcodesRequest();try VNImageRequestHandler(cgImage:ctx.makeImage()!,options:[:]).perform([req]);XCTAssertTrue(req.results?.contains{$0.payloadStringValue=="Cupria PCB"} ?? false)
+  }
 }
 
 
@@ -535,7 +546,11 @@ let tests:[(String,() throws->Void)] = [
 ("testGerberApertureRotationScaleMirror", { try suite.testGerberApertureRotationScaleMirror() }),
 ("testGerberSingleQuadrantArc", { try suite.testGerberSingleQuadrantArc() }),
 ("testGerberMacroThermalAndOutline", { try suite.testGerberMacroThermalAndOutline() }),
-("testGerberMacroInvalidExpression", { try suite.testGerberMacroInvalidExpression() })]
+("testGerberMacroInvalidExpression", { try suite.testGerberMacroInvalidExpression() }),
+("testPadExtractionAndMarkers", { try suite.testPadExtractionAndMarkers() }),
+("testThievingClearance", { try suite.testThievingClearance() }),
+("testQRAndPhysicalFilmExport", { try suite.testQRAndPhysicalFilmExport() }),
+("testQRFilmIsMachineReadable", { try suite.testQRFilmIsMachineReadable() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
