@@ -355,9 +355,9 @@ struct ControllerView: View {
           Text(
             "Enter the machine coordinates of the bed’s front-left top surface. Use your measured setup; machine zero is not work zero."
           ).font(.caption)
-          field("Bed origin X · mm", $placement.bedOrigin.x)
-          field("Bed origin Y · mm", $placement.bedOrigin.y)
-          field("Bed origin Z · mm", $placement.bedOrigin.z)
+          field("Bed origin X · mm", $placement.bedOrigin.x, clearsRegistration: true)
+          field("Bed origin Y · mm", $placement.bedOrigin.y, clearsRegistration: true)
+          field("Bed origin Z · mm", $placement.bedOrigin.z, clearsRegistration: true)
           Button("Confirm bed registration") {
             placement.registeredMachineID = setup.machine.id
             savePlacement()
@@ -369,7 +369,10 @@ struct ControllerView: View {
       }
     }
   }
-  private func field(_ title: String, _ binding: Binding<Double>) -> some View {
+  /// Stock and travel are bed coordinates; only editing the bed origin invalidates registration.
+  private func field(_ title: String, _ binding: Binding<Double>, clearsRegistration: Bool = false)
+    -> some View
+  {
     HStack {
       Text(title).font(.caption)
       Spacer()
@@ -379,7 +382,7 @@ struct ControllerView: View {
           get: { binding.wrappedValue },
           set: { value in
             binding.wrappedValue = value
-            placement.registeredMachineID = nil
+            if clearsRegistration { placement.registeredMachineID = nil }
           }), format: .decimal(3)
       )
       .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 90).accessibilityLabel(title)
