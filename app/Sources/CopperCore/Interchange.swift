@@ -117,8 +117,8 @@ public enum SVGParser {
     let paths = delegate.paths.map {
       $0.map {
         Point(
-          ($0.x - delegate.minX) * delegate.factorX,
-          (delegate.height - ($0.y - delegate.minY)) * delegate.factorY)
+          ($0.x - delegate.minX) * delegate.factorX + delegate.origin.x,
+          (delegate.height - ($0.y - delegate.minY)) * delegate.factorY + delegate.origin.y)
       }
     }
     try Geometry.validate(paths)
@@ -132,6 +132,7 @@ public enum SVGParser {
 private final class SVGDelegate: NSObject, XMLParserDelegate {
   var paths: [Contour] = [], failure: Error?, factorX = 1.0, factorY = 1.0, minX = 0.0, minY = 0.0,
     height = 0.0
+  var origin = Point(0, 0)  // board position of the viewBox lower-left corner (Cupria exports)
   var ignoredDepth = 0
   func fail(_ parser: XMLParser, _ message: String) {
     failure = CAMError.unsupported(message)
@@ -171,6 +172,8 @@ private final class SVGDelegate: NSObject, XMLParserDelegate {
     }
     switch name {
     case "svg":
+      let o = (a["data-cupria-origin"] ?? "").split(separator: " ").compactMap { Double($0) }
+      if o.count == 2, o.allSatisfy(\.isFinite) { origin = Point(o[0], o[1]) }
       let box = (a["viewBox"] ?? "").split { $0 == " " || $0 == "," }.compactMap { Double($0) }
       if box.count == 4 {
         guard box[2] > 0, box[3] > 0 else {
