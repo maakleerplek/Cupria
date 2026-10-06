@@ -427,6 +427,8 @@ final class CoreTests {
   func testRejectDoubleLeveling() throws {var p=Project();p.heightMap=try HeightMap(xs:[0,1],ys:[0,1],offsets:[0,0,0,0]);var setup=FabricationSetup();setup.machine = .air;setup.controllerLeveling=true;XCTAssertThrowsError(try JobBuilder.build(project:p,setup:setup,steps:[]))}
   func testDistanceWitnessCrossingAndParallel() throws { let a=Contour([Point(0,0),Point(10,0)],closed:false);let b=Contour([Point(5,-1),Point(5,1)],closed:false);let d=try Distances.minimum([a],[b]);XCTAssertEqual(d.distance,0,accuracy:1e-9);let e=try Distances.minimum([a],[a.map{Point($0.x,$0.y+2)}]);XCTAssertEqual(e.distance,2,accuracy:1e-9) }
   func testDFMClearanceAndDrillFindings() throws {let copper=Layer(name:"copper",kind:.copper,contours:[Bounds(minX:0,minY:0,maxX:1,maxY:1).polygon,Bounds(minX:1.1,minY:0,maxX:2,maxY:1).polygon]);let drill=Layer(name:"drill",kind:.drill,drills:[Drill(Point(0,0),diameter:0.1)]);let f=try ManufacturingChecks.run(copper:copper,drills:drill);XCTAssertTrue(f.contains{$0.title=="Copper clearance"});XCTAssertTrue(f.contains{$0.title=="Small drill"});XCTAssertTrue(f.contains{$0.title.hasPrefix("Annular")}) }
+  func testSharedPanelKeepsDrillRegistration() throws {let copper=try board();let drill=Layer(name:"drill",kind:.drill,drills:[Drill(Point(5,5),diameter:0.8)]);let result=try BoardLayout.panel([copper,drill],boundary:Bounds(minX:0,minY:0,maxX:20,maxY:10),columns:2,rows:1,gap:3);XCTAssertEqual(result[1].drills[1].position,Point(28,5));XCTAssertEqual(result[0].bounds.maxX,copper.bounds.maxX+23,accuracy:0.001) }
+  func testRigidAlignmentAndFlipRoundtrip() throws {let l=Layer(name:"line",kind:.geometry,contours:[Contour([Point(0,0),Point(10,0)],closed:false)]);let a=try BoardLayout.align(l,sourceA:Point(0,0),sourceB:Point(10,0),targetA:Point(2,3),targetB:Point(2,13));XCTAssertEqual(a.contours[0].points[1].y,13,accuracy:0.0001);XCTAssertThrowsError(try BoardLayout.align(l,sourceA:Point(0,0),sourceB:Point(10,0),targetA:Point(0,0),targetB:Point(20,0)));let f=try BoardLayout.flip(BoardLayout.flip([l],axisX:3),axisX:3);XCTAssertEqual(f[0].contours,l.contours) }
 }
 
 
@@ -513,7 +515,9 @@ let tests:[(String,() throws->Void)] = [
 ("testCompensatedCutAndSafeZ", { try suite.testCompensatedCutAndSafeZ() }),
 ("testRejectDoubleLeveling", { try suite.testRejectDoubleLeveling() }),
 ("testDistanceWitnessCrossingAndParallel", { try suite.testDistanceWitnessCrossingAndParallel() }),
-("testDFMClearanceAndDrillFindings", { try suite.testDFMClearanceAndDrillFindings() })]
+("testDFMClearanceAndDrillFindings", { try suite.testDFMClearanceAndDrillFindings() }),
+("testSharedPanelKeepsDrillRegistration", { try suite.testSharedPanelKeepsDrillRegistration() }),
+("testRigidAlignmentAndFlipRoundtrip", { try suite.testRigidAlignmentAndFlipRoundtrip() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
