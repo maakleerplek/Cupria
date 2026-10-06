@@ -181,9 +181,11 @@ public enum JobBuilder {
       combined += nc.gcode!.components(separatedBy: "\n").filter { $0 != "M2" && !$0.isEmpty }
       try CalculationBudget.check(estimatedLines: Double(combined.count))
       paths.append(path)
-      minutes +=
-        path.pathLength * Double(passCount(depth: s.depth, stepDown: s.stepDown)) / s.feed + Double(path.drills.count)
-        * abs(s.depth) / s.plunge
+      // Mirrors CAM.gcode G1 moves: each pass plunges from safe Z at plunge feed (once per hole or path).
+      let plunges = CAM.passDepths(s).reduce(0.0) { $0 + s.safeZ - $1 }
+      let passes = Double(passCount(depth: s.depth, stepDown: s.stepDown))
+      let starts = Double(path.kind == .drill ? path.drills.count : path.contours.filter { !$0.points.isEmpty }.count)
+      minutes += path.pathLength * passes / s.feed + starts * plunges / s.plunge
     }
     combined += ["M5", "M2"]
     if setup.machine.change != .separateFiles {
