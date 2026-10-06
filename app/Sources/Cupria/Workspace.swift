@@ -122,6 +122,13 @@ struct Activity: Identifiable {
     showFabrication=true
   }
   @Published var busy = false
+  private var geometryTask: Task<[Layer],Error>?
+  private var processingToken = UUID()
+  func cancelProcessing() {
+    guard geometryTask != nil else { return }
+    geometryTask?.cancel(); geometryTask=nil;processingToken=UUID();busy=false
+    log("Calculation cancelled")
+  }
   @Published var errorMessage: String?
   @Published var toast = "Ready"
   @Published var dirty = false
@@ -390,16 +397,21 @@ struct Activity: Identifiable {
   }
   func perform(_ work: @escaping @Sendable () throws -> [Layer]) {
     guard !busy else { return }
-    busy = true
+    let snapshot=project, token=UUID();processingToken=token;busy=true
+    let task=Task.detached(priority:.userInitiated) { try work() };geometryTask=task
     Task {
       do {
-        let result = try await Task.detached(priority: .userInitiated) { try work() }.value
-        guard !result.isEmpty else {
-          throw CAMError.invalid("Deze bewerking heeft geen geometrie opgeleverd.")
-        }
+        let result=try await task.value
+        guard token == processingToken else { return }
+        guard project == snapshot,!task.isCancelled else { throw CAMError.invalid("Project changed during calculation. Run the operation again.") }
+        guard !result.isEmpty else { throw CAMError.invalid("This operation produced no geometry.") }
         add(result)
-      } catch { fail(error) }
-      busy = false
+      } catch {
+        guard token == processingToken else { return }
+        if !(error is CancellationError) { fail(error) }
+      }
+      guard token == processingToken else { return }
+      busy=false;geometryTask=nil
     }
   }
   func runOperation() {
