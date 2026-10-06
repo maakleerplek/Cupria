@@ -716,6 +716,17 @@ final class CoreTests {
     XCTAssertTrue(text.contains("Disable controller auto-leveling"))
     XCTAssertTrue(text.contains("not an anchor-coordinate command"))
   }
+  func testDrillEnvelopeDoesNotCountRadiusTwice() throws {
+    let drill=Layer(name:"drill",kind:.drill,drills:[Drill(Point(0.4,0.4),diameter:0.8)])
+    var p=Project();p.layers=[drill]
+    var setup=FabricationSetup();setup.stockWidth=1;setup.stockHeight=1
+    let step=JobStep(name:"drill",layerID:drill.id,toolID:setup.tools[2].id,operation:.drilling,depth:-0.1)
+    let job=try JobBuilder.build(project:p,setup:setup,steps:[step])
+    XCTAssertEqual(job.machiningBounds.minX,0,accuracy:0.000001)
+    XCTAssertEqual(job.machiningBounds.width,0.8,accuracy:0.000001)
+    setup.origin=Point(-0.01,0)
+    XCTAssertThrowsError(try JobBuilder.build(project:p,setup:setup,steps:[step]))
+  }
 
 }
 
@@ -839,7 +850,8 @@ let tests:[(String,() throws->Void)] = [
 ("testPreflightAggregatesActionableErrors", { try suite.testPreflightAggregatesActionableErrors() }),
 ("testThroughDepthTracksStockWithoutChangingEngravingDepth", { try suite.testThroughDepthTracksStockWithoutChangingEngravingDepth() }),
 ("testExportDetectsStaleInputsAndChangedFiles", { try suite.testExportDetectsStaleInputsAndChangedFiles() }),
-("testControllerHandoffExplainsAirChangesAndSingleLevelingMethod", { try suite.testControllerHandoffExplainsAirChangesAndSingleLevelingMethod() })]
+("testControllerHandoffExplainsAirChangesAndSingleLevelingMethod", { try suite.testControllerHandoffExplainsAirChangesAndSingleLevelingMethod() }),
+("testDrillEnvelopeDoesNotCountRadiusTwice", { try suite.testDrillEnvelopeDoesNotCountRadiusTwice() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
