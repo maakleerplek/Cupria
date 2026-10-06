@@ -886,10 +886,12 @@ struct FabricationView: View {
   private func suggestJob() {
     do {
       let planned = try PCBPlanner.plan(model.project, copperID: selectedLayer)
+      let dups = PCBPlanner.duplicateHoleCount(model.project)
       model.checkpoint()
       model.project = planned
       message =
         "Complete PCB sequence created. All drill sizes and slots are assigned; outline is last."
+        + (dups > 0 ? " Skipped \(dups) duplicate hole(s) found in more than one drill layer." : "")
     } catch { message = error.localizedDescription }
   }
   private func cancelWork() {
