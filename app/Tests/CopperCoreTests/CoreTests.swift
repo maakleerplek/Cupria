@@ -629,5 +629,17 @@ final class CoreTests: XCTestCase {
     XCTAssertTrue(abs(outside.reduce(0){$0+$1.signedArea})<0.01)
     XCTAssertTrue(abs(damage.reduce(0){$0+$1.signedArea})<0.01)
   }
+  func testInternalCutoutsPrecedeOuterRelease() throws {
+    let layer = Layer(name:"outline",kind:.geometry,contours:[Bounds(minX:0,minY:0,maxX:30,maxY:20).polygon,Bounds(minX:10,minY:8,maxX:15,maxY:12).polygon])
+    var s = Machining(); s.diameter = 0.8; s.margin = 0
+    let path = try BoardOutline.cutout(layer,settings:s)
+    XCTAssertTrue(path.contours[0].closed)
+    XCTAssertTrue(path.contours[0].signedArea < 0)
+    XCTAssertFalse(path.contours.last!.closed)
+    let nc = try CAM.gcode(path,settings:s,preserveOrder:true)
+    let first = path.contours[0].points[0]
+    let rapid = nc.gcode!.components(separatedBy:"\n").first { $0.hasPrefix("G0 X") }
+    XCTAssertEqual(rapid,"G0 X\(number(first.x)) Y\(number(first.y))")
+  }
 
 }

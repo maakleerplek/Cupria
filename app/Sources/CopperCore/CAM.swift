@@ -183,7 +183,7 @@ public enum CAM {
     }
     return out
   }
-  public static func gcode(_ layer: Layer, settings s: Machining, heightMap: HeightMap? = nil) throws -> Layer {
+  public static func gcode(_ layer: Layer, settings s: Machining, heightMap: HeightMap? = nil, preserveOrder: Bool = false) throws -> Layer {
     try heightMap?.validate()
     if let map=heightMap { guard s.safeZ > (map.offsets.max() ?? 0) else { throw CAMError.invalid("Safe Z must be above the highest mapped surface.") } }
     try s.validate()
@@ -218,7 +218,7 @@ public enum CAM {
     }
     let f = s.units.factor
     func n(_ v: Double) -> String { number(v / f) }
-    let paths = optimized(layer.contours)
+    let paths = preserveOrder ? layer.contours : optimized(layer.contours)
     guard layer.kind == .drill || !paths.isEmpty else {
       throw CAMError.invalid("Geen gereedschapsbanen om te exporteren.")
     }

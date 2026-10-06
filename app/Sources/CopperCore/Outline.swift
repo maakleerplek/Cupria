@@ -29,7 +29,7 @@ public enum BoardOutline {
     let boundary=try stitched(source)
     let offsets=try Geometry.offset(boundary,by:settings.diameter/2+settings.margin)
     var paths:[Contour]=[]
-    for loop in offsets {
+    for loop in offsets.sorted(by: { abs($0.signedArea) < abs($1.signedArea) }) {
       if tabs==0 || loop.signedArea<0 { paths.append(loop);continue }
       let gap=settings.tabWidth+settings.diameter;let length=loop.length
       guard gap>0,Double(tabs)*gap<length*0.75 else {throw CAMError.invalid("Holding tabs consume too much of the outline. Reduce width/count.")}
