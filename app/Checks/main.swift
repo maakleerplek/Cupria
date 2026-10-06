@@ -617,6 +617,14 @@ final class CoreTests {
     XCTAssertThrowsError(try GCodeParser.parse("G53 G0 X1\nG1 Z-1\nG1 X5"))
     XCTAssertThrowsError(try GCodeParser.parse("G81 X1 Y1 Z-1 R1"))
   }
+  func testGCodeFullCircleWithoutEndpoint() throws {
+    for g in ["G2", "G3"] {
+      let p = try GCodeParser.parse("G21 G90\nG0 X10 Y0\nG1 Z-0.1 F100\n\(g) I-10 J0\nG0 Z1")
+      XCTAssertEqual(p.contours.count, 1)
+      XCTAssertEqual(p.pathLength, 2 * Double.pi * 10, accuracy: 0.1)
+    }
+    XCTAssertThrowsError(try GCodeParser.parse("G21 G90\nG0 X10 Y0\nG1 Z-0.1\nG2 R10"))
+  }
   func testGCodeRejectUnknown() { XCTAssertThrowsError(try GCodeParser.parse("G18\nG1 X10")) }
   func testValidationNaN() {
     var s = Machining()
@@ -2000,6 +2008,7 @@ let tests:[(String,() throws->Void)] = [
 ("testSVGRejectTransform", { suite.testSVGRejectTransform() }),
 ("testGCodePreview", { try suite.testGCodePreview() }),
 ("testGCodeIgnoresHarmlessCodes", { try suite.testGCodeIgnoresHarmlessCodes() }),
+("testGCodeFullCircleWithoutEndpoint", { try suite.testGCodeFullCircleWithoutEndpoint() }),
 ("testGCodeRejectUnknown", { suite.testGCodeRejectUnknown() }),
 ("testValidationNaN", { suite.testValidationNaN() }),
 ("testValidationZeroOverlapStep", { suite.testValidationZeroOverlapStep() }),
