@@ -63,11 +63,15 @@ public enum ExcellonParser {
       }
       if let m = c.captures("^T([0-9]+)(?:[A-BD-Z][+-]?[0-9.]*)*C([0-9.]+)").first {
         guard let d = Double(m[2]), d > 0 else { throw CAMError.invalid("Ongeldige boordiameter.") }
-        tools[Int(m[1])!] = d * unit
+        guard let id = Int(m[1]), id < 1_000_000 else {
+          throw CAMError.invalid("Ongeldig boornummer.")
+        }
+        tools[id] = d * unit
         continue
       }
       if c.hasPrefix("T"), let t = c.field("T") {
-        tool = Int(t)
+        guard let id = t.parsedInteger, id >= 0 else { throw CAMError.invalid("Ongeldig boornummer.") }
+        tool = id
         continue
       }
       if c == "M30" || c == "M00" { break }

@@ -84,7 +84,10 @@ public enum DXFParser {
             x = nil
           }
         }
-        paths.append(Contour(vertices, closed: Int(d(70)) & 1 == 1))
+        guard let flags = d(70).parsedInteger else {
+          throw CAMError.invalid("Ongeldige DXF-polylinevlaggen.")
+        }
+        paths.append(Contour(vertices, closed: flags & 1 == 1))
       default:
         throw CAMError.unsupported(
           "DXF-entiteit \(type) wordt nog niet ondersteund; geen gedeeltelijke import.")
