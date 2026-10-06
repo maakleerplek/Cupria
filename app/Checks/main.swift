@@ -1425,10 +1425,10 @@ final class CoreTests {
     XCTAssertEqual(package.paths.count, 3)
     let lines = package.files[0].code.components(separatedBy: "\n")
     XCTAssertEqual(lines.filter { $0.hasPrefix("M6 ") }, ["M6 T2", "M6 T4", "M6 T3"])
-    XCTAssertEqual(lines.filter { $0 == "M2" }.count, 1)
+    XCTAssertEqual(lines.filter { $0 == "M30" }.count, 1)
     for i in lines.indices where lines[i].hasPrefix("M6 ") {
-      XCTAssertEqual(lines[i - 1], "M5")
-      XCTAssertTrue(lines[i - 2].hasPrefix("G0 Z"))
+      XCTAssertEqual(lines[i - 2], "M5")
+      XCTAssertTrue(lines[i - 3].hasPrefix("G0 Z"))
     }
     let parsed = try GCodeParser.parse(package.files[0].code)
     XCTAssertTrue(parsed.pathLength > 0)
@@ -1443,6 +1443,108 @@ final class CoreTests {
     let generic = try JobBuilder.build(project: project, setup: setup, steps: steps)
     XCTAssertEqual(generic.files.count, 3)
     XCTAssertTrue(generic.files.allSatisfy { !$0.code.contains("M6") })
+  }
+
+  func carveraJob() throws -> (Project, FabricationSetup, [JobStep]) {
+    var project = Project()
+    let copper = try board()
+    let holes = try ExcellonParser.parse(drill)
+    let outline = Layer(
+      name: "Board outline", kind: .geometry,
+      contours: [Bounds(minX: -1, minY: -1, maxX: 21, maxY: 11).polygon])
+    project.layers = [copper, holes, outline]
+    var setup = FabricationSetup()
+    setup.machine = .air
+    setup.origin = Point(5, 5)
+    let steps = [
+      JobStep(
+        name: "Isolation", layerID: copper.id, toolID: setup.tools[0].id,
+        operation: .isolation, depth: -0.08),
+      JobStep(
+        name: "Drilling", layerID: holes.id, toolID: setup.tools[2].id,
+        operation: .drilling, depth: -1.7),
+      JobStep(
+        name: "Wide isolation", layerID: copper.id, toolID: setup.tools[1].id,
+        operation: .isolation, depth: -0.1),
+      JobStep(
+        name: "Outline", layerID: outline.id, toolID: setup.tools[1].id,
+        operation: .cutout, depth: -1.7),
+    ]
+    project.fabrication = setup
+    project.jobSteps = steps
+    return (project, setup, steps)
+  }
+  func testCarveraCombinedProgramStructure() throws {
+    let (project, setup, steps) = try carveraJob()
+    let package = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(package.files[0].name, "00_complete_job.nc")
+    let lines = package.files[0].code.components(separatedBy: "\n").filter { !$0.isEmpty }
+    XCTAssertEqual(lines[0], "(Cupria - Makera Carvera Air)")
+    XCTAssertEqual(lines.filter { $0.hasPrefix("(Cupria") }.count, 1)
+    for word in ["G21", "G90", "G17", "G94", "G54"] {
+      XCTAssertEqual(lines.filter { $0 == word }.count, 1)
+    }
+    XCTAssertFalse(package.files[0].code.contains("GRBL"))
+    XCTAssertEqual(lines.filter { $0.hasPrefix("M6 ") }, ["M6 T2", "M6 T4", "M6 T3"])
+    for i in lines.indices where lines[i].hasPrefix("M6 T") {
+      let t = lines[i].dropFirst(3)
+      let lastM3 = lines[..<i].lastIndex { $0.hasPrefix("M3 ") } ?? -1
+      let lastM5 = lines[..<i].lastIndex { $0 == "M5" } ?? -1
+      XCTAssertGreaterThan(lastM5, lastM3)
+      XCTAssertTrue(lines[i - 1].hasPrefix("(TOOL CHANGE: \(t) "))
+      XCTAssertTrue(lines[i + 1].hasPrefix("(Tool diameter "))
+      XCTAssertTrue(lines[i + 2].hasPrefix("M3 S"))
+      XCTAssertEqual(lines[i + 3], "G4 S2")
+    }
+    XCTAssertTrue(
+      lines.contains("(TOOL CHANGE: T3 0.8 mm corn bit - fit tool, confirm, controller measures length)"))
+    // The cutout reuses T3: no second change or spindle restart.
+    XCTAssertEqual(lines.filter { $0.hasPrefix("M3 ") }.count, 3)
+    XCTAssertEqual(lines.filter { $0 == "M5" }.count, 4)
+    XCTAssertEqual(Array(lines.suffix(2)), ["M5", "M30"])
+    XCTAssertEqual(lines.filter { $0 == "M30" || $0 == "M2" }.count, 1)
+    let parsed = try GCodeParser.parse(package.files[0].code)
+    let holes = try ExcellonParser.parse(drill)
+    XCTAssertEqual(parsed.drills.count, holes.drills.count)
+    for file in package.files.dropFirst() {
+      let step = file.code.components(separatedBy: "\n").filter { !$0.isEmpty }
+      XCTAssertEqual(step.filter { $0.hasPrefix("(Cupria") }.count, 1)
+      XCTAssertEqual(step.filter { $0.hasPrefix("M6 ") }.count, 1)
+      XCTAssertEqual(Array(step.suffix(2)), ["M5", "M30"])
+    }
+  }
+  func testCarveraRejectsSharedAndProbeToolNumbers() throws {
+    let (project, original, steps) = try carveraJob()
+    var setup = original
+    setup.tools[1].number = 2
+    var message = ""
+    do { _ = try JobBuilder.build(project: project, setup: setup, steps: steps) } catch {
+      message = error.localizedDescription
+    }
+    XCTAssertTrue(message.contains("both use T2"))
+    setup.tools[1].number = 3
+    setup.tools[0].number = 0
+    message = ""
+    do { _ = try JobBuilder.build(project: project, setup: setup, steps: steps) } catch {
+      message = error.localizedDescription
+    }
+    XCTAssertTrue(message.contains("T0 is the Carvera wireless probe"))
+  }
+  func testGRBLCombinedProgramEndsWithSingleM5() throws {
+    let (project, original, steps) = try carveraJob()
+    var setup = original
+    setup.machine = .linuxCNC
+    let package = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    let lines = package.files[0].code.components(separatedBy: "\n").filter { !$0.isEmpty }
+    XCTAssertEqual(lines[0], "(Cupria ordered PCB job)")
+    XCTAssertEqual(lines.filter { $0 == "(Cupria - LinuxCNC)" }.count, 4)
+    XCTAssertEqual(Array(lines.suffix(2)), ["M5", "M2"])
+    XCTAssertTrue(lines[lines.count - 3].hasPrefix("G0 Z"))
+    XCTAssertFalse(package.files[0].code.contains("M30"))
+    for file in package.files.dropFirst() {
+      XCTAssertTrue(file.code.hasSuffix("M5\nM2\n"))
+      XCTAssertTrue(file.code.contains("(Cupria - LinuxCNC)"))
+    }
   }
 
   func testJobUsesConfiguredRetractForEveryFile() throws {
@@ -2234,6 +2336,9 @@ let tests:[(String,() throws->Void)] = [
 ("testJobExportSnapshotAndOverwriteProtection", { try suite.testJobExportSnapshotAndOverwriteProtection() }),
 ("testLinuxCNCAppliesToolLengthOffsetAfterEveryM6", { try suite.testLinuxCNCAppliesToolLengthOffsetAfterEveryM6() }),
 ("testCompleteMakeraJobSequenceAndMappedExport", { try suite.testCompleteMakeraJobSequenceAndMappedExport() }),
+("testCarveraCombinedProgramStructure", { try suite.testCarveraCombinedProgramStructure() }),
+("testCarveraRejectsSharedAndProbeToolNumbers", { try suite.testCarveraRejectsSharedAndProbeToolNumbers() }),
+("testGRBLCombinedProgramEndsWithSingleM5", { try suite.testGRBLCombinedProgramEndsWithSingleM5() }),
 ("testJobUsesConfiguredRetractForEveryFile", { try suite.testJobUsesConfiguredRetractForEveryFile() }),
 ("testJobRejectsDrillUsedForLateralMilling", { try suite.testJobRejectsDrillUsedForLateralMilling() }),
 ("testJobRejectsVBitForCutoutAndHoleMilling", { try suite.testJobRejectsVBitForCutoutAndHoleMilling() }),

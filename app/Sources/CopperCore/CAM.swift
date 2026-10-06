@@ -195,8 +195,11 @@ public enum CAM {
     return (1...count).map { $0 == count ? s.depth : max(s.depth, -Double($0) * s.stepDown) }
   }
   public static func optimized(_ paths: [Contour]) -> [Contour] { PathOrdering.optimized(paths) }
+  /// `motionOnly` omits the preamble and spindle/program end so a job can wrap several steps in
+  /// one controller-specific program.
   public static func gcode(
-    _ layer: Layer, settings s: Machining, heightMap: HeightMap? = nil, preserveOrder: Bool = false
+    _ layer: Layer, settings s: Machining, heightMap: HeightMap? = nil, preserveOrder: Bool = false,
+    motionOnly: Bool = false
   ) throws -> Layer {
     try heightMap?.validate()
     if let map = heightMap {
@@ -240,7 +243,7 @@ public enum CAM {
     guard layer.kind == .drill || !paths.isEmpty else {
       throw CAMError.invalid("Geen gereedschapsbanen om te exporteren.")
     }
-    var code = [
+    var code = motionOnly ? [] : [
       "(Cupria - \(s.post.rawValue))", "(Tool diameter \(number(s.diameter)) mm)",
       s.units == .mm ? "G21" : "G20", "G90", "G17", "G94", "G54", "G0 Z\(n(s.safeZ))",
       "M3 S\(s.spindle)",
@@ -298,7 +301,7 @@ public enum CAM {
         preview.append(p)
       }
     }
-    code += ["G0 Z\(n(s.safeZ))", "M5", "M2"]
+    if !motionOnly { code += ["G0 Z\(n(s.safeZ))", "M5", "M2"] }
     var result = Layer(name: layer.name + " · CNC", kind: .cnc, contours: preview)
     if layer.kind == .drill { result.drills = layer.drills }
     result.toolDiameter = s.diameter
