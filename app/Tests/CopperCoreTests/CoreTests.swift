@@ -651,6 +651,59 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(parsed.drills[0].diameter, 0.8, accuracy: 0.0001)
     XCTAssertFalse(parsed.notes.contains { $0.contains("aangenomen") })
   }
+  func testGCodeDrillDiameterFollowsActiveTool() throws {
+    let hole = "G0 Z2\nG0 X%@ Y1\nG1 Z-1.5 F60\nG0 Z2\n"
+    let program =
+      "(Tool diameter 0.8 mm)\nG21 G90\n" + String(format: hole, "1") + "(T6: Drill)\nM6 T6\n"
+      + "(Tool diameter 1.0 mm)\n" + String(format: hole, "2") + String(format: hole, "3")
+      + "(T7: No size)\nM6 T7\n" + String(format: hole, "4") + "M2"
+    let p = try GCodeParser.parse(program)
+    XCTAssertEqual(p.drills.map { $0.position.x }, [1, 2, 3, 4])
+    XCTAssertEqual(p.drills.map { $0.diameter }, [0.8, 1.0, 1.0, 0.8])
+    XCTAssertTrue(p.notes.contains { $0.contains("aangenomen") })
+    let sized = try GCodeParser.parse(
+      "M6 T1\n(tool diameter 1.2 mm)\n" + String(format: hole, "1") + "(Tool diameter 0.6 MM)\n"
+        + String(format: hole, "2"))
+    XCTAssertEqual(sized.drills.map { $0.diameter }, [1.2, 0.6])
+    XCTAssertFalse(sized.notes.contains { $0.contains("aangenomen") })
+    // Diameter comment before its M6 still applies to that tool.
+    let early = try GCodeParser.parse(
+      "(Tool diameter 1.5 mm)\nM6 T2\n" + String(format: hole, "1"))
+    XCTAssertEqual(early.drills.map { $0.diameter }, [1.5])
+  }
+  func testCombinedJobDrillStepsKeepTheirOwnDiameters() throws {
+    var project = Project()
+    let small = Layer(
+      name: "Small", kind: .drill,
+      drills: [Drill(Point(2, 2), diameter: 0.8), Drill(Point(6, 2), diameter: 0.8)])
+    let large = Layer(name: "Large", kind: .drill, drills: [Drill(Point(2, 6), diameter: 1.0)])
+    project.layers = [small, large]
+    var setup = FabricationSetup()
+    setup.machine = .air
+    setup.origin = Point(5, 5)
+    setup.tools.append(Cutter(name: "1.0 mm drill", number: 6, kind: .drill, diameter: 1.0))
+    let steps = [
+      JobStep(
+        name: "Drill 0.8", layerID: small.id, toolID: setup.tools[2].id, operation: .drilling,
+        depth: -1.7),
+      JobStep(
+        name: "Drill 1.0", layerID: large.id, toolID: setup.tools[4].id, operation: .drilling,
+        depth: -1.7),
+    ]
+    project.fabrication = setup
+    project.jobSteps = steps
+    let package = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    let parsed = try GCodeParser.parse(package.files[0].code)
+    XCTAssertEqual(parsed.kind, .drill)
+    XCTAssertEqual(parsed.drills.count, 3)
+    let expected = [Point(7, 7): 0.8, Point(11, 7): 0.8, Point(7, 11): 1.0]
+    for d in parsed.drills {
+      let want = try XCTUnwrap(expected[d.position])
+      XCTAssertEqual(d.diameter, want, accuracy: 0.0001)
+    }
+    XCTAssertEqual(Set(parsed.drills.map { $0.position }), Set(expected.keys))
+    XCTAssertFalse(parsed.notes.contains { $0.contains("aangenomen") })
+  }
   func testGCodeRejectUnknown() { XCTAssertThrowsError(try GCodeParser.parse("G18\nG1 X10")) }
   func testValidationNaN() {
     var s = Machining()

@@ -341,10 +341,14 @@ public enum GCodeParser {
     var drills: [Drill] = []
     var plunged = false  // fed to Z <= 0 at p without XY movement since
     var hitHere = false
-    let stated = text.uppercased().captures("TOOL DIAMETER\\s*([0-9]+(?:\\.[0-9]+)?)\\s*MM")
-      .first.flatMap { Double($0[1]) }.flatMap { $0 > 0 ? $0 : nil }
+    var active: Double?  // diameter of the tool in use; nil until a "(Tool diameter N mm)" comment
+    var fresh = false  // diameter comment seen with no motion since (it may precede its M6)
+    var assumed = false  // at least one hit used the 0.8 mm fallback
     func hit(_ at: Point) {
-      if !hitHere { drills.append(Drill(at, diameter: stated ?? 0.8)) }
+      if !hitHere {
+        drills.append(Drill(at, diameter: active ?? 0.8))
+        if active == nil { assumed = true }
+      }
       hitHere = true
       plunged = false
     }
@@ -357,6 +361,16 @@ public enum GCodeParser {
     for raw in text.components(separatedBy: .newlines) {
       let c = raw.replacingOccurrences(of: "\\([^)]*\\)", with: "", options: .regularExpression)
         .components(separatedBy: ";")[0].uppercased()
+      let upper = raw.uppercased()
+      let stated = upper.captures("TOOL DIAMETER\\s*([0-9]+(?:\\.[0-9]+)?)\\s*MM")
+        .first.flatMap { Double($0[1]) }.flatMap { $0 > 0 ? $0 : nil }
+      let swap = !upper.captures("\\(\\s*T[0-9]+\\s*[:)]").isEmpty
+        || !c.captures("(?:^|[^A-Z])M0*6(?![0-9])").isEmpty
+      if stated != nil || (swap && !fresh) {
+        if plunged { hit(p) }  // finish the hole under the previous tool
+        active = stated
+        fresh = stated != nil
+      }
       let gs = c.captures("G([0-9]+(?:\\.[0-9]+)?)").compactMap { Double($0[1]) }
       var skip = false
       for g in gs {
@@ -382,6 +396,7 @@ public enum GCodeParser {
       let nextZ = absolute ? nz ?? z : z + (nz ?? 0)
       let circle = (mode == 2 || mode == 3) && ["I", "J", "R"].contains { c.field($0) != nil }
       let moves = nx != nil || ny != nil || circle
+      if moves || nz != nil { fresh = false }
       let cutting = mode != 0 && nextZ <= 0
       if moves {
         if plunged && !cutting { hit(p) }
@@ -419,7 +434,7 @@ public enum GCodeParser {
       throw CAMError.invalid("Geen XY-snijlijnen of boorgaten gevonden (Z moet ≤ 0 zijn).")
     }
     var notes = ["Geïmporteerde G-code: geometrische XY-preview; geen machinesimulatie."]
-    if !drills.isEmpty && stated == nil {
+    if assumed {
       notes.append("Boordiameter niet in de G-code vermeld; Ø0.8 mm aangenomen.")
     }
     // Only drill hits: a drill layer (usable as such); otherwise milling plus the hits.
