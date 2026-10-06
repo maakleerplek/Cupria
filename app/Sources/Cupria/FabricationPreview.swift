@@ -61,7 +61,8 @@ struct FabricationPreview: View {
           }
         }
         if let package {
-          let colors: [Color] = [.blue, .green, .purple, .cyan, .pink]
+          // Paths follow the included steps, so each uses its operation's legend colour.
+          let colors = package.summaries.map(\.operation.tint)
           for (i, layer) in package.paths.enumerated() where selected == -1 || selected == i {
             for contour in layer.contours where contour.points.count == 1 {
               let center = point(contour.points[0])
@@ -70,11 +71,11 @@ struct FabricationPreview: View {
                 Path(
                   ellipseIn: CGRect(
                     x: center.x - radius, y: center.y - radius, width: radius * 2,
-                    height: radius * 2)), with: .color(colors[i % colors.count]))
+                    height: radius * 2)), with: .color(colors.indices.contains(i) ? colors[i] : .blue))
             }
             context.stroke(
               path(layer.displayContours, offset: Point(0, 0)),
-              with: .color(colors[i % colors.count]),
+              with: .color(colors.indices.contains(i) ? colors[i] : .blue),
               lineWidth: max(0.6, min(4, (layer.toolDiameter ?? 0.2) * scale)))
           }
         }
@@ -89,10 +90,20 @@ struct FabricationPreview: View {
         .accessibilityLabel(
           "PCB artwork on stock. Red cross marks work XY zero. Colored lines show generated operations."
         )
-      Text(
-        "Dashed: stock · orange: copper · red cross: work XY zero. 2D preview does not model clamps or machine motion."
-      )
-      .font(.caption).foregroundStyle(.secondary)
+      HStack(spacing: 6) {
+        Chip(text: "Stock", symbol: "square.dashed")
+        Chip(text: "Copper", symbol: "square.fill", tint: .orange)
+        Chip(text: "Work zero", symbol: "plus", tint: .red)
+        // Operations in run order, each once.
+        ForEach(
+          (package?.summaries.map(\.operation) ?? []).reduce(into: [JobOperation]()) {
+            if !$0.contains($1) { $0.append($1) }
+          }, id: \.self
+        ) {
+          Chip(text: $0.title, symbol: $0.symbol, tint: $0.tint)
+        }
+        InfoButton("2D preview: it does not model clamps or machine motion.")
+      }
     }.onChange(of: package?.paths.count) { _, _ in selected = -1 }
   }
 }
