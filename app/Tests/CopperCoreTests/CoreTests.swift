@@ -465,6 +465,16 @@ final class CoreTests: XCTestCase {
     let r = try DXFParser.parse(Export.dxf(l))
     XCTAssertEqual(l.bounds.width, r.bounds.width, accuracy: 0.001)
   }
+  func testSVGCompactPointList() throws {
+    let l = try SVGParser.parse(
+      "<svg width=\"40mm\" height=\"40mm\" viewBox=\"0 0 40 40\"><polyline points=\"0,0 10-5 20,0 30,30\"/></svg>"
+    )
+    XCTAssertEqual(l.contours.first?.points.count, 4)
+    XCTAssertThrowsError(
+      try SVGParser.parse(
+        "<svg width=\"40mm\" height=\"40mm\" viewBox=\"0 0 40 40\"><polyline points=\"0,0 1x0 2,2 3,3\"/></svg>"
+      ))
+  }
   func testSVGPhysicalDimensions() throws {
     let l = try SVGParser.parse(
       "<svg width=\"20mm\" height=\"10mm\" viewBox=\"0 0 200 100\"><rect x=\"0\" y=\"0\" width=\"200\" height=\"100\"/></svg>"
