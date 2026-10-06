@@ -339,6 +339,20 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(NumericInput.list("2; 0,8; 0,3"), [2, 0.8, 0.3])
     XCTAssertTrue(NumericInput.list("2,,0.3") == nil)
   }
+  func testBottomAuxiliaryLayersAreNotCopper() throws {
+    var layer = try board()
+    for name in [
+      "silkscreen_bottom.gbo", "soldermask_bottom.gbs", "Gerber_BottomSilkscreenLayer.GBO",
+      "Gerber_BottomSolderMaskLayer.GBS", "board-B_Paste.gbp",
+    ] {
+      layer.name = name
+      XCTAssertEqual(PCBRole.inferred(for: layer), .auxiliary)
+    }
+    for name in ["copper_bottom.gbl", "board-B_Cu.gbr", "Gerber_BottomLayer.GBL"] {
+      layer.name = name
+      XCTAssertEqual(PCBRole.inferred(for: layer), .bottomCopper)
+    }
+  }
   func testExcellonCoordinates() throws {
     let l = try ExcellonParser.parse(drill)
     XCTAssertEqual(l.drills.count, 2)

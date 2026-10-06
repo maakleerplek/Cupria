@@ -14,12 +14,13 @@ public enum PCBRole: String, Codable, CaseIterable, Sendable {
       return .outline
     }
     if layer.kind == .copper {
-      if ["bottom", "b_cu", "b.cu", ".gbl"].contains(where: name.contains) { return .bottomCopper }
+      // Check auxiliary layers first: "silkscreen_bottom.gbo" must not become bottom copper.
       if ["mask", "silk", "paste", ".gts", ".gbs", ".gto", ".gbo", ".gtp", ".gbp"].contains(
         where: name.contains)
       {
         return .auxiliary
       }
+      if ["bottom", "b_cu", "b.cu", ".gbl"].contains(where: name.contains) { return .bottomCopper }
       return .topCopper
     }
     return .auxiliary
