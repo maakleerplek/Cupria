@@ -4,6 +4,7 @@ import SwiftUI
 
 struct WorkspaceView: View {
   @ObservedObject var model: Workspace
+  @Environment(\.openWindow) private var openWindow
   var body: some View {
     VStack(spacing: 0) {
       HSplitView {
@@ -85,6 +86,8 @@ struct WorkspaceView: View {
         }
       }
       ToolbarItemGroup(placement: .automatic) {
+        Button("Controller", systemImage: "cube.transparent") { openWindow(id: "controller") }
+          .help("View the CNC machine, stock and controller status")
         Button("Fabrication",systemImage:"list.bullet.clipboard") {model.openFabrication()}.help("Guided PCB setup, tools, checks and job export")
         Button {
           model.openPanel()

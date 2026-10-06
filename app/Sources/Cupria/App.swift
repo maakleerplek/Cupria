@@ -15,6 +15,7 @@ import SwiftUI
 @main struct CupriaApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
   @StateObject private var model = Workspace()
+  @Environment(\.openWindow) private var openWindow
   @AppStorage("appearance") private var appearance = "Dark"
   var body: some Scene {
     Window("Cupria", id: "main") {
@@ -69,6 +70,8 @@ import SwiftUI
             .disabled(model.redoStack.isEmpty || model.busy)
         }
         CommandMenu("Board") {
+          Button("Machine Controller…") { openWindow(id: "controller") }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
           Button("Fabrication Workspace…") {model.openFabrication()}.keyboardShortcut("p",modifiers:[.command,.shift])
           Button("Fit All Layers") { model.fit() }.keyboardShortcut("0")
           Toggle("Show Grid", isOn: $model.grid).keyboardShortcut("g")
@@ -91,6 +94,11 @@ import SwiftUI
           Link("FlatCAM — inspiration & reference", destination: URL(string: "https://github.com/mekatrol/flatcam")!)
         }
       }
+    Window("Cupria · Machine Controller", id: "controller") {
+      ControllerView(model: model)
+        .preferredColorScheme(appearance == "System" ? nil : appearance == "Dark" ? .dark : .light)
+        .tint(Color(red: 0.83, green: 0.55, blue: 0.32))
+    }.defaultSize(width: 1200, height: 820)
     Settings {
       Form {
         Picker("Appearance", selection: $appearance) {

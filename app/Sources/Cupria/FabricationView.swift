@@ -4,6 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct FabricationView: View {
+  @Environment(\.openWindow) private var openWindow
   @ObservedObject var model: Workspace
   @State private var page = 0
   @State private var exportedFolder: URL?
@@ -688,6 +689,7 @@ struct FabricationView: View {
       }
       GroupBox("Controller handoff") {
         VStack(alignment: .leading, spacing: 10) {
+          Button("Open 3D machine controller") { openWindow(id: "controller") }
           ForEach(
             Array(
               ControllerHandoff.instructions(setup: setup, project: model.project).enumerated()),
