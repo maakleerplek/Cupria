@@ -121,8 +121,26 @@ public struct Layer: Identifiable, Codable, Equatable, Sendable {
   public var bounds: Bounds { Geometry.bounds(displayContours) }
   public var pathLength: Double { contours.reduce(0) { $0 + $1.length } }
   public var area: Double { abs(contours.reduce(0) { $0 + $1.signedArea }) }
+  /// Drill hits behind a drilling NC layer. Its contours are hole-sized previews, not tool-centre
+  /// paths, so an edited drilling NC layer must become a drill layer again rather than a toolpath.
+  /// Older projects did not store the hits; they are recovered from the previews when the program
+  /// has no lateral cutting moves.
+  public var ncDrills: [Drill] {
+    guard kind == .cnc else { return [] }
+    if !drills.isEmpty { return drills }
+    guard let gcode, !contours.isEmpty, !gcode.contains("G1 X") else { return [] }
+    return contours.map {
+      let b = Geometry.bounds([$0])
+      return Drill(Point((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2), diameter: b.width)
+    }
+  }
+  /// The kind a layer has once an edit invalidates its NC program.
+  public var editedKind: LayerKind {
+    kind == .cnc ? (ncDrills.isEmpty ? .toolpath : .drill) : kind
+  }
   public func transformed(_ f: (Point) -> Point, scaleDiameter: Double = 1) -> Layer {
     var copy = self
+    let hits = ncDrills
     copy.contours = contours.map { $0.map(f) }
     copy.follow = follow.map { $0.map(f) }
     copy.drills = drills.map {
@@ -132,7 +150,14 @@ public struct Layer: Identifiable, Codable, Equatable, Sendable {
     copy.pads = pads?.map { Drill(f($0.position), diameter: $0.diameter * abs(scaleDiameter)) }
     copy.gcode = nil
     copy.toolDiameter = toolDiameter.map { $0 * abs(scaleDiameter) }
-    if copy.kind == .cnc { copy.kind = .toolpath }
+    if copy.kind == .cnc && !hits.isEmpty {
+      copy.drills = hits.map {
+        Drill(f($0.position), diameter: $0.diameter * abs(scaleDiameter), end: $0.end.map(f))
+      }
+      copy.contours = []
+      copy.toolDiameter = nil
+    }
+    copy.kind = editedKind
     return copy
   }
 }

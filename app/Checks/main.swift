@@ -495,6 +495,33 @@ final class CoreTests {
     let l = try CAM.gcode(ExcellonParser.parse(drill), settings: s)
     XCTAssertTrue(l.gcode!.contains("X5.0000 Y5.0000"))
   }
+  func testEditedDrillNCReturnsToDrillHits() throws {
+    var s = Machining()
+    s.diameter = 0.8
+    let nc = try CAM.gcode(ExcellonParser.parse(drill), settings: s)
+    var legacy = nc
+    legacy.drills = []
+    for source in [nc, legacy] {
+      let moved = source.transformed { $0 + Point(10, 0) }
+      XCTAssertEqual(moved.kind, .drill)
+      XCTAssertTrue(moved.contours.isEmpty)
+      XCTAssertTrue(moved.toolDiameter == nil)
+      XCTAssertEqual(moved.drills.count, 2)
+      XCTAssertEqual(moved.drills[0].position.x, 15, accuracy: 1e-9)
+      XCTAssertEqual(moved.drills[0].diameter, 0.8, accuracy: 1e-9)
+    }
+    let panel = try CAM.panel(nc, columns: 2, rows: 1, gap: 2)
+    XCTAssertEqual(panel.kind, .drill)
+    XCTAssertEqual(panel.drills.count, 4)
+    XCTAssertTrue(panel.contours.isEmpty)
+    let shared = try BoardLayout.panel(
+      [nc], boundary: Bounds(minX: 0, minY: 0, maxX: 20, maxY: 10), columns: 2, rows: 1, gap: 2)
+    XCTAssertEqual(shared[0].kind, .drill)
+    XCTAssertEqual(shared[0].drills.map(\.diameter), [0.8, 0.8, 0.8, 0.8])
+    // Milling NC keeps its tool-centre paths as a toolpath.
+    let milling = try CAM.gcode(CAM.isolation(board(), settings: Machining()), settings: Machining())
+    XCTAssertEqual(milling.transformed { $0 }.kind, .toolpath)
+  }
   func testProjectRoundTrip() throws {
     var p = Project()
     p.layers = [try board(), try ExcellonParser.parse(drill)]
@@ -1786,6 +1813,7 @@ let tests:[(String,() throws->Void)] = [
 ("testRejectRawCopperGCode", { suite.testRejectRawCopperGCode() }),
 ("testRejectWrongDrill", { suite.testRejectWrongDrill() }),
 ("testDrillGCode", { try suite.testDrillGCode() }),
+("testEditedDrillNCReturnsToDrillHits", { try suite.testEditedDrillNCReturnsToDrillHits() }),
 ("testProjectRoundTrip", { try suite.testProjectRoundTrip() }),
 ("testFutureProjectVersion", { suite.testFutureProjectVersion() }),
 ("testGerberExportRoundtrip", { try suite.testGerberExportRoundtrip() }),
