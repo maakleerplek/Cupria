@@ -43,7 +43,7 @@ public enum JobBuilder {
       case .drilling:
         guard tool.kind == .drill else { throw CAMError.invalid("Assign a drill to drilling operations.") };path=layer
       case .holeMilling: path=try CAM.millDrills(layer,settings:s)
-      case .cutout: path=try CAM.cutout(layer,settings:s,tabs:true)
+      case .cutout: path=try BoardOutline.cutout(layer,settings:s,tabs:4)
       case .preparedPaths:
         guard layer.kind == .toolpath || layer.kind == .geometry else { throw CAMError.invalid("Prepared paths requires a toolpath/geometry layer.") };path=layer
       }
