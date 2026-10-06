@@ -421,7 +421,7 @@ struct FabricationView: View {
         "Values are per tool and remain editable. Makera presets cite the manufacturer's starting values; verify with your material."
       )
       HStack {
-        Button("Load Makera PCB tools") {
+        Button("Load Makera PCB tools", systemImage: "arrow.down.circle") {
           do {
             let refreshed = try ToolLibrary.applyingMakeraPCB(to: setup)
             changeSetup { $0 = refreshed }
@@ -429,7 +429,7 @@ struct FabricationView: View {
           } catch { message = error.localizedDescription }
           selectedTool = setup.tools.first?.id
         }
-        Button("Add tool") {
+        Button("Add tool", systemImage: "plus") {
           let occupied = Set(setup.tools.map(\.number))
           guard let n = (1...setup.machine.slots).first(where: { !occupied.contains($0) }) else {
             message = "No free tool number in this profile."
@@ -1103,57 +1103,121 @@ private struct CutterEditor: View {
   let depth: Double
   let remove: () -> Void
   var body: some View {
-    GroupBox {
+    HStack(alignment: .top, spacing: 16) {
+      VStack(spacing: 6) {
+        CutterProfile(kind: tool.kind, angle: tool.angle).frame(width: 46, height: 92)
+        Text("T\(tool.number)").font(.system(size: 12, weight: .bold, design: .rounded))
+          .padding(.horizontal, 8).padding(.vertical, 2)
+          .background(Color.orange.opacity(0.2), in: Capsule()).foregroundStyle(.orange)
+      }
       VStack(alignment: .leading, spacing: 10) {
         HStack {
-          TextField("Tool name", text: $tool.name).font(.headline)
+          TextField("Tool name", text: $tool.name).textFieldStyle(.plain).font(.headline)
           Spacer()
-          Button(role: .destructive, action: remove) { Image(systemName: "trash") }.help(
-            "Remove tool")
-        }
-        HStack {
-          Text("T")
-          TextField("Number", value: $tool.number, format: .integer).frame(width: 45)
           Picker("Type", selection: $tool.kind) {
             ForEach(CutterKind.allCases, id: \.self) { Text($0.title).tag($0) }
-          }
-          Text("Ø / tip")
-          TextField("Diameter", value: $tool.diameter, format: .decimal()).frame(width: 70)
-          Text("mm")
+          }.labelsHidden().frame(width: 130)
+          Button(role: .destructive, action: remove) { Image(systemName: "trash") }
+            .buttonStyle(.borderless).help("Remove tool")
         }
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-          GridRow {
-            Text("XY feed")
-            TextField("XY feed in mm/min", value: $tool.feed, format: .decimal()).frame(width: 100)
-            Text("mm/min")
-            Text("Plunge")
-            TextField("Plunge in mm/min", value: $tool.plunge, format: .decimal()).frame(width: 100)
-            Text("mm/min")
-          }
-          GridRow {
-            Text("Spindle")
-            TextField("Spindle RPM", value: $tool.rpm, format: .integer).frame(width: 100)
-            Text("rpm")
-            Text("Stepdown")
-            TextField("Stepdown in mm", value: $tool.stepDown, format: .decimal()).frame(width: 100)
-            Text("mm/pass")
+        HStack(spacing: 18) {
+          value("Tool number", "number", integer: $tool.number, unit: "", width: 40)
+          value(tool.kind == .vBit ? "Tip diameter" : "Diameter", "circle.dashed", $tool.diameter, unit: "mm")
+          if tool.kind == .vBit {
+            value("Included angle", "angle", $tool.angle, unit: "°")
+            Chip(
+              text: (try? tool.effectiveDiameter(depth: depth)).map { "\(number($0,3)) mm at Z \(number(depth,2))" }
+                ?? "invalid width",
+              symbol: "arrow.left.and.right", tint: .orange
+            ).help("Cutting width of this V-bit at the selected depth.")
           }
         }
-        if tool.kind == .vBit {
-          HStack {
-            Text("Included angle")
-            TextField("Angle", value: $tool.angle, format: .decimal()).frame(width: 70)
-            Text(
-              "° · width at Z \(number(depth,3)): \((try? tool.effectiveDiameter(depth:depth)).map{number($0,3)} ?? "invalid") mm"
-            )
-          }
+        HStack(spacing: 18) {
+          value("XY feed", "arrow.right", $tool.feed, unit: "mm/min")
+          value("Plunge feed", "arrow.down", $tool.plunge, unit: "mm/min")
+          value("Spindle speed", "gauge.with.dots.needle.67percent", integer: $tool.rpm, unit: "rpm", width: 64)
+          value("Depth per pass", "square.3.layers.3d.down.right", $tool.stepDown, unit: "mm")
         }
         if let url = URL(string: tool.source), url.scheme == "https" {
-          Link("Preset source · verify for your setup", destination: url).font(.caption)
-        } else {
-          Text(tool.source).font(.caption).foregroundStyle(.secondary)
+          Link(destination: url) { Label("Preset source", systemImage: "link") }.font(.caption)
+            .help("Manufacturer starting values. Verify them for your material and setup.")
+        } else if !tool.source.isEmpty {
+          Label(tool.source, systemImage: "text.quote").font(.caption).foregroundStyle(.secondary)
         }
-      }.textFieldStyle(.roundedBorder).padding(10)
+      }.textFieldStyle(.roundedBorder)
     }
+    .padding(14).background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
+  }
+  private func value(
+    _ title: String, _ symbol: String, _ binding: Binding<Double>, unit: String, width: CGFloat = 64
+  ) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: symbol).foregroundStyle(.secondary)
+      TextField(title, value: binding, format: .decimal()).frame(width: width)
+      Text(unit).font(.caption).foregroundStyle(.secondary)
+    }.help(title).accessibilityElement(children: .combine).accessibilityLabel(title)
+  }
+  private func value(
+    _ title: String, _ symbol: String, integer binding: Binding<Int>, unit: String, width: CGFloat
+  ) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: symbol).foregroundStyle(.secondary)
+      TextField(title, value: binding, format: .integer).frame(width: width)
+      if !unit.isEmpty { Text(unit).font(.caption).foregroundStyle(.secondary) }
+    }.help(title).accessibilityElement(children: .combine).accessibilityLabel(title)
+  }
+}
+
+/// A side view of the cutter: shank on top, cutting geometry at the bottom.
+struct CutterProfile: View {
+  let kind: CutterKind
+  let angle: Double
+  var body: some View {
+    Canvas { context, size in
+      let w = size.width
+      let h = size.height
+      let shank = Path(CGRect(x: w * 0.3, y: 0, width: w * 0.4, height: h * 0.45))
+      context.fill(shank, with: .color(.gray.opacity(0.55)))
+      let body = CGRect(x: w * 0.3, y: h * 0.45, width: w * 0.4, height: h * 0.55)
+      let metal = GraphicsContext.Shading.color(Color(red: 0.86, green: 0.74, blue: 0.52))
+      switch kind {
+      case .vBit:
+        // Cone from the shank width down to a small tip; steeper for smaller angles.
+        let half = CGFloat(max(5.0, min(80.0, angle / 2)) * Double.pi / 180)
+        let cone: CGFloat = min(body.height, (body.width / 2) / tan(half))
+        var p = Path()
+        p.move(to: CGPoint(x: body.minX, y: body.minY))
+        p.addLine(to: CGPoint(x: body.maxX, y: body.minY))
+        p.addLine(to: CGPoint(x: w / 2 + 1, y: body.minY + cone))
+        p.addLine(to: CGPoint(x: w / 2 - 1, y: body.minY + cone))
+        p.closeSubpath()
+        context.fill(p, with: metal)
+      case .drill:
+        var p = Path()
+        p.addRect(CGRect(x: body.minX, y: body.minY, width: body.width, height: body.height * 0.8))
+        p.move(to: CGPoint(x: body.minX, y: body.minY + body.height * 0.8))
+        p.addLine(to: CGPoint(x: w / 2, y: body.maxY))
+        p.addLine(to: CGPoint(x: body.maxX, y: body.minY + body.height * 0.8))
+        context.fill(p, with: metal)
+        drawFlutes(context, CGRect(x: body.minX, y: body.minY, width: body.width, height: body.height * 0.8))
+      case .endMill:
+        context.fill(Path(body), with: metal)
+        drawFlutes(context, body)
+      case .maskRemover:
+        let flat = CGRect(x: w * 0.15, y: body.maxY - 8, width: w * 0.7, height: 8)
+        context.fill(Path(body.insetBy(dx: 0, dy: 0)), with: metal)
+        context.fill(Path(roundedRect: flat, cornerRadius: 2), with: metal)
+      }
+    }.accessibilityHidden(true)
+  }
+  private func drawFlutes(_ context: GraphicsContext, _ r: CGRect) {
+    var flutes = Path()
+    var y = r.minY + 4
+    while y < r.maxY {
+      flutes.move(to: CGPoint(x: r.minX, y: min(r.maxY, y + 6)))
+      flutes.addLine(to: CGPoint(x: r.maxX, y: y))
+      y += 9
+    }
+    context.stroke(flutes, with: .color(.black.opacity(0.35)), lineWidth: 1.2)
   }
 }
