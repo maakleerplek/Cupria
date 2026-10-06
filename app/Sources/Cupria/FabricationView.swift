@@ -9,6 +9,7 @@ struct FabricationView: View {
   @State private var page = 0
   @State private var exportedFolder: URL?
   @State private var selectedTool: UUID?
+  @State private var expandedSteps: Set<UUID> = []
   @State private var selectedLayer: UUID?
   @State private var chosenOperation: JobOperation = .isolation
   @State private var cutDepth = -0.08
@@ -420,7 +421,7 @@ struct FabricationView: View {
         "Values are per tool and remain editable. Makera presets cite the manufacturer's starting values; verify with your material."
       )
       HStack {
-        Button("Load Makera PCB tools") {
+        Button("Load Makera PCB tools", systemImage: "arrow.down.circle") {
           do {
             let refreshed = try ToolLibrary.applyingMakeraPCB(to: setup)
             changeSetup { $0 = refreshed }
@@ -428,7 +429,7 @@ struct FabricationView: View {
           } catch { message = error.localizedDescription }
           selectedTool = setup.tools.first?.id
         }
-        Button("Add tool") {
+        Button("Add tool", systemImage: "plus") {
           let occupied = Set(setup.tools.map(\.number))
           guard let n = (1...setup.machine.slots).first(where: { !occupied.contains($0) }) else {
             message = "No free tool number in this profile."
@@ -468,128 +469,20 @@ struct FabricationView: View {
         "Machining sequence",
         "Each step stores its layer, cutter and depth. Cut the outline last. The planner splits mixed drill sizes and assigns holes/slots to matching cutters."
       )
-      GroupBox("Add operation") {
-        VStack(alignment: .leading, spacing: 10) {
-          layerPicker("Source", $selectedLayer)
-          Picker("Operation", selection: $chosenOperation) {
-            ForEach(JobOperation.allCases, id: \.self) { Text($0.title).tag($0) }
+      HStack(spacing: 10) {
+        Button("Plan complete PCB job", systemImage: "wand.and.stars") { suggestJob() }
+          .buttonStyle(.borderedProminent)
+          .help("Create isolation, holes and cutout steps from the PCB layer roles.")
+        Button("Split drill layer", systemImage: "square.split.2x1") {
+          if let l = selected, l.kind == .drill {
+            model.add(CAM.splitDrills(l))
+            message = "One layer per diameter added. Assign each its matching drill."
           }
-          Picker("Tool", selection: $selectedTool) {
-            Text("Choose tool…").tag(nil as UUID?)
-            ForEach(setup.tools.filter { ToolLibrary.supports($0, operation: chosenOperation) }) {
-              Text("T\($0.number) · \($0.name)").tag(Optional($0.id))
-            }
-          }
-          field("Final cut depth", $cutDepth)
-          if let tool = setup.tools.first(where: { $0.id == selectedTool }),
-            let width = try? tool.effectiveDiameter(depth: cutDepth)
-          {
-            Text(
-              "Effective width \(number(width,3)) mm · \(tool.rpm) rpm · XY \(number(tool.feed,0)) mm/min · plunge \(number(tool.plunge,0)) mm/min · \(number(tool.stepDown,3)) mm per depth pass"
-            )
-            .font(.caption).foregroundStyle(.secondary)
-          }
-          HStack {
-            Button("Add step") {
-              guard let l = selected, let tool = setup.tools.first(where: { $0.id == selectedTool })
-              else {
-                message = "Choose a layer and a tool."
-                return
-              }
-              model.checkpoint()
-              model.project.jobSteps =
-                (model.project.jobSteps ?? []) + [
-                  JobStep(
-                    name: l.name, layerID: l.id, toolID: tool.id, operation: chosenOperation,
-                    depth: cutDepth)
-                ]
-            }
-            Button("Split selected drill layer") {
-              if let l = selected, l.kind == .drill {
-                model.add(CAM.splitDrills(l))
-                message = "One layer per diameter added. Assign each its matching drill."
-              }
-            }
-            Button("Plan complete PCB job") { suggestJob() }
-          }
-        }.padding(10)
+        }.help("Add one drill layer per hole diameter of the selected source layer.")
       }
-      ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
-        HStack(alignment: .top) {
-          Text("\(i+1)").font(.title3.monospacedDigit()).foregroundStyle(.orange).frame(width: 25)
-          VStack(alignment: .leading) {
-            TextField("Step name", text: stepValue(step, \.name, coalescing: true)).font(.headline)
-            Text(step.operation.title).font(.caption).foregroundStyle(.secondary)
-            Picker("Layer", selection: stepValue(step, \.layerID)) {
-              ForEach(model.project.layers) { Text($0.name).tag($0.id) }
-            }
-            Picker("Cutter", selection: stepValue(step, \.toolID)) {
-              ForEach(setup.tools.filter { ToolLibrary.supports($0, operation: step.operation) }) {
-                Text("T\($0.number) · \($0.name)").tag($0.id)
-              }
-            }
-            if [.drilling, .holeMilling, .cutout].contains(step.operation) {
-              Toggle(
-                "Follow stock thickness",
-                isOn: Binding(
-                  get: { step.throughAllowance != nil },
-                  set: { enabled in
-                    stepValue(step, \.throughAllowance).wrappedValue = enabled ? 0.1 : nil
-                  }))
-            }
-            if step.throughAllowance != nil {
-              field(
-                "Breakthrough",
-                Binding(
-                  get: { step.throughAllowance ?? 0.1 },
-                  set: { value in
-                    stepValue(step, \.throughAllowance).wrappedValue = value
-                  }))
-              Text(
-                "Final Z: \(number((try? step.resolvedDepth(setup)) ?? step.depth,3)) mm · follows measured stock thickness"
-              )
-              .font(.caption).foregroundStyle(.secondary)
-            } else {
-              field("Final cut depth", stepValue(step, \.depth))
-            }
-            Toggle("Include in job", isOn: stepValue(step, \.enabled))
-            DisclosureGroup("Passes, overlap and holding tabs") {
-              Stepper(
-                "Isolation passes: \(step.options?.passes ?? 2)",
-                value: optionValue(step, \.passes), in: 1...100)
-              field("Overlap (0–0.99)", optionValue(step, \.overlap), unit: "fraction")
-              if step.operation == .clearing {
-                layerPicker("Board boundary", optionValue(step, \.boundaryLayerID))
-              }
-              if step.operation == .cutout {
-                field("Outline allowance", optionValue(step, \.outlineMargin))
-                Stepper(
-                  "Holding tabs: \(step.options?.tabs ?? 4)", value: optionValue(step, \.tabs),
-                  in: 0...20)
-                explained("Zero allowance cuts to the design size. Tabs are full-height bridges.") {
-                  field("Tab width", optionValue(step, \.tabWidth))
-                }
-              }
-            }
-          }
-          Spacer()
-          Button {
-            moveStep(i, -1)
-          } label: {
-            Image(systemName: "arrow.up")
-          }.disabled(i == 0).help("Move earlier")
-          Button {
-            moveStep(i, 1)
-          } label: {
-            Image(systemName: "arrow.down")
-          }.disabled(i == steps.count - 1).help("Move later")
-          Button {
-            model.checkpoint()
-            model.project.jobSteps?.removeAll { $0.id == step.id }
-          } label: {
-            Image(systemName: "trash")
-          }.help("Remove step")
-        }.padding(12).background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+      addStepBar
+      VStack(spacing: 8) {
+        ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in stepRow(i, step) }
       }
       explained(
         "Suggested sequences are editable starting points, not automatic approval to machine."
@@ -598,6 +491,180 @@ struct FabricationView: View {
           .buttonStyle(.borderedProminent).disabled(working)
       }
     }
+  }
+  private var addStepBar: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 10) {
+        Image(systemName: "plus.circle").foregroundStyle(.secondary)
+        layerPicker("Source", $selectedLayer).labelsHidden().frame(maxWidth: 220)
+        Picker("Operation", selection: $chosenOperation) {
+          ForEach(JobOperation.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+        }.labelsHidden().frame(maxWidth: 200)
+        Picker("Tool", selection: $selectedTool) {
+          Text("Choose tool…").tag(nil as UUID?)
+          ForEach(setup.tools.filter { ToolLibrary.supports($0, operation: chosenOperation) }) {
+            Text("T\($0.number) · \($0.name)").tag(Optional($0.id))
+          }
+        }.labelsHidden().frame(maxWidth: 240)
+        HStack(spacing: 4) {
+          Image(systemName: "arrow.down.to.line").foregroundStyle(.secondary)
+          TextField("Final cut depth", value: $cutDepth, format: .decimal()).frame(width: 64)
+            .textFieldStyle(.roundedBorder)
+          Text("mm").foregroundStyle(.secondary)
+        }.help("Final cut depth")
+        Button("Add step", systemImage: "plus") { addStep() }.disabled(selectedTool == nil)
+      }
+      if let tool = setup.tools.first(where: { $0.id == selectedTool }),
+        let width = try? tool.effectiveDiameter(depth: cutDepth)
+      {
+        HStack(spacing: 6) {
+          Chip(text: "\(number(width,3)) mm wide", symbol: "arrow.left.and.right")
+          Chip(text: "\(tool.rpm) rpm", symbol: "gauge.with.dots.needle.67percent")
+          Chip(text: "XY \(number(tool.feed,0))", symbol: "arrow.right")
+          Chip(text: "Z \(number(tool.plunge,0))", symbol: "arrow.down")
+          Chip(text: "\(number(tool.stepDown,3)) mm/pass", symbol: "square.3.layers.3d.down.right")
+        }.help("Effective cutting width at this depth, spindle speed, XY/plunge feed (mm/min) and depth per pass.")
+          .padding(.leading, 28)
+      }
+    }.padding(12).background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
+  }
+  private func addStep() {
+    guard let l = selected, let tool = setup.tools.first(where: { $0.id == selectedTool }) else {
+      message = "Choose a layer and a tool."
+      return
+    }
+    model.checkpoint()
+    model.project.jobSteps =
+      (model.project.jobSteps ?? []) + [
+        JobStep(name: l.name, layerID: l.id, toolID: tool.id, operation: chosenOperation, depth: cutDepth)
+      ]
+  }
+  /// One line per step: operation, name and chips for layer, cutter and depth; details expand.
+  private func stepRow(_ i: Int, _ step: JobStep) -> some View {
+    let layer = model.project.layers.first { $0.id == step.layerID }
+    let tool = setup.tools.first { $0.id == step.toolID }
+    // Planner-generated drill groups are marked auxiliary so they are not re-planned; show them as holes.
+    let role = layer.map { $0.kind == .drill ? PCBRole.drills : PCBRole.inferred(for: $0) }
+    let expanded = expandedSteps.contains(step.id)
+    let depth = (try? step.resolvedDepth(setup)) ?? step.depth
+    return VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 10) {
+        ZStack {
+          Circle().fill(step.operation.tint.opacity(0.2))
+          Image(systemName: step.operation.symbol).foregroundStyle(step.operation.tint)
+        }.frame(width: 30, height: 30)
+          .overlay(alignment: .bottomTrailing) {
+            Text("\(i+1)").font(.system(size: 9, weight: .bold)).padding(2)
+              .background(.background, in: Circle())
+          }
+          .help(step.operation.title)
+        VStack(alignment: .leading, spacing: 4) {
+          TextField("Step name", text: stepValue(step, \.name, coalescing: true))
+            .textFieldStyle(.plain).font(.headline)
+          HStack(spacing: 6) {
+            Chip(
+              text: layer?.name ?? "Missing layer", symbol: role?.symbol ?? "exclamationmark.triangle",
+              tint: role?.tint ?? .red)
+            Chip(
+              text: tool.map { "T\($0.number) · \($0.name)" } ?? "Missing cutter",
+              symbol: "wrench.and.screwdriver", tint: tool == nil ? .red : .secondary)
+            Chip(
+              text: step.throughAllowance != nil
+                ? "Through +\(number(step.throughAllowance ?? 0,2))" : "Z \(number(depth,2))",
+              symbol: "arrow.down.to.line")
+            if step.operation == .isolation {
+              Chip(text: "\(step.options?.passes ?? 2) passes", symbol: "square.stack")
+            }
+            if step.operation == .cutout {
+              Chip(text: "\(step.options?.tabs ?? 4) tabs", symbol: "pause.rectangle")
+            }
+          }
+        }
+        Spacer()
+        Toggle(isOn: stepValue(step, \.enabled)) {
+          Image(systemName: step.enabled ? "checkmark.circle.fill" : "circle")
+        }.toggleStyle(.button).buttonStyle(.borderless)
+          .foregroundStyle(step.enabled ? Color.green : Color.secondary)
+          .help(step.enabled ? "Included in job" : "Excluded from job")
+          .accessibilityLabel("Include in job")
+        Button {
+          if expanded { expandedSteps.remove(step.id) } else { expandedSteps.insert(step.id) }
+        } label: {
+          Image(systemName: expanded ? "chevron.up" : "slider.horizontal.3")
+        }.buttonStyle(.borderless).help(expanded ? "Hide settings" : "Edit settings")
+        Button {
+          moveStep(i, -1)
+        } label: {
+          Image(systemName: "arrow.up")
+        }.buttonStyle(.borderless).disabled(i == 0).help("Move earlier")
+        Button {
+          moveStep(i, 1)
+        } label: {
+          Image(systemName: "arrow.down")
+        }.buttonStyle(.borderless).disabled(i == steps.count - 1).help("Move later")
+        Button {
+          model.checkpoint()
+          model.project.jobSteps?.removeAll { $0.id == step.id }
+        } label: {
+          Image(systemName: "trash")
+        }.buttonStyle(.borderless).help("Remove step")
+      }
+      if expanded { stepDetails(step).padding(.leading, 40) }
+    }
+    .padding(10).opacity(step.enabled ? 1 : 0.55)
+    .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
+    .overlay(alignment: .leading) {
+      RoundedRectangle(cornerRadius: 2).fill(step.operation.tint).frame(width: 3).padding(.vertical, 8)
+    }
+  }
+  @ViewBuilder private func stepDetails(_ step: JobStep) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Picker("Layer", selection: stepValue(step, \.layerID)) {
+        ForEach(model.project.layers) { Text($0.name).tag($0.id) }
+      }
+      Picker("Cutter", selection: stepValue(step, \.toolID)) {
+        ForEach(setup.tools.filter { ToolLibrary.supports($0, operation: step.operation) }) {
+          Text("T\($0.number) · \($0.name)").tag($0.id)
+        }
+      }
+      if [.drilling, .holeMilling, .cutout].contains(step.operation) {
+        Toggle(
+          "Follow stock thickness",
+          isOn: Binding(
+            get: { step.throughAllowance != nil },
+            set: { enabled in
+              stepValue(step, \.throughAllowance).wrappedValue = enabled ? 0.1 : nil
+            }))
+      }
+      if step.throughAllowance != nil {
+        explained(
+          "Final Z: \(number((try? step.resolvedDepth(setup)) ?? step.depth,3)) mm · follows measured stock thickness"
+        ) {
+          field(
+            "Breakthrough",
+            Binding(
+              get: { step.throughAllowance ?? 0.1 },
+              set: { value in stepValue(step, \.throughAllowance).wrappedValue = value }))
+        }
+      } else {
+        field("Final cut depth", stepValue(step, \.depth))
+      }
+      Stepper(
+        "Isolation passes: \(step.options?.passes ?? 2)", value: optionValue(step, \.passes),
+        in: 1...100)
+      field("Overlap (0–0.99)", optionValue(step, \.overlap), unit: "fraction")
+      if step.operation == .clearing {
+        layerPicker("Board boundary", optionValue(step, \.boundaryLayerID))
+      }
+      if step.operation == .cutout {
+        field("Outline allowance", optionValue(step, \.outlineMargin))
+        Stepper(
+          "Holding tabs: \(step.options?.tabs ?? 4)", value: optionValue(step, \.tabs), in: 0...20)
+        explained("Zero allowance cuts to the design size. Tabs are full-height bridges.") {
+          field("Tab width", optionValue(step, \.tabWidth))
+        }
+      }
+    }.frame(maxWidth: 520, alignment: .leading)
   }
 
   private var checksPage: some View {
@@ -1036,57 +1103,121 @@ private struct CutterEditor: View {
   let depth: Double
   let remove: () -> Void
   var body: some View {
-    GroupBox {
+    HStack(alignment: .top, spacing: 16) {
+      VStack(spacing: 6) {
+        CutterProfile(kind: tool.kind, angle: tool.angle).frame(width: 46, height: 92)
+        Text("T\(tool.number)").font(.system(size: 12, weight: .bold, design: .rounded))
+          .padding(.horizontal, 8).padding(.vertical, 2)
+          .background(Color.orange.opacity(0.2), in: Capsule()).foregroundStyle(.orange)
+      }
       VStack(alignment: .leading, spacing: 10) {
         HStack {
-          TextField("Tool name", text: $tool.name).font(.headline)
+          TextField("Tool name", text: $tool.name).textFieldStyle(.plain).font(.headline)
           Spacer()
-          Button(role: .destructive, action: remove) { Image(systemName: "trash") }.help(
-            "Remove tool")
-        }
-        HStack {
-          Text("T")
-          TextField("Number", value: $tool.number, format: .integer).frame(width: 45)
           Picker("Type", selection: $tool.kind) {
             ForEach(CutterKind.allCases, id: \.self) { Text($0.title).tag($0) }
-          }
-          Text("Ø / tip")
-          TextField("Diameter", value: $tool.diameter, format: .decimal()).frame(width: 70)
-          Text("mm")
+          }.labelsHidden().frame(width: 130)
+          Button(role: .destructive, action: remove) { Image(systemName: "trash") }
+            .buttonStyle(.borderless).help("Remove tool")
         }
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-          GridRow {
-            Text("XY feed")
-            TextField("XY feed in mm/min", value: $tool.feed, format: .decimal()).frame(width: 100)
-            Text("mm/min")
-            Text("Plunge")
-            TextField("Plunge in mm/min", value: $tool.plunge, format: .decimal()).frame(width: 100)
-            Text("mm/min")
-          }
-          GridRow {
-            Text("Spindle")
-            TextField("Spindle RPM", value: $tool.rpm, format: .integer).frame(width: 100)
-            Text("rpm")
-            Text("Stepdown")
-            TextField("Stepdown in mm", value: $tool.stepDown, format: .decimal()).frame(width: 100)
-            Text("mm/pass")
+        HStack(spacing: 18) {
+          value("Tool number", "number", integer: $tool.number, unit: "", width: 40)
+          value(tool.kind == .vBit ? "Tip diameter" : "Diameter", "circle.dashed", $tool.diameter, unit: "mm")
+          if tool.kind == .vBit {
+            value("Included angle", "angle", $tool.angle, unit: "°")
+            Chip(
+              text: (try? tool.effectiveDiameter(depth: depth)).map { "\(number($0,3)) mm at Z \(number(depth,2))" }
+                ?? "invalid width",
+              symbol: "arrow.left.and.right", tint: .orange
+            ).help("Cutting width of this V-bit at the selected depth.")
           }
         }
-        if tool.kind == .vBit {
-          HStack {
-            Text("Included angle")
-            TextField("Angle", value: $tool.angle, format: .decimal()).frame(width: 70)
-            Text(
-              "° · width at Z \(number(depth,3)): \((try? tool.effectiveDiameter(depth:depth)).map{number($0,3)} ?? "invalid") mm"
-            )
-          }
+        HStack(spacing: 18) {
+          value("XY feed", "arrow.right", $tool.feed, unit: "mm/min")
+          value("Plunge feed", "arrow.down", $tool.plunge, unit: "mm/min")
+          value("Spindle speed", "gauge.with.dots.needle.67percent", integer: $tool.rpm, unit: "rpm", width: 64)
+          value("Depth per pass", "square.3.layers.3d.down.right", $tool.stepDown, unit: "mm")
         }
         if let url = URL(string: tool.source), url.scheme == "https" {
-          Link("Preset source · verify for your setup", destination: url).font(.caption)
-        } else {
-          Text(tool.source).font(.caption).foregroundStyle(.secondary)
+          Link(destination: url) { Label("Preset source", systemImage: "link") }.font(.caption)
+            .help("Manufacturer starting values. Verify them for your material and setup.")
+        } else if !tool.source.isEmpty {
+          Label(tool.source, systemImage: "text.quote").font(.caption).foregroundStyle(.secondary)
         }
-      }.textFieldStyle(.roundedBorder).padding(10)
+      }.textFieldStyle(.roundedBorder)
     }
+    .padding(14).background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
+  }
+  private func value(
+    _ title: String, _ symbol: String, _ binding: Binding<Double>, unit: String, width: CGFloat = 64
+  ) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: symbol).foregroundStyle(.secondary)
+      TextField(title, value: binding, format: .decimal()).frame(width: width)
+      Text(unit).font(.caption).foregroundStyle(.secondary)
+    }.help(title).accessibilityElement(children: .combine).accessibilityLabel(title)
+  }
+  private func value(
+    _ title: String, _ symbol: String, integer binding: Binding<Int>, unit: String, width: CGFloat
+  ) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: symbol).foregroundStyle(.secondary)
+      TextField(title, value: binding, format: .integer).frame(width: width)
+      if !unit.isEmpty { Text(unit).font(.caption).foregroundStyle(.secondary) }
+    }.help(title).accessibilityElement(children: .combine).accessibilityLabel(title)
+  }
+}
+
+/// A side view of the cutter: shank on top, cutting geometry at the bottom.
+struct CutterProfile: View {
+  let kind: CutterKind
+  let angle: Double
+  var body: some View {
+    Canvas { context, size in
+      let w = size.width
+      let h = size.height
+      let shank = Path(CGRect(x: w * 0.3, y: 0, width: w * 0.4, height: h * 0.45))
+      context.fill(shank, with: .color(.gray.opacity(0.55)))
+      let body = CGRect(x: w * 0.3, y: h * 0.45, width: w * 0.4, height: h * 0.55)
+      let metal = GraphicsContext.Shading.color(Color(red: 0.86, green: 0.74, blue: 0.52))
+      switch kind {
+      case .vBit:
+        // Cone from the shank width down to a small tip; steeper for smaller angles.
+        let half = CGFloat(max(5.0, min(80.0, angle / 2)) * Double.pi / 180)
+        let cone: CGFloat = min(body.height, (body.width / 2) / tan(half))
+        var p = Path()
+        p.move(to: CGPoint(x: body.minX, y: body.minY))
+        p.addLine(to: CGPoint(x: body.maxX, y: body.minY))
+        p.addLine(to: CGPoint(x: w / 2 + 1, y: body.minY + cone))
+        p.addLine(to: CGPoint(x: w / 2 - 1, y: body.minY + cone))
+        p.closeSubpath()
+        context.fill(p, with: metal)
+      case .drill:
+        var p = Path()
+        p.addRect(CGRect(x: body.minX, y: body.minY, width: body.width, height: body.height * 0.8))
+        p.move(to: CGPoint(x: body.minX, y: body.minY + body.height * 0.8))
+        p.addLine(to: CGPoint(x: w / 2, y: body.maxY))
+        p.addLine(to: CGPoint(x: body.maxX, y: body.minY + body.height * 0.8))
+        context.fill(p, with: metal)
+        drawFlutes(context, CGRect(x: body.minX, y: body.minY, width: body.width, height: body.height * 0.8))
+      case .endMill:
+        context.fill(Path(body), with: metal)
+        drawFlutes(context, body)
+      case .maskRemover:
+        let flat = CGRect(x: w * 0.15, y: body.maxY - 8, width: w * 0.7, height: 8)
+        context.fill(Path(body.insetBy(dx: 0, dy: 0)), with: metal)
+        context.fill(Path(roundedRect: flat, cornerRadius: 2), with: metal)
+      }
+    }.accessibilityHidden(true)
+  }
+  private func drawFlutes(_ context: GraphicsContext, _ r: CGRect) {
+    var flutes = Path()
+    var y = r.minY + 4
+    while y < r.maxY {
+      flutes.move(to: CGPoint(x: r.minX, y: min(r.maxY, y + 6)))
+      flutes.addLine(to: CGPoint(x: r.maxX, y: y))
+      y += 9
+    }
+    context.stroke(flutes, with: .color(.black.opacity(0.35)), lineWidth: 1.2)
   }
 }

@@ -44,6 +44,18 @@ public enum JobBuilder {
   public static func build(project: Project, setup: FabricationSetup, steps: [JobStep]) throws
     -> JobPackage
   {
+    let carvera = setup.machine.id.hasPrefix("carvera")
+    let used = Set(steps.filter(\.enabled).map(\.toolID))
+    for t in setup.tools where used.contains(t.id) {
+      if carvera && t.number == 0 {
+        throw CAMError.invalid(
+          "T0 is the Carvera wireless probe. Give \(t.name) a tool number from 1 to \(setup.machine.slots).")
+      }
+      if let other = setup.tools.first(where: { $0.id != t.id && $0.number == t.number }) {
+        throw CAMError.invalid(
+          "\(t.name) and \(other.name) both use T\(t.number). Give each physical cutter its own tool number.")
+      }
+    }
     try setup.validate()
     let safeZ = project.machining.safeZ
     guard safeZ.isFinite, safeZ > 0, safeZ <= 100 else {
@@ -70,10 +82,11 @@ public enum JobBuilder {
     ]
     var footprint: [Contour] = []
     var lastTool: Int?
+    var segments: [CarveraSegment] = []
     var instructions = [
       "Check stock thickness, fixture clearance, tool assignments and work origin in the controller."
     ]
-    if setup.machine.id.hasPrefix("carvera") {
+    if carvera {
       instructions += [
         "Secure PCB and wasteboard at the chosen anchor. Set XY origin in Carvera Controller; Cupria does not assume an anchor offset.",
         "Fit the appropriate wired/wireless probe and complete Z setup before cutting.",
@@ -159,27 +172,45 @@ public enum JobBuilder {
         )
       }
       let nc = try CAM.gcode(
-        path, settings: s, heightMap: project.heightMap, preserveOrder: step.operation == .cutout)
-      let header =
-        "(Step \(index+1): \(safeComment(step.name)))\n(T\(tool.number): \(safeComment(tool.name)))\n"
-      // Stock LinuxCNC applies the tool length offset only with G43.
-      let offset = setup.machine.id == "linuxcnc" ? "\nG43 H\(tool.number)" : ""
-      let singleChange =
-        setup.machine.change == .separateFiles
-        ? ""
-        : "G21\nG90\nG17\nG94\nG54\nG0 Z\(number(s.safeZ))\nM5\nM6 T\(tool.number)\(offset)\n"
-      files.append(
-        NCFile(
-          name: String(format: "%02d_T%d.nc", index + 1, tool.number),
-          code: header + singleChange + nc.gcode!))
-      combined.append(header)
-      if lastTool != tool.number {
-        combined += ["G0 Z\(number(s.safeZ))", "M5", "M6 T\(tool.number)"]
-        if setup.machine.id == "linuxcnc" { combined.append("G43 H\(tool.number)") }
-        lastTool = tool.number
+        path, settings: s, heightMap: project.heightMap, preserveOrder: step.operation == .cutout,
+        motionOnly: carvera)
+      if carvera {
+        let segment = CarveraSegment(
+          header: [
+            "(Step \(index+1): \(safeComment(step.name)))", "(T\(tool.number): \(safeComment(tool.name)))",
+          ], tool: tool, diameter: s.diameter, rpm: s.spindle,
+          motion: nc.gcode!.components(separatedBy: "\n").filter { !$0.isEmpty })
+        segments.append(segment)
+        files.append(
+          NCFile(
+            name: String(format: "%02d_T%d.nc", index + 1, tool.number),
+            code: carveraProgram(
+              setup.machine, safeZ: safeZ, [segment],
+              toolChanges: setup.machine.change != .separateFiles)))
+        try CalculationBudget.check(
+          estimatedLines: Double(segments.reduce(0) { $0 + $1.motion.count }))
+      } else {
+        let header =
+          "(Step \(index+1): \(safeComment(step.name)))\n(T\(tool.number): \(safeComment(tool.name)))\n"
+        // Stock LinuxCNC applies the tool length offset only with G43.
+        let offset = setup.machine.id == "linuxcnc" ? "\nG43 H\(tool.number)" : ""
+        let singleChange =
+          setup.machine.change == .separateFiles
+          ? ""
+          : "G21\nG90\nG17\nG94\nG54\nG0 Z\(number(s.safeZ))\nM5\nM6 T\(tool.number)\(offset)\n"
+        files.append(
+          NCFile(
+            name: String(format: "%02d_T%d.nc", index + 1, tool.number),
+            code: header + singleChange + nc.gcode!))
+        combined.append(header)
+        if lastTool != tool.number {
+          combined += ["G0 Z\(number(s.safeZ))", "M5", "M6 T\(tool.number)"]
+          if setup.machine.id == "linuxcnc" { combined.append("G43 H\(tool.number)") }
+          lastTool = tool.number
+        }
+        combined += nc.gcode!.components(separatedBy: "\n").filter { $0 != "M2" && !$0.isEmpty }
+        try CalculationBudget.check(estimatedLines: Double(combined.count))
       }
-      combined += nc.gcode!.components(separatedBy: "\n").filter { $0 != "M2" && !$0.isEmpty }
-      try CalculationBudget.check(estimatedLines: Double(combined.count))
       paths.append(path)
       // Mirrors CAM.gcode G1 moves: each pass plunges from safe Z at plunge feed (once per hole or path).
       let plunges = CAM.passDepths(s).reduce(0.0) { $0 + s.safeZ - $1 }
@@ -187,10 +218,15 @@ public enum JobBuilder {
       let starts = Double(path.kind == .drill ? path.drills.count : path.contours.filter { !$0.points.isEmpty }.count)
       minutes += path.pathLength * passes / s.feed + starts * plunges / s.plunge
     }
-    combined += ["M5", "M2"]
+    // Every step program already ends with M5.
+    combined.append("M2")
     if setup.machine.change != .separateFiles {
       files.insert(
-        NCFile(name: "00_complete_job.nc", code: combined.joined(separator: "\n") + "\n"), at: 0)
+        NCFile(
+          name: "00_complete_job.nc",
+          code: carvera
+            ? carveraProgram(setup.machine, safeZ: safeZ, segments, toolChanges: true)
+            : combined.joined(separator: "\n") + "\n"), at: 0)
     } else {
       instructions.append(
         "Run the numbered files in order. Change and re-zero/calibrate the tool between files; GRBL receives no unsupported M6 commands."
@@ -200,6 +236,46 @@ public enum JobBuilder {
       machiningBounds: Geometry.bounds(footprint),
       sourceFingerprint: try JobIntegrity.fingerprint(project: project, setup: setup, steps: steps),
       files: files, paths: paths, instructions: instructions, cuttingMinutes: minutes)
+  }
+  struct CarveraSegment {
+    var header: [String]
+    var tool: Cutter
+    var diameter: Double
+    var rpm: Int
+    var motion: [String]
+  }
+  /// Carvera firmware refuses M6 while the spindle runs, ignores M6 for the active tool and probes
+  /// the new tool's length after the operator confirms. `G4 S` is seconds in Smoothieware whatever
+  /// `grbl_mode` says (`G4 P` is not).
+  static func carveraProgram(
+    _ machine: MachineProfile, safeZ: Double, _ segments: [CarveraSegment], toolChanges: Bool
+  ) -> String {
+    let retract = "G0 Z\(number(safeZ))"
+    var out = ["(Cupria - \(safeComment(machine.name)))", "G21", "G90", "G17", "G94", "G54", retract]
+    var tool: Int?
+    var rpm: Int?
+    for segment in segments {
+      out += segment.header
+      let t = segment.tool
+      if toolChanges && t.number != tool {
+        out += [
+          retract, "M5",
+          "(TOOL CHANGE: T\(t.number) \(safeComment(t.name)) - fit tool, confirm, controller measures length)",
+          "M6 T\(t.number)",
+        ]
+        tool = t.number
+        rpm = nil
+      }
+      // After the change: G-code import reads this diameter for the tool that follows.
+      out.append("(Tool diameter \(number(segment.diameter)) mm)")
+      if segment.rpm != rpm {
+        out += ["M3 S\(segment.rpm)", "G4 S2"]
+        rpm = segment.rpm
+      }
+      out += segment.motion
+    }
+    out += [retract, "M5", "M30"]
+    return out.joined(separator: "\n") + "\n"
   }
   static func safeComment(_ text: String) -> String {
     String(

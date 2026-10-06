@@ -27,7 +27,7 @@
         "angle" : 30,
         "diameter" : 0.2,
         "feed" : 500,
-        "id" : "55BBCC0C-620E-459C-BBF9-E8BD066CB2D2",
+        "id" : "4DFB47E5-9EBE-4B96-B500-0671DF7085DB",
         "kind" : "vBit",
         "name" : "30° V-bit · 0.2 mm tip",
         "number" : 2,
@@ -40,7 +40,7 @@
         "angle" : 30,
         "diameter" : 0.8,
         "feed" : 500,
-        "id" : "FF76553A-3A01-47B5-AAC2-C9D417F790AD",
+        "id" : "51029245-8CCF-4949-9B91-F1D5FEC72CBC",
         "kind" : "endMill",
         "name" : "0.8 mm corn bit",
         "number" : 3,
@@ -53,7 +53,7 @@
         "angle" : 30,
         "diameter" : 0.8,
         "feed" : 1000,
-        "id" : "643043AF-1B32-4853-ABB9-E54A17A6E31D",
+        "id" : "F1DFF345-1ADD-43D5-A3BB-FCAE16A8A350",
         "kind" : "drill",
         "name" : "0.8 mm drill",
         "number" : 4,
@@ -66,7 +66,7 @@
         "angle" : 30,
         "diameter" : 0.3,
         "feed" : 400,
-        "id" : "AE8424D2-D0D7-455F-BC8E-D85F53D62B0E",
+        "id" : "BE8EFDD4-AFDD-4294-8446-12BB967E57BA",
         "kind" : "maskRemover",
         "name" : "0.3 mm mask remover",
         "number" : 5,
@@ -81,16 +81,16 @@
     {
       "depth" : -0.1,
       "enabled" : true,
-      "id" : "C8401ED4-FFAE-493F-907B-E06B1E2C9526",
+      "id" : "FEEB1FFE-88C2-4B05-A4B2-B1A7CC78F1B4",
       "layerID" : "FD1441D7-2A82-4201-8C57-369C81C31398",
       "name" : "Isolate Top copper",
       "operation" : "isolation",
-      "toolID" : "55BBCC0C-620E-459C-BBF9-E8BD066CB2D2"
+      "toolID" : "4DFB47E5-9EBE-4B96-B500-0671DF7085DB"
     },
     {
       "depth" : -0.1,
       "enabled" : true,
-      "id" : "F8C5244D-9ED5-4FBB-832C-E05C6DB8D510",
+      "id" : "7B1F666F-220B-472A-AF90-BE0047367CFA",
       "layerID" : "FD1441D7-2A82-4201-8C57-369C81C31398",
       "name" : "Clear copper inside board",
       "operation" : "clearing",
@@ -102,27 +102,27 @@
         "tabWidth" : 2,
         "tabs" : 4
       },
-      "toolID" : "FF76553A-3A01-47B5-AAC2-C9D417F790AD"
+      "toolID" : "51029245-8CCF-4949-9B91-F1D5FEC72CBC"
     },
     {
       "depth" : -1.7000000000000002,
       "enabled" : true,
-      "id" : "21C8B14B-87B7-4135-8F1D-5149F4AB1046",
-      "layerID" : "5DF8E8B5-CCC5-4444-9F0C-46D88F48C0B3",
+      "id" : "E92D42F7-5A46-4BF5-93BD-12C144257976",
+      "layerID" : "906283F9-E7CD-456F-B18D-B5A9B411DFEA",
       "name" : "Mill Ø0.800 mm",
       "operation" : "holeMilling",
       "throughAllowance" : 0.1,
-      "toolID" : "FF76553A-3A01-47B5-AAC2-C9D417F790AD"
+      "toolID" : "51029245-8CCF-4949-9B91-F1D5FEC72CBC"
     },
     {
       "depth" : -1.7000000000000002,
       "enabled" : true,
-      "id" : "7F6FA9F5-5976-454F-8E9C-410D6589F6D2",
+      "id" : "7747D7D9-9D38-4FC1-ADFB-A7240968806C",
       "layerID" : "88C16487-F583-4EB5-B67C-5960CC6E2F05",
       "name" : "Cut board outline",
       "operation" : "cutout",
       "throughAllowance" : 0.1,
-      "toolID" : "FF76553A-3A01-47B5-AAC2-C9D417F790AD"
+      "toolID" : "51029245-8CCF-4949-9B91-F1D5FEC72CBC"
     }
   ],
   "layers" : [
@@ -12212,7 +12212,7 @@
 
       ],
       "generatedForJob" : true,
-      "id" : "5DF8E8B5-CCC5-4444-9F0C-46D88F48C0B3",
+      "id" : "906283F9-E7CD-456F-B18D-B5A9B411DFEA",
       "kind" : "drill",
       "locked" : false,
       "name" : "Through holes · Ø0.8000",

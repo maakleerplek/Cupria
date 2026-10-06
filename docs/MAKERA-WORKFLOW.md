@@ -6,6 +6,8 @@ Research date: 5 October 2026; official feeds/example rechecked 6 October 2026. 
 
 The Air uses operator-assisted quick tool changes. The original Carvera uses an automatic magazine. Both get an ordered job with `M6 Tn`, but the human setup instructions differ. The active profile and change mode are visible and editable. Air must never be presented as unattended ATC.
 
+Carvera programs use their own dialect. The firmware refuses `M6` while the spindle runs, ignores `M6 Tn` for the active tool and probes the new tool's length after the operator confirms; `T0` is the wireless probe. A Carvera program therefore has one preamble naming the machine, and each tool change is `G0 Z<safe>`, `M5`, a `(TOOL CHANGE: Tn …)` comment, `M6 Tn`, `M3 S…` and a two-second `G4 S2` spin-up (`G4 S` is seconds in Smoothieware; `G4 P` depends on `grbl_mode`). The program ends with `M5` and `M30` once. Cupria blocks a job when two cutters share a T-number or when a Carvera cutter is T0.
+
 Cupria's Makera library starts with the example's 30° / 0.2 mm engraving tool, 0.8 mm corn bit, a matching drill, and an optional mask remover. Tool numbers are editable assignments, not a claim that every machine's magazine is loaded identically. A V-bit's cutting width is computed from its tip, angle and operation depth; it is not assumed to remain 0.2 mm below the tip.
 
 | Tool family | Spindle | XY feed | Plunge | Preset interpretation |
