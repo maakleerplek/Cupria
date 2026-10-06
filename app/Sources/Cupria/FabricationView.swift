@@ -161,6 +161,40 @@ struct FabricationView: View {
       }
   }
 
+  /// One PCB layer with its role: icon and colour, name, and a picker to override the guess.
+  private func roleTile(_ layer: Layer) -> some View {
+    let role = PCBRole.inferred(for: layer)
+    return HStack(spacing: 10) {
+      Image(systemName: role.symbol).font(.title3).foregroundStyle(role.tint).frame(width: 26)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(layer.name).lineLimit(1).help(layer.name)
+        Text("\(role.shortTitle) · \(roleSource(layer))").font(.caption).foregroundStyle(role.tint)
+      }
+      Spacer(minLength: 4)
+      Menu {
+        ForEach(PCBRole.allCases, id: \.self) { option in
+          Button(option.shortTitle, systemImage: option.symbol) { setRole(option, of: layer) }
+        }
+        Divider()
+        Button("Detect automatically", systemImage: "sparkles") { setRole(nil, of: layer) }
+          .disabled(layer.pcbRole == nil)
+      } label: {
+        Image(systemName: "pencil")
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Change role")
+    }
+    .padding(10).background(role.tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+    .overlay(RoundedRectangle(cornerRadius: 10).stroke(role.tint.opacity(0.35)))
+    .accessibilityElement(children: .contain).accessibilityLabel("\(layer.name), \(role.shortTitle)")
+  }
+  private func roleSource(_ layer: Layer) -> String {
+    layer.pcbRole != nil
+      ? "set manually" : PCBRole.detectedFromX2(layer) != nil ? "from Gerber X2" : "from name"
+  }
+  private func setRole(_ role: PCBRole?, of layer: Layer) {
+    guard let i = model.project.layers.firstIndex(where: { $0.id == layer.id }) else { return }
+    model.checkpoint()
+    model.project.layers[i].pcbRole = role
+  }
   private var nextPage: Int { flow.first { $0 > page } ?? 5 }
   private var previousPage: Int { extras.contains(page) ? 2 : flow.last { $0 < page } ?? 0 }
   /// Status of a page from the readiness findings and the work done on it.
@@ -210,9 +244,11 @@ struct FabricationView: View {
     model.checkpoint(coalescing: key)
     model.project.fabrication = next
   }
-  private func field(_ label: String, _ binding: Binding<Double>, unit: String = "mm") -> some View
-  {
+  private func field(
+    _ label: String, _ binding: Binding<Double>, unit: String = "mm", symbol: String? = nil
+  ) -> some View {
     HStack {
+      if let symbol { Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 18) }
       Text(label).frame(width: 130, alignment: .leading)
       TextField(label, value: binding, format: .decimal()).frame(width: 110).textFieldStyle(
         .roundedBorder)
@@ -258,7 +294,7 @@ struct FabricationView: View {
         "Board & stock",
         "Choose a machine profile, then enter measured stock dimensions. Limits remain editable for other CNCs."
       )
-      Button("Start with Carvera Air PCB setup") {
+      Button("Start with Carvera Air PCB setup", systemImage: "wand.and.stars") {
         model.checkpoint()
         model.project = AirRecipe.apply(to: model.project)
         message =
@@ -277,29 +313,25 @@ struct FabricationView: View {
             }
           })
       ) { ForEach(MachineProfile.presets) { p in Text(p.name).tag(p.id) } }
-      DisclosureGroup("PCB layer roles · check before planning") {
-        ForEach(artworkLayers) { layer in
-          Picker(
-            layer.name,
-            selection: Binding(
-              get: { PCBRole.inferred(for: layer) },
-              set: { role in
-                guard let i = model.project.layers.firstIndex(where: { $0.id == layer.id }) else {
-                  return
-                }
-                model.checkpoint()
-                model.project.layers[i].pcbRole = role
-              })
-          ) {
-            ForEach(PCBRole.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-          }
+      VStack(alignment: .leading, spacing: 10) {
+        HStack(spacing: 8) {
+          Text("PCB layers").font(.headline)
+          InfoButton(
+            "Roles decide what the planner makes: isolation for copper, holes for drill layers and the cutout for the outline. Roles are detected from Gerber X2 attributes or file names; choose another role when a guess is wrong."
+          )
+        }
+        LazyVGrid(
+          columns: [GridItem(.adaptive(minimum: 250), spacing: 10)], alignment: .leading,
+          spacing: 10
+        ) {
+          ForEach(artworkLayers) { layer in roleTile(layer) }
         }
       }
       GroupBox("Stock and placement") {
         VStack(alignment: .leading) {
-          field("Stock width", setupValue(\.stockWidth))
-          field("Stock height", setupValue(\.stockHeight))
-          field("Thickness", setupValue(\.thickness))
+          field("Stock width", setupValue(\.stockWidth), symbol: "arrow.left.and.right")
+          field("Stock height", setupValue(\.stockHeight), symbol: "arrow.up.and.down")
+          field("Thickness", setupValue(\.thickness), symbol: "square.3.layers.3d")
           explained(
             "Retract is measured above work zero. Set it above the board, measured surface and fixtures, within your machine’s Z travel."
           ) {
@@ -310,17 +342,19 @@ struct FabricationView: View {
                 set: { value in
                   model.checkpoint()
                   model.project.machining.safeZ = value
-                }))
+                }), symbol: "arrow.up.to.line")
           }
           field(
             "Board offset X",
-            Binding(get: { setup.origin.x }, set: { v in changeSetup { $0.origin.x = v } }))
+            Binding(get: { setup.origin.x }, set: { v in changeSetup { $0.origin.x = v } }),
+            symbol: "arrow.right.to.line")
           field(
             "Board offset Y",
-            Binding(get: { setup.origin.y }, set: { v in changeSetup { $0.origin.y = v } }))
+            Binding(get: { setup.origin.y }, set: { v in changeSetup { $0.origin.y = v } }),
+            symbol: "arrow.up.to.line.compact")
         }.padding(10)
       }
-      Button("Place artwork with 3 mm edge margin") {
+      Button("Place artwork with 3 mm edge margin", systemImage: "rectangle.inset.topleft.filled") {
         let b = Geometry.bounds(artworkLayers.flatMap(\.displayContours))
         changeSetup { $0.origin = Point(3 - b.minX, 3 - b.minY) }
       }
