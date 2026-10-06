@@ -479,6 +479,24 @@ final class CoreTests {
     XCTAssertTrue(code.hasSuffix("M5\nM2\n"))
     XCTAssertFalse(code.contains("nan"))
   }
+  func testStepDownFloatingPointPassCount() throws {
+    XCTAssertEqual(passCount(depth: -2.1, stepDown: 0.3), 7)
+    XCTAssertEqual(passCount(depth: -1, stepDown: 0.4), 3)
+    XCTAssertEqual(passCount(depth: -0.08, stepDown: 0.4), 1)
+    var tiny = Machining()
+    tiny.stepDown = 1e-320
+    XCTAssertThrowsError(try tiny.validate())
+    let l = Layer(
+      name: "square", kind: .toolpath,
+      contours: [Contour([Point(0, 0), Point(10, 0), Point(10, 10)], closed: true)])
+    var s = Machining()
+    s.depth = -2.1
+    s.stepDown = 0.3
+    let code = try XCTUnwrap(CAM.gcode(l, settings: s).gcode)
+    let plunges = code.components(separatedBy: "\n").filter { $0.hasPrefix("G1 Z") }
+    XCTAssertEqual(plunges.count, 7)
+    XCTAssertEqual(plunges.filter { $0.hasPrefix("G1 Z-2.1000") }.count, 1)
+  }
   func testSafeRapidOrdering() throws {
     let l = try CAM.isolation(board(), settings: Machining())
     let code = try XCTUnwrap(CAM.gcode(l, settings: Machining()).gcode)
@@ -1846,6 +1864,7 @@ let tests:[(String,() throws->Void)] = [
 ("testSeparatelyPanelisedLayersStayInRegister", { try suite.testSeparatelyPanelisedLayersStayInRegister() }),
 ("testPanelRejectNegative", { suite.testPanelRejectNegative() }),
 ("testMultiPassGCode", { try suite.testMultiPassGCode() }),
+("testStepDownFloatingPointPassCount", { try suite.testStepDownFloatingPointPassCount() }),
 ("testSafeRapidOrdering", { try suite.testSafeRapidOrdering() }),
 ("testInchGCode", { try suite.testInchGCode() }),
 ("testRejectRawCopperGCode", { suite.testRejectRawCopperGCode() }),

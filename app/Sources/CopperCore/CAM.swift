@@ -216,13 +216,13 @@ public enum CAM {
       s.units == .mm ? "G21" : "G20", "G90", "G17", "G94", "G54", "G0 Z\(n(s.safeZ))",
       "M3 S\(s.spindle)",
     ]
-    let count = Int(ceil(abs(s.depth) / s.stepDown))
+    let count = passCount(depth: s.depth, stepDown: s.stepDown)
     let estimatedLines =
       layer.kind == .drill
       ? Double(layer.drills.count) * (2 + 2 * Double(count))
       : paths.reduce(0.0) { $0 + Double($1.points.count + 5) * Double(count) }
     try CalculationBudget.check(estimatedLines: estimatedLines)
-    let depths = (1...count).map { max(s.depth, -Double($0) * s.stepDown) }
+    let depths = (1...count).map { $0 == count ? s.depth : max(s.depth, -Double($0) * s.stepDown) }
     var preview: [Contour] = []
     if layer.kind == .drill {
       for drill in PathOrdering.drills(layer.drills) {
