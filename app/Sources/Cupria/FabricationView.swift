@@ -36,11 +36,15 @@ struct FabricationView: View {
   @State private var value = 0.5
   @State private var margin = 3.0
   @State private var pitch = 1.5
-  private let pages = ["Setup", "Tools", "Job", "Checks", "Artwork", "Export"]
+  // Page indices are shared with JobPreflight findings: 0 board, 1 tools, 2 job, 3 checks,
+  // 4 artwork, 5 export. The main flow skips the two extras.
+  private let pages = ["Board", "Tools", "Job", "Checks", "Artwork", "Export"]
   private let icons = [
-    "shippingbox", "wrench.and.screwdriver", "list.number", "checkmark.shield", "square.on.circle",
-    "square.and.arrow.up",
+    "square.3.layers.3d", "wrench.and.screwdriver", "list.number", "checkmark.shield",
+    "square.on.circle", "square.and.arrow.up",
   ]
+  private let flow = [0, 1, 2, 5]
+  private let extras = [3, 4]
   init(model: Workspace, initialPage: Int = 0, initialPackage: JobPackage? = nil) {
     self.model = model
     _page = State(initialValue: initialPage)
@@ -53,63 +57,44 @@ struct FabricationView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HStack {
-        Image(systemName: "cpu").font(.title).foregroundStyle(.orange)
-        VStack(alignment: .leading) {
-          Text("Fabrication workspace").font(.title2.bold())
-          Text("\(model.project.title) · \(setup.machine.name)").foregroundStyle(.secondary)
-        }
+      HStack(spacing: 12) {
+        Image(systemName: "cpu").font(.title2).foregroundStyle(.orange)
+        Text("Make PCB").font(.title3.bold())
+        Chip(text: model.project.title, symbol: "doc")
+        Chip(text: setup.machine.name, symbol: "cube.transparent", tint: .orange)
         Spacer()
         Button("Done") { model.showFabrication = false }.keyboardShortcut(.cancelAction)
-      }.padding(22)
+      }.padding(.horizontal, 20).padding(.vertical, 14)
       Divider()
       HStack(alignment: .top, spacing: 0) {
-        VStack(spacing: 8) {
-          ForEach(0..<pages.count, id: \.self) { i in
-            Button {
-              page = i
-            } label: {
-              HStack {
-                Image(systemName: icons[i]).frame(width: 22)
-                Text("\(i+1)  \(pages[i])")
-                Spacer()
-              }.padding(11).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-              .accessibilityLabel("\(pages[i]), step \(i+1)")
-              .accessibilityValue(page == i ? "Current step" : "")
-              .keyboardShortcut(
-                KeyEquivalent(Character(String(i + 1))), modifiers: [.command, .option]
-              )
-              .background(
-                page == i ? Color.orange.opacity(0.18) : .clear,
-                in: RoundedRectangle(cornerRadius: 9))
-          }
+        VStack(alignment: .leading, spacing: 4) {
+          ForEach(Array(flow.enumerated()), id: \.element) { n, i in stepButton(i, number: n + 1) }
+          Divider().padding(.vertical, 8)
+          Text("EXTRAS").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+            .padding(.leading, 10)
+          ForEach(extras, id: \.self) { i in stepButton(i, number: nil) }
           Spacer()
-          Text("Your setup, tools and job are saved with the project.")
+          Label("Saved with the project", systemImage: "externaldrive.badge.checkmark")
             .font(.caption).foregroundStyle(.secondary).padding(10)
-        }.padding(14).frame(width: 160)
+            .help("Your setup, tools and job are saved with the project.")
+        }.padding(12).frame(width: 178)
         Divider()
         ScrollView {
           VStack(alignment: .leading, spacing: 20) {
-            if page == 0 || page == 2 || page == 5 {
-              if !preflight.isEmpty {
-                GroupBox("Job readiness · select a finding to fix it") {
-                  VStack(alignment: .leading, spacing: 8) {
-                    ForEach(preflight) { finding in
-                      Button {
-                        page = finding.page
-                      } label: {
-                        Label(
-                          finding.message,
-                          systemImage: finding.blocking ? "exclamationmark.circle" : "info.circle"
-                        )
-                        .foregroundStyle(finding.blocking ? Color.red : Color.secondary)
-                        .multilineTextAlignment(.leading)
-                      }.buttonStyle(.plain)
-                    }
-                  }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
+            let findings = preflight.filter { $0.page == page }
+            if !findings.isEmpty {
+              VStack(alignment: .leading, spacing: 6) {
+                ForEach(findings) { finding in
+                  Label(
+                    finding.message,
+                    systemImage: finding.blocking
+                      ? StepState.blocked.symbol : StepState.warning.symbol
+                  )
+                  .foregroundStyle(finding.blocking ? StepState.blocked.tint : StepState.warning.tint)
+                  .font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
-              }
+              }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
             if page == 0 || page == 2 || page == 5 {
               DisclosureGroup("Stock and toolpath preview") {
@@ -140,9 +125,9 @@ struct FabricationView: View {
         )
         .font(.caption).lineLimit(2).textSelection(.enabled)
         Spacer()
-        Button("Back") { page = max(0, page - 1) }.disabled(page == 0)
+        Button("Back") { page = previousPage }.disabled(page == 0)
         Button(page == 5 ? "Rebuild job" : "Continue") {
-          if page == 5 { build() } else { page += 1 }
+          if page == 5 { build() } else { page = nextPage }
         }.buttonStyle(.borderedProminent).disabled(working || model.busy)
       }.padding(15)
     }.frame(minWidth: 900, idealWidth: 1080, minHeight: 620, idealHeight: 720)
@@ -173,6 +158,41 @@ struct FabricationView: View {
       }
   }
 
+  private var nextPage: Int { flow.first { $0 > page } ?? 5 }
+  private var previousPage: Int { extras.contains(page) ? 2 : flow.last { $0 < page } ?? 0 }
+  /// Status of a page from the readiness findings and the work done on it.
+  private func state(_ i: Int) -> StepState {
+    let found = preflight.filter { $0.page == i }
+    if found.contains(where: \.blocking) { return .blocked }
+    if !found.isEmpty { return .warning }
+    switch i {
+    case 0: return model.project.fabrication == nil ? .idle : .done
+    case 1: return setup.tools.isEmpty ? .idle : .done
+    case 2: return steps.isEmpty ? .idle : .done
+    case 5: return package == nil ? .idle : .done
+    default: return .idle
+    }
+  }
+  private func stepButton(_ i: Int, number: Int?) -> some View {
+    let found = preflight.filter { $0.page == i }
+    return Button {
+      page = i
+    } label: {
+      HStack(spacing: 9) {
+        Image(systemName: icons[i]).frame(width: 20)
+        Text(pages[i]).fontWeight(page == i ? .semibold : .regular)
+        Spacer()
+        if number != nil || state(i) != .idle { StatusBadge(state: state(i)) }
+      }.padding(.horizontal, 10).padding(.vertical, 8).contentShape(Rectangle())
+    }.buttonStyle(.plain)
+      .background(
+        page == i ? Color.orange.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8)
+      )
+      .help(found.isEmpty ? pages[i] : found.map(\.message).joined(separator: "\n"))
+      .accessibilityLabel(number.map { "\(pages[i]), step \($0)" } ?? pages[i])
+      .accessibilityValue(page == i ? "Current step" : "")
+      .keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: [.command, .option])
+  }
   private func invalidateFindings() {
     findings = []
     report = "Selection or rules changed. Run geometry checks again."
