@@ -2,7 +2,10 @@ import Foundation
 
 public enum DXFParser {
   public static func parse(_ text: String, name: String = "Drawing") throws -> Layer {
-    let lines = text.components(separatedBy: .newlines).map {
+    // Split on one line break at a time: CRLF must not produce an extra empty line.
+    let lines = text.replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n")
+      .components(separatedBy: "\n").map {
       $0.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     var pairs: [(Int, String)] = []

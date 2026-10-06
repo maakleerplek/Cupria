@@ -626,6 +626,14 @@ final class CoreTests: XCTestCase {
     XCTAssertTrue(out.gcode!.contains("LinuxCNC"))
     XCTAssertTrue(out.gcode!.contains("G54"))
   }
+  func testDXFWindowsLineEndings() throws {
+    let unix =
+      "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n10\n21\n5\n0\nENDSEC\n0\nEOF"
+    let crlf = try DXFParser.parse(unix.replacingOccurrences(of: "\n", with: "\r\n"))
+    let reference = try DXFParser.parse(unix)
+    XCTAssertEqual(crlf.contours, reference.contours)
+    XCTAssertEqual(crlf.bounds.width, 10, accuracy: 1e-9)
+  }
   func testDXFRejectsBulges() {
     XCTAssertThrowsError(
       try DXFParser.parse(
