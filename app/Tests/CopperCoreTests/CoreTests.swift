@@ -1560,6 +1560,42 @@ final class CoreTests: XCTestCase {
     setup.origin = Point(-0.01, 0)
     XCTAssertThrowsError(try JobBuilder.build(project: p, setup: setup, steps: [step]))
   }
+  func testJobTimeEstimateIncludesPlungeTravel() throws {
+    let holes = (0..<100).map { Drill(Point(1 + Double($0 % 10) * 2, 1 + Double($0 / 10) * 2), diameter: 0.8) }
+    let drill = Layer(name: "drill", kind: .drill, drills: holes)
+    var p = Project()
+    p.layers = [drill]
+    var setup = FabricationSetup()
+    setup.stockWidth = 40
+    setup.stockHeight = 40
+    let step = JobStep(
+      name: "drill", layerID: drill.id, toolID: setup.tools[2].id, operation: .drilling,
+      depth: -1.8)
+    let job = try JobBuilder.build(project: p, setup: setup, steps: [step])
+    var x = 0.0, y = 0.0, z = 0.0, feed = 0.0, minutes = 0.0
+    for line in job.files[0].code.components(separatedBy: "\n") {
+      let words = line.split(separator: " ")
+      guard let head = words.first, head == "G0" || head == "G1" else { continue }
+      var (nx, ny, nz) = (x, y, z)
+      for w in words.dropFirst() {
+        guard let v = Double(w.dropFirst()) else { continue }
+        switch w.first {
+        case "X": nx = v
+        case "Y": ny = v
+        case "Z": nz = v
+        case "F": feed = v
+        default: break
+        }
+      }
+      if head == "G1" {
+        minutes += ((nx - x) * (nx - x) + (ny - y) * (ny - y) + (nz - z) * (nz - z)).squareRoot()
+          / feed
+      }
+      (x, y, z) = (nx, ny, nz)
+    }
+    XCTAssertGreaterThan(minutes, 1)
+    XCTAssertEqual(job.cuttingMinutes, minutes, accuracy: minutes * 0.05)
+  }
   func testAirSensorFixtureEndToEnd() throws {
     var directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     var fixture: URL?

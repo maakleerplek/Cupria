@@ -165,6 +165,11 @@ public enum CAM {
       Layer(name: layer.name + " · Hole milling", kind: .toolpath, contours: p),
       diameter: settings.diameter)
   }
+  /// Cumulative cut depth of each step-down pass; shared by `gcode` and the job time estimate.
+  public static func passDepths(_ s: Machining) -> [Double] {
+    let count = passCount(depth: s.depth, stepDown: s.stepDown)
+    return (1...count).map { $0 == count ? s.depth : max(s.depth, -Double($0) * s.stepDown) }
+  }
   public static func optimized(_ paths: [Contour]) -> [Contour] { PathOrdering.optimized(paths) }
   public static func gcode(
     _ layer: Layer, settings s: Machining, heightMap: HeightMap? = nil, preserveOrder: Bool = false
@@ -222,7 +227,7 @@ public enum CAM {
       ? Double(layer.drills.count) * (2 + 2 * Double(count))
       : paths.reduce(0.0) { $0 + Double($1.points.count + 5) * Double(count) }
     try CalculationBudget.check(estimatedLines: estimatedLines)
-    let depths = (1...count).map { $0 == count ? s.depth : max(s.depth, -Double($0) * s.stepDown) }
+    let depths = passDepths(s)
     var preview: [Contour] = []
     if layer.kind == .drill {
       for drill in PathOrdering.drills(layer.drills) {
