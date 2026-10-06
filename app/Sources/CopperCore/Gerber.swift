@@ -339,7 +339,8 @@ public enum GerberParser {
           throw CAMError.unsupported("Stroken met een holle aperture worden nog niet ondersteund.")
         }
         if a.type == "C" {
-          try emit(Geometry.offset([Contour(line, closed: false)], by: a.values[0] * scale / 2, open: true))
+          // Zero-width circles draw centrelines only (typical for outlines); they add no copper.
+          if a.values[0] > 0 { try emit(Geometry.offset([Contour(line, closed: false)], by: a.values[0] * scale / 2, open: true)) }
         } else {
           for (p, q) in zip(line, line.dropFirst()) {
             try emit([
@@ -361,12 +362,18 @@ public enum GerberParser {
     }
     guard !region else { throw CAMError.invalid("Gerber-region mist afsluitende G37.") }
     try flush()
-    guard !canvas.isEmpty else {
+    guard !canvas.isEmpty || !follow.isEmpty else {
       throw CAMError.invalid("Geen kopergeometrie gevonden in dit Gerber-bestand.")
     }
     if !hasFormat { notes.append("Geen FS-formaat: 2.4 met leading-zero suppression aangenomen.") }
     if !hasUnits {
       throw CAMError.invalid("Gerber-bestand specificeert geen eenheden (MOMM/MOIN).")
+    }
+    if canvas.isEmpty {
+      notes.append("Alleen lijnen zonder breedte: geïmporteerd als contourgeometrie, niet als koper.")
+      var lines = Layer(name: name, kind: .geometry, contours: follow, notes: notes)
+      lines.source = text
+      return lines
     }
     var layer = Layer(name: name, kind: .copper, contours: canvas, follow: follow, notes: notes)
     layer.pads = pads
