@@ -44,6 +44,45 @@ public enum BoardOutline {
       return (c.signedArea > 0) == positive ? c : Contour(Array(c.points.reversed()))
     }
   }
+  /// Arc-length positions for evenly spaced tabs, moved onto straight edges where a whole tab fits.
+  /// Offset loops start at an arbitrary vertex, often inside a rounded corner; a tab there would
+  /// leave only a short L-shaped bridge on the board edge.
+  static func tabCentres(count: Int, gap: Double, distances: [Double]) -> [Double] {
+    let length = distances.last ?? 0
+    let pitch = length / Double(count)
+    let fits = zip(distances, distances.dropFirst()).filter { $1 - $0 >= gap }
+      .map { ($0 + gap / 2, $1 - gap / 2) }
+    func snapped(_ c: Double) -> Double {
+      var best = c
+      var bestDistance = Double.infinity
+      for (lo, hi) in fits {
+        for lap in [-length, 0, length] {
+          let q = min(hi + lap, max(lo + lap, c))
+          if abs(q - c) < bestDistance { (best, bestDistance) = (q, abs(q - c)) }
+        }
+      }
+      return (best.truncatingRemainder(dividingBy: length) + length)
+        .truncatingRemainder(dividingBy: length)
+    }
+    let anchors = fits.sorted { $0.1 - $0.0 > $1.1 - $1.0 }.prefix(200).map { ($0.0 + $0.1) / 2 }
+    var best: (cost: Double, centres: [Double])?
+    for anchor in anchors {
+      let ideal = (0..<count).map { anchor + Double($0) * pitch }
+      let centres = ideal.map(snapped)
+      let sorted = centres.sorted()
+      // Every cut between two tabs must keep a positive length.
+      let spaced = zip(sorted, sorted.dropFirst() + [sorted[0] + length]).allSatisfy {
+        $1 - $0 > gap * 1.01
+      }
+      guard spaced else { continue }
+      let cost = zip(ideal, centres).reduce(0.0) { total, pair in
+        let d = abs(pair.0.truncatingRemainder(dividingBy: length) - pair.1)
+        return total + min(d, length - d)
+      }
+      if best == nil || cost < best!.cost - 1e-9 { best = (cost, sorted) }
+    }
+    return best?.centres ?? (0..<count).map { (Double($0) + 0.5) * pitch }
+  }
   public static func cutout(_ layer: Layer, settings: Machining, tabs: Int = 4) throws -> Layer {
     try settings.validate()
     guard tabs >= 0, tabs <= 100 else { throw CAMError.invalid("Choose 0–100 holding tabs.") }
@@ -75,13 +114,19 @@ public enum BoardOutline {
           points[i].x + (points[i + 1].x - points[i].x) * t,
           points[i].y + (points[i + 1].y - points[i].y) * t)
       }
+      let centres = tabCentres(count: tabs, gap: gap, distances: distances)
       for k in 0..<tabs {
-        let a = Double(k) * length / Double(tabs) + gap / 2
-        let b = Double(k + 1) * length / Double(tabs) - gap / 2
-        let middle = points.indices.filter { distances[$0] > a && distances[$0] < b }.map {
-          points[$0]
+        // Cut from the end of tab k to the start of the next tab, wrapping past the loop start.
+        let a = centres[k] + gap / 2
+        let b = centres[(k + 1) % tabs] - gap / 2 + (k + 1 == tabs ? length : 0)
+        var cut = [at(a.truncatingRemainder(dividingBy: length))]
+        for lap in [0.0, length] {
+          cut += points.indices.dropLast().filter {
+            distances[$0] + lap > a && distances[$0] + lap < b
+          }.map { points[$0] }
         }
-        paths.append(Contour([at(a)] + middle + [at(b)], closed: false))
+        cut.append(at(b.truncatingRemainder(dividingBy: length)))
+        paths.append(Contour(cut, closed: false))
       }
     }
     guard !paths.isEmpty else { throw CAMError.invalid("No compensated cutout paths.") }

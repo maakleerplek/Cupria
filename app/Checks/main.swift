@@ -979,6 +979,29 @@ final class CoreTests {
     XCTAssertEqual(full.pathLength - tabbed.pathLength, 12, accuracy: 0.02)
     XCTAssertTrue(full.bounds.width < 22)
   }
+  func testOutlineTabsSitOnStraightEdges() throws {
+    let l = Layer(
+      name: "board", kind: .geometry,
+      contours: [Bounds(minX: 0, minY: 0, maxX: 40, maxY: 20).polygon])
+    var s = Machining()
+    s.diameter = 1
+    s.margin = 0
+    s.tabWidth = 2
+    let cut = try BoardOutline.cutout(l, settings: s, tabs: 4)
+    XCTAssertEqual(cut.contours.count, 4)
+    var centres: [Point] = []
+    for (k, path) in cut.contours.enumerated() {
+      let start = try XCTUnwrap(path.points.last)
+      let end = try XCTUnwrap(cut.contours[(k + 1) % 4].points.first)
+      // A full-width straight bridge: both ends on the same edge, one tab gap apart.
+      XCTAssertTrue(abs(start.x - end.x) < 1e-6 || abs(start.y - end.y) < 1e-6)
+      XCTAssertEqual(start.distance(to: end), 3, accuracy: 1e-6)
+      centres.append(Point((start.x + end.x) / 2, (start.y + end.y) / 2))
+    }
+    for expected in [Point(20, -0.5), Point(40.5, 10), Point(20, 20.5), Point(-0.5, 10)] {
+      XCTAssertTrue(centres.contains { $0.distance(to: expected) < 0.05 })
+    }
+  }
   func testRestMachiningReportsResidualAndToolDiameters() throws {
     let l = Layer(
       name: "pocket", kind: .geometry,
@@ -1884,6 +1907,7 @@ let tests:[(String,() throws->Void)] = [
 ("testRigidAlignmentAndFlipRoundtrip", { try suite.testRigidAlignmentAndFlipRoundtrip() }),
 ("testStitchedOutlineAndOpenFailure", { try suite.testStitchedOutlineAndOpenFailure() }),
 ("testActualCutoutTabsPreserveLength", { try suite.testActualCutoutTabsPreserveLength() }),
+("testOutlineTabsSitOnStraightEdges", { try suite.testOutlineTabsSitOnStraightEdges() }),
 ("testRestMachiningReportsResidualAndToolDiameters", { try suite.testRestMachiningReportsResidualAndToolDiameters() }),
 ("testRestMachiningRejectsDuplicateAndReportsNoFit", { try suite.testRestMachiningRejectsDuplicateAndReportsNoFit() }),
 ("testGerberMacroVariablesAndClearExposure", { try suite.testGerberMacroVariablesAndClearExposure() }),
