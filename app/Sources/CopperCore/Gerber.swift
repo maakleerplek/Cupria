@@ -66,6 +66,11 @@ public enum GerberParser {
         pending = []
       }
     }
+    // Region orientation carries no meaning in Gerber; fill every contour positively.
+    func regionContour(_ points: [Point]) -> Contour {
+      let c = Contour(points)
+      return c.signedArea < 0 ? Contour(Array(points.reversed())) : c
+    }
     func coord(_ c: String, axis: String) -> Double? {
       guard let s = c.captures(axis + "([+-]?[0-9.]+)").last?[1] else { return nil }
       if s.contains(".") { return Double(s).map { $0 * unit } }
@@ -226,7 +231,7 @@ public enum GerberParser {
         continue
       }
       if c == "G37" {
-        if regionPath.count > 2 { regions.append(Contour(regionPath)) }
+        if regionPath.count > 2 { regions.append(regionContour(regionPath)) }
         try emit(regions)
         region = false
         regions = []
@@ -285,7 +290,7 @@ public enum GerberParser {
       }
       if operation == 2 {
         if region {
-          if regionPath.count > 2 { regions.append(Contour(regionPath)) }
+          if regionPath.count > 2 { regions.append(regionContour(regionPath)) }
           regionPath = [end]
         }
         position = end
