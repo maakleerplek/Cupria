@@ -1,52 +1,52 @@
 {
   "files" : [
     {
-      "bytes" : 487070,
+      "bytes" : 536680,
       "name" : "00_complete_job.nc",
-      "sha256" : "721f0a3dfe2abae5fb7c69c5892d44b0b3673d1a99025b4746d1db0bff4238f4"
+      "sha256" : "1712d25ee93cb39a500ba51978a24a52c52278f3cd14f15415987023c081515d"
     },
     {
-      "bytes" : 257340,
+      "bytes" : 257429,
       "name" : "01_T2.nc",
-      "sha256" : "048ef580d68c4131d3e533f950ca81ed29155fe3c9e0f043a02b7a1d78a1b286"
+      "sha256" : "d7c12199eee08bdaa2ab2c65372df551da65e5cc1e794304f6abae433097f878"
     },
     {
-      "bytes" : 219589,
+      "bytes" : 267176,
       "name" : "02_T3.nc",
-      "sha256" : "b638e058ef58aac1eb2046d8b22d502f99949945b21e8c9f38d8468878efaf2a"
+      "sha256" : "7c60d58ea0c90cf3b6261943772bf590493942fd291c9d6dc9a99d7fe8974d9b"
     },
     {
-      "bytes" : 5592,
+      "bytes" : 5675,
       "name" : "03_T3.nc",
-      "sha256" : "c2a4fc7fa8f85d00c8182ef7bec4b2eedc42a5da23833145daf5a555f95e2803"
+      "sha256" : "932894ff0aece50bdc1a90f0ebf774cf6ee8f259e5f662f97a5d5c77392dbfe6"
     },
     {
-      "bytes" : 4612,
+      "bytes" : 6873,
       "name" : "04_T3.nc",
-      "sha256" : "de0f0d0eab1493071561b89bdcb1ca42a70dcd33071978de2b2fb78d2f2caa12"
+      "sha256" : "66a412a4ed5af7de089e19cc9e83298988477841b48581aa76de3be2c97fc1cf"
     },
     {
-      "bytes" : 2417,
+      "bytes" : 2418,
       "name" : "SETUP.txt",
-      "sha256" : "ffe358fcb0752204e613b7c903ca845bd1ff0bf8a3b9161817a26ce2f21baf1f"
+      "sha256" : "e0eeefefbf5b74e7c45867c36ca5e39eb8fc492ac8548946834f2fad7405d664"
     },
     {
       "bytes" : 1405,
       "name" : "job-steps.json",
-      "sha256" : "96e1547c38978e8d74e1c249b14964db6e1175deaa9927ca4aa6418264b77835"
+      "sha256" : "1fd6085a2c522fc5db2aad397e94d1f15106ee815019a182d568ed00271da17a"
     },
     {
       "bytes" : 1910,
       "name" : "machine-and-tools.json",
-      "sha256" : "60b2649bfdc29265449ba5f8b4661106f9a3abe5246c33a3f4cfc1245d9f8811"
+      "sha256" : "8704ca0c49330945121cd1c3874640aacf33cffaed9c2b2d1fd2608f41fc1794"
     },
     {
       "bytes" : 314832,
       "name" : "project.cupria",
-      "sha256" : "efe70a1a84b72ebda8e28d9982c74b007c23306b2c2272fa262e02cdd6c83af7"
+      "sha256" : "b79ad5ba5cbe8453377942a7fc46cc9c8359e7456c6c55fcb411a8bc886dd75f"
     }
   ],
   "format" : 1,
   "generator" : "Cupria",
-  "sourceFingerprint" : "3b762a2fccc32ed268c68af20e912b4b47499eb448ea32503871f98763ec2fb9"
+  "sourceFingerprint" : "0448e71494b41a275d8ff189c1e988d8208d22c483bbb62cf58840d483e88692"
 }

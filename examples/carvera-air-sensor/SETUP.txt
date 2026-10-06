@@ -7,7 +7,7 @@ Cutting envelope: X2.200…51.800, Y2.200…35.800 mm
 Retract height above work zero: 5.000 mm
 Controller leveling: YES
 Baked height map: NO
-Cutting-time estimate: 9.3 min (excludes acceleration, travel, probing and tool changes)
+Cutting-time estimate: 14.1 min (excludes acceleration, travel, probing and tool changes)
 
 Run 00_complete_job.nc OR the individual step files, never both. The combined file includes M6 tool changes.
 

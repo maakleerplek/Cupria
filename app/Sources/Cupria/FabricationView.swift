@@ -9,6 +9,7 @@ struct FabricationView: View {
   @State private var page = 0
   @State private var exportedFolder: URL?
   @State private var selectedTool: UUID?
+  @State private var expandedSteps: Set<UUID> = []
   @State private var selectedLayer: UUID?
   @State private var chosenOperation: JobOperation = .isolation
   @State private var cutDepth = -0.08
@@ -36,11 +37,15 @@ struct FabricationView: View {
   @State private var value = 0.5
   @State private var margin = 3.0
   @State private var pitch = 1.5
-  private let pages = ["Setup", "Tools", "Job", "Checks", "Artwork", "Export"]
+  // Page indices are shared with JobPreflight findings: 0 board, 1 tools, 2 job, 3 checks,
+  // 4 artwork, 5 export. The main flow skips the two extras.
+  private let pages = ["Board", "Tools", "Job", "Checks", "Artwork", "Export"]
   private let icons = [
-    "shippingbox", "wrench.and.screwdriver", "list.number", "checkmark.shield", "square.on.circle",
-    "square.and.arrow.up",
+    "square.3.layers.3d", "wrench.and.screwdriver", "list.number", "checkmark.shield",
+    "square.on.circle", "square.and.arrow.up",
   ]
+  private let flow = [0, 1, 2, 5]
+  private let extras = [3, 4]
   init(model: Workspace, initialPage: Int = 0, initialPackage: JobPackage? = nil) {
     self.model = model
     _page = State(initialValue: initialPage)
@@ -53,63 +58,44 @@ struct FabricationView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HStack {
-        Image(systemName: "cpu").font(.title).foregroundStyle(.orange)
-        VStack(alignment: .leading) {
-          Text("Fabrication workspace").font(.title2.bold())
-          Text("\(model.project.title) · \(setup.machine.name)").foregroundStyle(.secondary)
-        }
+      HStack(spacing: 12) {
+        Image(systemName: "cpu").font(.title2).foregroundStyle(.orange)
+        Text("Make PCB").font(.title3.bold())
+        Chip(text: model.project.title, symbol: "doc")
+        Chip(text: setup.machine.name, symbol: "cube.transparent", tint: .orange)
         Spacer()
         Button("Done") { model.showFabrication = false }.keyboardShortcut(.cancelAction)
-      }.padding(22)
+      }.padding(.horizontal, 20).padding(.vertical, 14)
       Divider()
       HStack(alignment: .top, spacing: 0) {
-        VStack(spacing: 8) {
-          ForEach(0..<pages.count, id: \.self) { i in
-            Button {
-              page = i
-            } label: {
-              HStack {
-                Image(systemName: icons[i]).frame(width: 22)
-                Text("\(i+1)  \(pages[i])")
-                Spacer()
-              }.padding(11).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-              .accessibilityLabel("\(pages[i]), step \(i+1)")
-              .accessibilityValue(page == i ? "Current step" : "")
-              .keyboardShortcut(
-                KeyEquivalent(Character(String(i + 1))), modifiers: [.command, .option]
-              )
-              .background(
-                page == i ? Color.orange.opacity(0.18) : .clear,
-                in: RoundedRectangle(cornerRadius: 9))
-          }
+        VStack(alignment: .leading, spacing: 4) {
+          ForEach(Array(flow.enumerated()), id: \.element) { n, i in stepButton(i, number: n + 1) }
+          Divider().padding(.vertical, 8)
+          Text("EXTRAS").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+            .padding(.leading, 10)
+          ForEach(extras, id: \.self) { i in stepButton(i, number: nil) }
           Spacer()
-          Text("Your setup, tools and job are saved with the project.")
+          Label("Saved", systemImage: "externaldrive.badge.checkmark")
             .font(.caption).foregroundStyle(.secondary).padding(10)
-        }.padding(14).frame(width: 160)
+            .help("Your setup, tools and job are saved with the project.")
+        }.padding(12).frame(width: 178)
         Divider()
         ScrollView {
           VStack(alignment: .leading, spacing: 20) {
-            if page == 0 || page == 2 || page == 5 {
-              if !preflight.isEmpty {
-                GroupBox("Job readiness · select a finding to fix it") {
-                  VStack(alignment: .leading, spacing: 8) {
-                    ForEach(preflight) { finding in
-                      Button {
-                        page = finding.page
-                      } label: {
-                        Label(
-                          finding.message,
-                          systemImage: finding.blocking ? "exclamationmark.circle" : "info.circle"
-                        )
-                        .foregroundStyle(finding.blocking ? Color.red : Color.secondary)
-                        .multilineTextAlignment(.leading)
-                      }.buttonStyle(.plain)
-                    }
-                  }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
+            let findings = preflight.filter { $0.page == page }
+            if !findings.isEmpty {
+              VStack(alignment: .leading, spacing: 6) {
+                ForEach(findings) { finding in
+                  Label(
+                    finding.message,
+                    systemImage: finding.blocking
+                      ? StepState.blocked.symbol : StepState.warning.symbol
+                  )
+                  .foregroundStyle(finding.blocking ? StepState.blocked.tint : StepState.warning.tint)
+                  .font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
-              }
+              }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
             if page == 0 || page == 2 || page == 5 {
               DisclosureGroup("Stock and toolpath preview") {
@@ -134,15 +120,17 @@ struct FabricationView: View {
           ProgressView().controlSize(.small)
           Button("Cancel calculation") { cancelWork() }
         }
-        Text(
-          message.isEmpty
-            ? "Nothing is sent to a machine. Review the exported job in your controller." : message
-        )
-        .font(.caption).lineLimit(2).textSelection(.enabled)
+        if message.isEmpty {
+          Label("Nothing is sent to the machine", systemImage: "lock.shield").font(.caption)
+            .foregroundStyle(.secondary)
+            .help("Nothing is sent to a machine. Review the exported job in your controller.")
+        } else {
+          Text(message).font(.caption).lineLimit(2).textSelection(.enabled)
+        }
         Spacer()
-        Button("Back") { page = max(0, page - 1) }.disabled(page == 0)
+        Button("Back") { page = previousPage }.disabled(page == 0)
         Button(page == 5 ? "Rebuild job" : "Continue") {
-          if page == 5 { build() } else { page += 1 }
+          if page == 5 { build() } else { page = nextPage }
         }.buttonStyle(.borderedProminent).disabled(working || model.busy)
       }.padding(15)
     }.frame(minWidth: 900, idealWidth: 1080, minHeight: 620, idealHeight: 720)
@@ -173,6 +161,41 @@ struct FabricationView: View {
       }
   }
 
+  private var nextPage: Int { flow.first { $0 > page } ?? 5 }
+  private var previousPage: Int { extras.contains(page) ? 2 : flow.last { $0 < page } ?? 0 }
+  /// Status of a page from the readiness findings and the work done on it.
+  private func state(_ i: Int) -> StepState {
+    let found = preflight.filter { $0.page == i }
+    if found.contains(where: \.blocking) { return .blocked }
+    if !found.isEmpty { return .warning }
+    switch i {
+    case 0: return model.project.fabrication == nil ? .idle : .done
+    case 1: return setup.tools.isEmpty ? .idle : .done
+    case 2: return steps.isEmpty ? .idle : .done
+    case 5: return package == nil ? .idle : .done
+    default: return .idle
+    }
+  }
+  private func stepButton(_ i: Int, number: Int?) -> some View {
+    let found = preflight.filter { $0.page == i }
+    return Button {
+      page = i
+    } label: {
+      HStack(spacing: 9) {
+        Image(systemName: icons[i]).frame(width: 20)
+        Text(pages[i]).fontWeight(page == i ? .semibold : .regular)
+        Spacer()
+        if number != nil || state(i) != .idle { StatusBadge(state: state(i)) }
+      }.padding(.horizontal, 10).padding(.vertical, 8).contentShape(Rectangle())
+    }.buttonStyle(.plain)
+      .background(
+        page == i ? Color.orange.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8)
+      )
+      .help(found.isEmpty ? pages[i] : found.map(\.message).joined(separator: "\n"))
+      .accessibilityLabel(number.map { "\(pages[i]), step \($0)" } ?? pages[i])
+      .accessibilityValue(page == i ? "Current step" : "")
+      .keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: [.command, .option])
+  }
   private func invalidateFindings() {
     findings = []
     report = "Selection or rules changed. Run geometry checks again."
@@ -216,16 +239,23 @@ struct FabricationView: View {
     }
   }
   private func section(_ title: String, _ subtitle: String) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
+    HStack(spacing: 8) {
       Text(title).font(.title2.bold())
-      Text(subtitle).foregroundStyle(.secondary)
+      InfoButton(subtitle)
+    }
+  }
+  /// A control with its explanation one click away.
+  private func explained<V: View>(_ text: String, @ViewBuilder _ content: () -> V) -> some View {
+    HStack(spacing: 6) {
+      content()
+      InfoButton(text)
     }
   }
 
   private var setupPage: some View {
     VStack(alignment: .leading, spacing: 18) {
       section(
-        "One setup for the whole board",
+        "Board & stock",
         "Choose a machine profile, then enter measured stock dimensions. Limits remain editable for other CNCs."
       )
       Button("Start with Carvera Air PCB setup") {
@@ -270,18 +300,18 @@ struct FabricationView: View {
           field("Stock width", setupValue(\.stockWidth))
           field("Stock height", setupValue(\.stockHeight))
           field("Thickness", setupValue(\.thickness))
-          field(
-            "Retract height",
-            Binding(
-              get: { model.project.machining.safeZ },
-              set: { value in
-                model.checkpoint()
-                model.project.machining.safeZ = value
-              }))
-          Text(
+          explained(
             "Retract is measured above work zero. Set it above the board, measured surface and fixtures, within your machine’s Z travel."
-          )
-          .font(.caption).foregroundStyle(.secondary)
+          ) {
+            field(
+              "Retract height",
+              Binding(
+                get: { model.project.machining.safeZ },
+                set: { value in
+                  model.checkpoint()
+                  model.project.machining.safeZ = value
+                }))
+          }
           field(
             "Board offset X",
             Binding(get: { setup.origin.x }, set: { v in changeSetup { $0.origin.x = v } }))
@@ -319,37 +349,40 @@ struct FabricationView: View {
               Text("Controller M6 · automatic").tag(ToolChangeMode.automaticM6)
             }
           }
-          Text(
-            "These are configured job limits. Confirm them against your machine and firmware; M6 behavior belongs to the controller."
-          ).font(.caption).foregroundStyle(.secondary)
+          Label("Configured job limits", systemImage: "info.circle").font(.caption)
+            .foregroundStyle(.secondary)
+            .help(
+              "These are configured job limits. Confirm them against your machine and firmware; M6 behavior belongs to the controller."
+            )
         }.padding(8)
       }
-      Toggle(
-        "Prefer milling holes with existing end mills",
-        isOn: Binding(
-          get: { setup.preferHoleMilling ?? false },
-          set: { value in
-            changeSetup { $0.preferHoleMilling = value }
-          }))
-      Text(
+      explained(
         "Air starts with the T2 engraver and T3 corn bit used in Makera’s example. Larger holes and slots can use T3; smaller holes still require a suitable cutter. Disable this preference to use matching drills first."
-      )
-      .font(.caption).foregroundStyle(.secondary)
+      ) {
+        Toggle(
+          "Prefer milling holes with existing end mills",
+          isOn: Binding(
+            get: { setup.preferHoleMilling ?? false },
+            set: { value in
+              changeSetup { $0.preferHoleMilling = value }
+            }))
+      }
       GroupBox("Surface leveling") {
         VStack(alignment: .leading, spacing: 10) {
-          Toggle(
-            "Use controller auto-leveling",
-            isOn: Binding(
-              get: { setup.controllerLeveling },
-              set: { v in changeSetup { $0.controllerLeveling = v } })
-          )
-          .disabled(!setup.machine.controllerLeveling)
-          Text(
+          explained(
             "For Makera, probing and tool calibration happen in Carvera Controller. For offline compensation, import a complete x,y,z CSV grid in millimetres relative to work zero. Choose one method."
-          ).font(.callout).foregroundStyle(.secondary)
+          ) {
+            Toggle(
+              "Use controller auto-leveling",
+              isOn: Binding(
+                get: { setup.controllerLeveling },
+                set: { v in changeSetup { $0.controllerLeveling = v } })
+            )
+            .disabled(!setup.machine.controllerLeveling)
+          }
           HStack {
-            Button("Import height map…") { importMap() }
-            Button("Remove map") {
+            Button("Import height map…", systemImage: "square.and.arrow.down") { importMap() }
+            Button("Remove map", systemImage: "trash") {
               model.checkpoint()
               model.project.heightMap = nil
             }.disabled(model.project.heightMap == nil)
@@ -361,15 +394,22 @@ struct FabricationView: View {
         }.padding(10)
       }
       if setup.machine.id.hasPrefix("carvera") {
-        Label(
-          setup.machine.change == .separateFiles
-            ? "Change and calibrate tools between individual files."
-            : setup.machine.change == .manualM6
-              ? "Air: prepare collared tools and follow manual change prompts."
-              : "Carvera: load the assigned ATC magazine slots.", systemImage: "info.circle")
-        Link(
-          "Makera PCB setup guide",
-          destination: URL(string: "https://wiki.makera.com/en/Air/Manual/Air-LED-Light")!)
+        HStack(spacing: 12) {
+          Label(
+            setup.machine.change == .separateFiles
+              ? "Tools change between files"
+              : setup.machine.change == .manualM6 ? "Manual tool-change prompts" : "ATC magazine",
+            systemImage: "wrench.adjustable"
+          ).help(
+            setup.machine.change == .separateFiles
+              ? "Change and calibrate tools between individual files."
+              : setup.machine.change == .manualM6
+                ? "Air: prepare collared tools and follow manual change prompts."
+                : "Carvera: load the assigned ATC magazine slots.")
+          Link(
+            destination: URL(string: "https://wiki.makera.com/en/Air/Manual/Air-LED-Light")!
+          ) { Label("Makera guide", systemImage: "book") }
+        }.font(.callout)
       }
     }
   }
@@ -377,11 +417,11 @@ struct FabricationView: View {
   private var toolsPage: some View {
     VStack(alignment: .leading, spacing: 15) {
       section(
-        "Your PCB tool library",
+        "Cutters",
         "Values are per tool and remain editable. Makera presets cite the manufacturer's starting values; verify with your material."
       )
       HStack {
-        Button("Load Makera PCB tools") {
+        Button("Load Makera PCB tools", systemImage: "arrow.down.circle") {
           do {
             let refreshed = try ToolLibrary.applyingMakeraPCB(to: setup)
             changeSetup { $0 = refreshed }
@@ -389,7 +429,7 @@ struct FabricationView: View {
           } catch { message = error.localizedDescription }
           selectedTool = setup.tools.first?.id
         }
-        Button("Add tool") {
+        Button("Add tool", systemImage: "plus") {
           let occupied = Set(setup.tools.map(\.number))
           guard let n = (1...setup.machine.slots).first(where: { !occupied.contains($0) }) else {
             message = "No free tool number in this profile."
@@ -426,142 +466,211 @@ struct FabricationView: View {
   private var jobPage: some View {
     VStack(alignment: .leading, spacing: 16) {
       section(
-        "Build a clear machining sequence",
+        "Machining sequence",
         "Each step stores its layer, cutter and depth. Cut the outline last. The planner splits mixed drill sizes and assigns holes/slots to matching cutters."
       )
-      GroupBox("Add operation") {
-        VStack(alignment: .leading, spacing: 10) {
-          layerPicker("Source", $selectedLayer)
-          Picker("Operation", selection: $chosenOperation) {
-            ForEach(JobOperation.allCases, id: \.self) { Text($0.title).tag($0) }
+      HStack(spacing: 10) {
+        Button("Plan complete PCB job", systemImage: "wand.and.stars") { suggestJob() }
+          .buttonStyle(.borderedProminent)
+          .help("Create isolation, holes and cutout steps from the PCB layer roles.")
+        Button("Split drill layer", systemImage: "square.split.2x1") {
+          if let l = selected, l.kind == .drill {
+            model.add(CAM.splitDrills(l))
+            message = "One layer per diameter added. Assign each its matching drill."
           }
-          Picker("Tool", selection: $selectedTool) {
-            Text("Choose tool…").tag(nil as UUID?)
-            ForEach(setup.tools.filter { ToolLibrary.supports($0, operation: chosenOperation) }) {
-              Text("T\($0.number) · \($0.name)").tag(Optional($0.id))
-            }
-          }
-          field("Final cut depth", $cutDepth)
-          if let tool = setup.tools.first(where: { $0.id == selectedTool }),
-            let width = try? tool.effectiveDiameter(depth: cutDepth)
-          {
-            Text(
-              "Effective width \(number(width,3)) mm · \(tool.rpm) rpm · XY \(number(tool.feed,0)) mm/min · plunge \(number(tool.plunge,0)) mm/min · \(number(tool.stepDown,3)) mm per depth pass"
-            )
-            .font(.caption).foregroundStyle(.secondary)
-          }
-          HStack {
-            Button("Add step") {
-              guard let l = selected, let tool = setup.tools.first(where: { $0.id == selectedTool })
-              else {
-                message = "Choose a layer and a tool."
-                return
-              }
-              model.checkpoint()
-              model.project.jobSteps =
-                (model.project.jobSteps ?? []) + [
-                  JobStep(
-                    name: l.name, layerID: l.id, toolID: tool.id, operation: chosenOperation,
-                    depth: cutDepth)
-                ]
-            }
-            Button("Split selected drill layer") {
-              if let l = selected, l.kind == .drill {
-                model.add(CAM.splitDrills(l))
-                message = "One layer per diameter added. Assign each its matching drill."
-              }
-            }
-            Button("Plan complete PCB job") { suggestJob() }
-          }
-        }.padding(10)
+        }.help("Add one drill layer per hole diameter of the selected source layer.")
       }
-      ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
-        HStack(alignment: .top) {
-          Text("\(i+1)").font(.title3.monospacedDigit()).foregroundStyle(.orange).frame(width: 25)
-          VStack(alignment: .leading) {
-            TextField("Step name", text: stepValue(step, \.name, coalescing: true)).font(.headline)
-            Text(step.operation.title).font(.caption).foregroundStyle(.secondary)
-            Picker("Layer", selection: stepValue(step, \.layerID)) {
-              ForEach(model.project.layers) { Text($0.name).tag($0.id) }
-            }
-            Picker("Cutter", selection: stepValue(step, \.toolID)) {
-              ForEach(setup.tools.filter { ToolLibrary.supports($0, operation: step.operation) }) {
-                Text("T\($0.number) · \($0.name)").tag($0.id)
-              }
-            }
-            if [.drilling, .holeMilling, .cutout].contains(step.operation) {
-              Toggle(
-                "Follow stock thickness",
-                isOn: Binding(
-                  get: { step.throughAllowance != nil },
-                  set: { enabled in
-                    stepValue(step, \.throughAllowance).wrappedValue = enabled ? 0.1 : nil
-                  }))
-            }
-            if step.throughAllowance != nil {
-              field(
-                "Breakthrough",
-                Binding(
-                  get: { step.throughAllowance ?? 0.1 },
-                  set: { value in
-                    stepValue(step, \.throughAllowance).wrappedValue = value
-                  }))
-              Text(
-                "Final Z: \(number((try? step.resolvedDepth(setup)) ?? step.depth,3)) mm · follows measured stock thickness"
-              )
-              .font(.caption).foregroundStyle(.secondary)
-            } else {
-              field("Final cut depth", stepValue(step, \.depth))
-            }
-            Toggle("Include in job", isOn: stepValue(step, \.enabled))
-            DisclosureGroup("Passes, overlap and holding tabs") {
-              Stepper(
-                "Isolation passes: \(step.options?.passes ?? 2)",
-                value: optionValue(step, \.passes), in: 1...100)
-              field("Overlap (0–0.99)", optionValue(step, \.overlap), unit: "fraction")
-              if step.operation == .clearing {
-                layerPicker("Board boundary", optionValue(step, \.boundaryLayerID))
-              }
-              if step.operation == .cutout {
-                field("Outline allowance", optionValue(step, \.outlineMargin))
-                Stepper(
-                  "Holding tabs: \(step.options?.tabs ?? 4)", value: optionValue(step, \.tabs),
-                  in: 0...20)
-                field("Tab width", optionValue(step, \.tabWidth))
-                Text("Zero allowance cuts to the design size. Tabs are full-height bridges.").font(
-                  .caption)
-              }
-            }
-          }
-          Spacer()
-          Button {
-            moveStep(i, -1)
-          } label: {
-            Image(systemName: "arrow.up")
-          }.disabled(i == 0).help("Move earlier")
-          Button {
-            moveStep(i, 1)
-          } label: {
-            Image(systemName: "arrow.down")
-          }.disabled(i == steps.count - 1).help("Move later")
-          Button {
-            model.checkpoint()
-            model.project.jobSteps?.removeAll { $0.id == step.id }
-          } label: {
-            Image(systemName: "trash")
-          }.help("Remove step")
-        }.padding(12).background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+      addStepBar
+      VStack(spacing: 8) {
+        ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in stepRow(i, step) }
       }
-      Button("Validate and build job") { build() }.buttonStyle(.borderedProminent).disabled(working)
-      Text("Suggested sequences are editable starting points, not automatic approval to machine.")
-        .font(.caption).foregroundStyle(.secondary)
+      explained(
+        "Suggested sequences are editable starting points, not automatic approval to machine."
+      ) {
+        Button("Validate and build job", systemImage: "hammer") { build() }
+          .buttonStyle(.borderedProminent).disabled(working)
+      }
     }
+  }
+  private var addStepBar: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 10) {
+        Image(systemName: "plus.circle").foregroundStyle(.secondary)
+        layerPicker("Source", $selectedLayer).labelsHidden().frame(maxWidth: 220)
+        Picker("Operation", selection: $chosenOperation) {
+          ForEach(JobOperation.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+        }.labelsHidden().frame(maxWidth: 200)
+        Picker("Tool", selection: $selectedTool) {
+          Text("Choose tool…").tag(nil as UUID?)
+          ForEach(setup.tools.filter { ToolLibrary.supports($0, operation: chosenOperation) }) {
+            Text("T\($0.number) · \($0.name)").tag(Optional($0.id))
+          }
+        }.labelsHidden().frame(maxWidth: 240)
+        HStack(spacing: 4) {
+          Image(systemName: "arrow.down.to.line").foregroundStyle(.secondary)
+          TextField("Final cut depth", value: $cutDepth, format: .decimal()).frame(width: 64)
+            .textFieldStyle(.roundedBorder)
+          Text("mm").foregroundStyle(.secondary)
+        }.help("Final cut depth")
+        Button("Add step", systemImage: "plus") { addStep() }.disabled(selectedTool == nil)
+      }
+      if let tool = setup.tools.first(where: { $0.id == selectedTool }),
+        let width = try? tool.effectiveDiameter(depth: cutDepth)
+      {
+        HStack(spacing: 6) {
+          Chip(text: "\(number(width,3)) mm wide", symbol: "arrow.left.and.right")
+          Chip(text: "\(tool.rpm) rpm", symbol: "gauge.with.dots.needle.67percent")
+          Chip(text: "XY \(number(tool.feed,0))", symbol: "arrow.right")
+          Chip(text: "Z \(number(tool.plunge,0))", symbol: "arrow.down")
+          Chip(text: "\(number(tool.stepDown,3)) mm/pass", symbol: "square.3.layers.3d.down.right")
+        }.help("Effective cutting width at this depth, spindle speed, XY/plunge feed (mm/min) and depth per pass.")
+          .padding(.leading, 28)
+      }
+    }.padding(12).background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
+  }
+  private func addStep() {
+    guard let l = selected, let tool = setup.tools.first(where: { $0.id == selectedTool }) else {
+      message = "Choose a layer and a tool."
+      return
+    }
+    model.checkpoint()
+    model.project.jobSteps =
+      (model.project.jobSteps ?? []) + [
+        JobStep(name: l.name, layerID: l.id, toolID: tool.id, operation: chosenOperation, depth: cutDepth)
+      ]
+  }
+  /// One line per step: operation, name and chips for layer, cutter and depth; details expand.
+  private func stepRow(_ i: Int, _ step: JobStep) -> some View {
+    let layer = model.project.layers.first { $0.id == step.layerID }
+    let tool = setup.tools.first { $0.id == step.toolID }
+    // Planner-generated drill groups are marked auxiliary so they are not re-planned; show them as holes.
+    let role = layer.map { $0.kind == .drill ? PCBRole.drills : PCBRole.inferred(for: $0) }
+    let expanded = expandedSteps.contains(step.id)
+    let depth = (try? step.resolvedDepth(setup)) ?? step.depth
+    return VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 10) {
+        ZStack {
+          Circle().fill(step.operation.tint.opacity(0.2))
+          Image(systemName: step.operation.symbol).foregroundStyle(step.operation.tint)
+        }.frame(width: 30, height: 30)
+          .overlay(alignment: .bottomTrailing) {
+            Text("\(i+1)").font(.system(size: 9, weight: .bold)).padding(2)
+              .background(.background, in: Circle())
+          }
+          .help(step.operation.title)
+        VStack(alignment: .leading, spacing: 4) {
+          TextField("Step name", text: stepValue(step, \.name, coalescing: true))
+            .textFieldStyle(.plain).font(.headline)
+          HStack(spacing: 6) {
+            Chip(
+              text: layer?.name ?? "Missing layer", symbol: role?.symbol ?? "exclamationmark.triangle",
+              tint: role?.tint ?? .red)
+            Chip(
+              text: tool.map { "T\($0.number) · \($0.name)" } ?? "Missing cutter",
+              symbol: "wrench.and.screwdriver", tint: tool == nil ? .red : .secondary)
+            Chip(
+              text: step.throughAllowance != nil
+                ? "Through +\(number(step.throughAllowance ?? 0,2))" : "Z \(number(depth,2))",
+              symbol: "arrow.down.to.line")
+            if step.operation == .isolation {
+              Chip(text: "\(step.options?.passes ?? 2) passes", symbol: "square.stack")
+            }
+            if step.operation == .cutout {
+              Chip(text: "\(step.options?.tabs ?? 4) tabs", symbol: "pause.rectangle")
+            }
+          }
+        }
+        Spacer()
+        Toggle(isOn: stepValue(step, \.enabled)) {
+          Image(systemName: step.enabled ? "checkmark.circle.fill" : "circle")
+        }.toggleStyle(.button).buttonStyle(.borderless)
+          .foregroundStyle(step.enabled ? Color.green : Color.secondary)
+          .help(step.enabled ? "Included in job" : "Excluded from job")
+          .accessibilityLabel("Include in job")
+        Button {
+          if expanded { expandedSteps.remove(step.id) } else { expandedSteps.insert(step.id) }
+        } label: {
+          Image(systemName: expanded ? "chevron.up" : "slider.horizontal.3")
+        }.buttonStyle(.borderless).help(expanded ? "Hide settings" : "Edit settings")
+        Button {
+          moveStep(i, -1)
+        } label: {
+          Image(systemName: "arrow.up")
+        }.buttonStyle(.borderless).disabled(i == 0).help("Move earlier")
+        Button {
+          moveStep(i, 1)
+        } label: {
+          Image(systemName: "arrow.down")
+        }.buttonStyle(.borderless).disabled(i == steps.count - 1).help("Move later")
+        Button {
+          model.checkpoint()
+          model.project.jobSteps?.removeAll { $0.id == step.id }
+        } label: {
+          Image(systemName: "trash")
+        }.buttonStyle(.borderless).help("Remove step")
+      }
+      if expanded { stepDetails(step).padding(.leading, 40) }
+    }
+    .padding(10).opacity(step.enabled ? 1 : 0.55)
+    .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
+    .overlay(alignment: .leading) {
+      RoundedRectangle(cornerRadius: 2).fill(step.operation.tint).frame(width: 3).padding(.vertical, 8)
+    }
+  }
+  @ViewBuilder private func stepDetails(_ step: JobStep) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Picker("Layer", selection: stepValue(step, \.layerID)) {
+        ForEach(model.project.layers) { Text($0.name).tag($0.id) }
+      }
+      Picker("Cutter", selection: stepValue(step, \.toolID)) {
+        ForEach(setup.tools.filter { ToolLibrary.supports($0, operation: step.operation) }) {
+          Text("T\($0.number) · \($0.name)").tag($0.id)
+        }
+      }
+      if [.drilling, .holeMilling, .cutout].contains(step.operation) {
+        Toggle(
+          "Follow stock thickness",
+          isOn: Binding(
+            get: { step.throughAllowance != nil },
+            set: { enabled in
+              stepValue(step, \.throughAllowance).wrappedValue = enabled ? 0.1 : nil
+            }))
+      }
+      if step.throughAllowance != nil {
+        explained(
+          "Final Z: \(number((try? step.resolvedDepth(setup)) ?? step.depth,3)) mm · follows measured stock thickness"
+        ) {
+          field(
+            "Breakthrough",
+            Binding(
+              get: { step.throughAllowance ?? 0.1 },
+              set: { value in stepValue(step, \.throughAllowance).wrappedValue = value }))
+        }
+      } else {
+        field("Final cut depth", stepValue(step, \.depth))
+      }
+      Stepper(
+        "Isolation passes: \(step.options?.passes ?? 2)", value: optionValue(step, \.passes),
+        in: 1...100)
+      field("Overlap (0–0.99)", optionValue(step, \.overlap), unit: "fraction")
+      if step.operation == .clearing {
+        layerPicker("Board boundary", optionValue(step, \.boundaryLayerID))
+      }
+      if step.operation == .cutout {
+        field("Outline allowance", optionValue(step, \.outlineMargin))
+        Stepper(
+          "Holding tabs: \(step.options?.tabs ?? 4)", value: optionValue(step, \.tabs), in: 0...20)
+        explained("Zero allowance cuts to the design size. Tabs are full-height bridges.") {
+          field("Tab width", optionValue(step, \.tabWidth))
+        }
+      }
+    }.frame(maxWidth: 520, alignment: .leading)
   }
 
   private var checksPage: some View {
     VStack(alignment: .leading, spacing: 14) {
       section(
-        "Check what matters before cutting",
+        "Geometry checks",
         "Geometric checks are not an electrical/netlist DRC. Witness coordinates identify where a rule needs attention."
       )
       layerPicker("Copper", $selectedLayer, kinds: [.copper])
@@ -589,7 +698,7 @@ struct FabricationView: View {
   private var artworkPage: some View {
     VStack(alignment: .leading, spacing: 16) {
       section(
-        "Artwork and board layout",
+        "Artwork & layout",
         "Every operation creates new layers. Select a source, set dimensions, then inspect the result in the main canvas."
       )
       layerPicker("Source layer", $selectedLayer)
@@ -660,10 +769,10 @@ struct FabricationView: View {
             }
             TextField("Rest cutters, mm", text: $restDiameters).textFieldStyle(.roundedBorder)
             Button("Rest pocket") { rest() }
+            InfoButton(
+              "Cutout/rest use the main inspector's cutter/depth settings. Tabs remain full-height bridges. Rest pocket operates on the selected closed region, not raw copper clearance."
+            )
           }
-          Text(
-            "Cutout/rest use the main inspector's cutter/depth settings. Tabs remain full-height bridges. Rest pocket operates on the selected closed region, not raw copper clearance."
-          ).font(.caption).foregroundStyle(.secondary)
         }.padding(10)
       }
       GroupBox("Artwork import and film") {
@@ -678,10 +787,10 @@ struct FabricationView: View {
             }
             Button("Import image / PDF…") { importArtwork() }
             Button("Export scale PDF film…") { exportFilm() }.disabled(selected == nil)
+            InfoButton(
+              "Raster/PDF import is thresholded at up to 256 pixels; PDF uses page 1 at media-box scale. Fine features need inspection. Film PDF is vector output with physical dimensions."
+            )
           }
-          Text(
-            "Raster/PDF import is thresholded at up to 256 pixels; PDF uses page 1 at media-box scale. Fine features need inspection. Film PDF is vector output with physical dimensions."
-          ).font(.caption).foregroundStyle(.secondary)
         }.padding(10)
       }
     }
@@ -690,7 +799,7 @@ struct FabricationView: View {
   private var exportPage: some View {
     VStack(alignment: .leading, spacing: 16) {
       section(
-        "A reproducible controller handoff",
+        "Export",
         "Rebuild after any project or setup change. Export contains NC, the project snapshot, tools, job steps and a setup sheet."
       )
       HStack {
@@ -728,14 +837,15 @@ struct FabricationView: View {
           "\(package.files.count) NC files · \(number(package.cuttingMinutes,1)) min cutting estimate",
           systemImage: "checkmark.circle.fill"
         ).foregroundStyle(.green)
-        Text(
-          "Cutting envelope · X \(number(package.machiningBounds.minX,2)) to \(number(package.machiningBounds.maxX,2)) mm · Y \(number(package.machiningBounds.minY,2)) to \(number(package.machiningBounds.maxY,2)) mm"
-        )
-        .font(.callout.monospacedDigit()).textSelection(.enabled)
-        Text("Use this full envelope when reviewing stock fit and controller probing coverage.")
-          .font(.caption).foregroundStyle(.secondary)
-        Text("Estimate excludes travel, acceleration, probing and tool changes.").font(.caption)
-          .foregroundStyle(.secondary)
+        explained(
+          "Use this full envelope when reviewing stock fit and controller probing coverage. The time estimate excludes travel, acceleration, probing and tool changes."
+        ) {
+          Label(
+            "X \(number(package.machiningBounds.minX,2))…\(number(package.machiningBounds.maxX,2)) · Y \(number(package.machiningBounds.minY,2))…\(number(package.machiningBounds.maxY,2)) mm",
+            systemImage: "viewfinder"
+          )
+          .font(.callout.monospacedDigit()).textSelection(.enabled)
+        }
         ForEach(package.files.indices, id: \.self) { i in
           DisclosureGroup(package.files[i].name) {
             ScrollView([.horizontal, .vertical]) {
@@ -993,57 +1103,121 @@ private struct CutterEditor: View {
   let depth: Double
   let remove: () -> Void
   var body: some View {
-    GroupBox {
+    HStack(alignment: .top, spacing: 16) {
+      VStack(spacing: 6) {
+        CutterProfile(kind: tool.kind, angle: tool.angle).frame(width: 46, height: 92)
+        Text("T\(tool.number)").font(.system(size: 12, weight: .bold, design: .rounded))
+          .padding(.horizontal, 8).padding(.vertical, 2)
+          .background(Color.orange.opacity(0.2), in: Capsule()).foregroundStyle(.orange)
+      }
       VStack(alignment: .leading, spacing: 10) {
         HStack {
-          TextField("Tool name", text: $tool.name).font(.headline)
+          TextField("Tool name", text: $tool.name).textFieldStyle(.plain).font(.headline)
           Spacer()
-          Button(role: .destructive, action: remove) { Image(systemName: "trash") }.help(
-            "Remove tool")
-        }
-        HStack {
-          Text("T")
-          TextField("Number", value: $tool.number, format: .integer).frame(width: 45)
           Picker("Type", selection: $tool.kind) {
             ForEach(CutterKind.allCases, id: \.self) { Text($0.title).tag($0) }
-          }
-          Text("Ø / tip")
-          TextField("Diameter", value: $tool.diameter, format: .decimal()).frame(width: 70)
-          Text("mm")
+          }.labelsHidden().frame(width: 130)
+          Button(role: .destructive, action: remove) { Image(systemName: "trash") }
+            .buttonStyle(.borderless).help("Remove tool")
         }
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-          GridRow {
-            Text("XY feed")
-            TextField("XY feed in mm/min", value: $tool.feed, format: .decimal()).frame(width: 100)
-            Text("mm/min")
-            Text("Plunge")
-            TextField("Plunge in mm/min", value: $tool.plunge, format: .decimal()).frame(width: 100)
-            Text("mm/min")
-          }
-          GridRow {
-            Text("Spindle")
-            TextField("Spindle RPM", value: $tool.rpm, format: .integer).frame(width: 100)
-            Text("rpm")
-            Text("Stepdown")
-            TextField("Stepdown in mm", value: $tool.stepDown, format: .decimal()).frame(width: 100)
-            Text("mm/pass")
+        HStack(spacing: 18) {
+          value("Tool number", "number", integer: $tool.number, unit: "", width: 40)
+          value(tool.kind == .vBit ? "Tip diameter" : "Diameter", "circle.dashed", $tool.diameter, unit: "mm")
+          if tool.kind == .vBit {
+            value("Included angle", "angle", $tool.angle, unit: "°")
+            Chip(
+              text: (try? tool.effectiveDiameter(depth: depth)).map { "\(number($0,3)) mm at Z \(number(depth,2))" }
+                ?? "invalid width",
+              symbol: "arrow.left.and.right", tint: .orange
+            ).help("Cutting width of this V-bit at the selected depth.")
           }
         }
-        if tool.kind == .vBit {
-          HStack {
-            Text("Included angle")
-            TextField("Angle", value: $tool.angle, format: .decimal()).frame(width: 70)
-            Text(
-              "° · width at Z \(number(depth,3)): \((try? tool.effectiveDiameter(depth:depth)).map{number($0,3)} ?? "invalid") mm"
-            )
-          }
+        HStack(spacing: 18) {
+          value("XY feed", "arrow.right", $tool.feed, unit: "mm/min")
+          value("Plunge feed", "arrow.down", $tool.plunge, unit: "mm/min")
+          value("Spindle speed", "gauge.with.dots.needle.67percent", integer: $tool.rpm, unit: "rpm", width: 64)
+          value("Depth per pass", "square.3.layers.3d.down.right", $tool.stepDown, unit: "mm")
         }
         if let url = URL(string: tool.source), url.scheme == "https" {
-          Link("Preset source · verify for your setup", destination: url).font(.caption)
-        } else {
-          Text(tool.source).font(.caption).foregroundStyle(.secondary)
+          Link(destination: url) { Label("Preset source", systemImage: "link") }.font(.caption)
+            .help("Manufacturer starting values. Verify them for your material and setup.")
+        } else if !tool.source.isEmpty {
+          Label(tool.source, systemImage: "text.quote").font(.caption).foregroundStyle(.secondary)
         }
-      }.textFieldStyle(.roundedBorder).padding(10)
+      }.textFieldStyle(.roundedBorder)
     }
+    .padding(14).background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
+  }
+  private func value(
+    _ title: String, _ symbol: String, _ binding: Binding<Double>, unit: String, width: CGFloat = 64
+  ) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: symbol).foregroundStyle(.secondary)
+      TextField(title, value: binding, format: .decimal()).frame(width: width)
+      Text(unit).font(.caption).foregroundStyle(.secondary)
+    }.help(title).accessibilityElement(children: .combine).accessibilityLabel(title)
+  }
+  private func value(
+    _ title: String, _ symbol: String, integer binding: Binding<Int>, unit: String, width: CGFloat
+  ) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: symbol).foregroundStyle(.secondary)
+      TextField(title, value: binding, format: .integer).frame(width: width)
+      if !unit.isEmpty { Text(unit).font(.caption).foregroundStyle(.secondary) }
+    }.help(title).accessibilityElement(children: .combine).accessibilityLabel(title)
+  }
+}
+
+/// A side view of the cutter: shank on top, cutting geometry at the bottom.
+struct CutterProfile: View {
+  let kind: CutterKind
+  let angle: Double
+  var body: some View {
+    Canvas { context, size in
+      let w = size.width
+      let h = size.height
+      let shank = Path(CGRect(x: w * 0.3, y: 0, width: w * 0.4, height: h * 0.45))
+      context.fill(shank, with: .color(.gray.opacity(0.55)))
+      let body = CGRect(x: w * 0.3, y: h * 0.45, width: w * 0.4, height: h * 0.55)
+      let metal = GraphicsContext.Shading.color(Color(red: 0.86, green: 0.74, blue: 0.52))
+      switch kind {
+      case .vBit:
+        // Cone from the shank width down to a small tip; steeper for smaller angles.
+        let half = CGFloat(max(5.0, min(80.0, angle / 2)) * Double.pi / 180)
+        let cone: CGFloat = min(body.height, (body.width / 2) / tan(half))
+        var p = Path()
+        p.move(to: CGPoint(x: body.minX, y: body.minY))
+        p.addLine(to: CGPoint(x: body.maxX, y: body.minY))
+        p.addLine(to: CGPoint(x: w / 2 + 1, y: body.minY + cone))
+        p.addLine(to: CGPoint(x: w / 2 - 1, y: body.minY + cone))
+        p.closeSubpath()
+        context.fill(p, with: metal)
+      case .drill:
+        var p = Path()
+        p.addRect(CGRect(x: body.minX, y: body.minY, width: body.width, height: body.height * 0.8))
+        p.move(to: CGPoint(x: body.minX, y: body.minY + body.height * 0.8))
+        p.addLine(to: CGPoint(x: w / 2, y: body.maxY))
+        p.addLine(to: CGPoint(x: body.maxX, y: body.minY + body.height * 0.8))
+        context.fill(p, with: metal)
+        drawFlutes(context, CGRect(x: body.minX, y: body.minY, width: body.width, height: body.height * 0.8))
+      case .endMill:
+        context.fill(Path(body), with: metal)
+        drawFlutes(context, body)
+      case .maskRemover:
+        let flat = CGRect(x: w * 0.15, y: body.maxY - 8, width: w * 0.7, height: 8)
+        context.fill(Path(body.insetBy(dx: 0, dy: 0)), with: metal)
+        context.fill(Path(roundedRect: flat, cornerRadius: 2), with: metal)
+      }
+    }.accessibilityHidden(true)
+  }
+  private func drawFlutes(_ context: GraphicsContext, _ r: CGRect) {
+    var flutes = Path()
+    var y = r.minY + 4
+    while y < r.maxY {
+      flutes.move(to: CGPoint(x: r.minX, y: min(r.maxY, y + 6)))
+      flutes.addLine(to: CGPoint(x: r.maxX, y: y))
+      y += 9
+    }
+    context.stroke(flutes, with: .color(.black.opacity(0.35)), lineWidth: 1.2)
   }
 }
