@@ -1178,6 +1178,20 @@ final class CoreTests: XCTestCase {
       XCTAssertTrue(abs(outside.reduce(0) { $0 + $1.signedArea }) < 0.1)
     }
   }
+  func testRestMachiningSmallerCutterClearsLargerCuttersCorners() throws {
+    let r = Bounds(minX: 0, minY: 0, maxX: 10, maxY: 10)
+    let l = Layer(name: "square", kind: .geometry, contours: [r.polygon])
+    let big = try RestMachining.clear(l, diameters: [4], settings: Machining())
+    let both = try RestMachining.clear(l, diameters: [4, 1], settings: Machining())
+    XCTAssertEqual(big.residual.area, 3.47, accuracy: 0.01)
+    XCTAssertEqual(both.residual.area, 0.215, accuracy: 0.02)
+    XCTAssertEqual(both.paths.count, 2)
+    let small = try XCTUnwrap(both.paths.last)
+    XCTAssertEqual(small.toolDiameter, 1)
+    XCTAssertFalse(small.contours.isEmpty)
+    let safe = [r.expanded(-0.5 + 0.000001).polygon]
+    for q in small.contours.flatMap(\.points) { XCTAssertTrue(Geometry.contains(q, in: safe)) }
+  }
   func testRestMachiningRejectsDuplicateAndReportsNoFit() throws {
     let l = Layer(
       name: "tiny", kind: .geometry,

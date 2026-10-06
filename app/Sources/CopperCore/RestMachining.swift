@@ -14,7 +14,13 @@ public enum RestMachining {
     for d in diameters.sorted(by:>) {
       var s=settings;s.diameter=d;try s.validate()
       if remaining.isEmpty {break}
-      let area=Layer(name:target.name,kind:.geometry,contours:remaining)
+      // A smaller cutter reaches leftovers from the original region inset by d/2, not from the
+      // leftover's own (too small) inset: pocket the original region near the leftover (slivers
+      // dropped). Its d/2 inset is the original inset within ~d/2 of the leftover, so it cannot gouge.
+      let tol=min(0.01,d/20)
+      let reach=output.isEmpty ? initial:try Geometry.boolean(initial,Geometry.offset(Geometry.offset(remaining,by:-tol),by:d+2*tol),operation:1)
+      if reach.isEmpty {continue}
+      let area=Layer(name:target.name,kind:.geometry,contours:reach)
       var toolpaths=try CAM.pocket(area,settings:s,clearCopper:false)
       if toolpaths.contours.isEmpty {continue}
       guard toolpaths.contours.reduce(0,{$0+$1.points.count})<100000 else {throw CAMError.invalid("Rest pass is too large; use fewer passes or a larger cutter.")}
