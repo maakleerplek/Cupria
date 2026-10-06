@@ -67,11 +67,13 @@ public enum Artwork {
   public static func pdf(_ data:Data) throws -> Layer {
     guard data.count<50_000_000,let provider=CGDataProvider(data:data as CFData),let doc=CGPDFDocument(provider),let page=doc.page(at:1) else{throw CAMError.invalid("Cannot read PDF page 1.")}
     let box=page.getBoxRect(.mediaBox);guard box.width>0,box.height>0 else{throw CAMError.invalid("Invalid PDF page size.")}
-    let scale=256/max(box.width,box.height);let w=max(1,Int(box.width*scale)),h=max(1,Int(box.height*scale))
+    // getDrawingTransform never scales up, so map the page 1:1 in points and scale the context separately.
+    let size=page.rotationAngle % 180 == 0 ? box.size:CGSize(width:box.height,height:box.width)
+    let scale=256/max(size.width,size.height);let w=max(1,Int(size.width*scale)),h=max(1,Int(size.height*scale))
     guard let ctx=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else{throw CAMError.invalid("PDF rasterizer unavailable.")}
-    ctx.setFillColor(CGColor(gray:1,alpha:1));ctx.fill(CGRect(x:0,y:0,width:w,height:h));ctx.concatenate(page.getDrawingTransform(.mediaBox,rect:CGRect(x:0,y:0,width:w,height:h),rotate:0,preserveAspectRatio:true));ctx.drawPDFPage(page)
+    ctx.setFillColor(CGColor(gray:1,alpha:1));ctx.fill(CGRect(x:0,y:0,width:w,height:h));ctx.scaleBy(x:CGFloat(w)/size.width,y:CGFloat(h)/size.height);ctx.concatenate(page.getDrawingTransform(.mediaBox,rect:CGRect(origin:.zero,size:size),rotate:0,preserveAspectRatio:true));ctx.drawPDFPage(page)
     guard let image=ctx.makeImage() else{throw CAMError.invalid("PDF rendering failed.")}
-    var l=try vectorize(image,widthMM:box.width/72*25.4,threshold:0.5,maxPixels:256);l.name="PDF page 1";l.notes.append("Rasterized first page at media-box scale; not lossless PDF vector import.");return l
+    var l=try vectorize(image,widthMM:size.width/72*25.4,threshold:0.5,maxPixels:256);l.name="PDF page 1";l.notes.append("Rasterized first page at media-box scale; not lossless PDF vector import.");return l
   }
   public static func filmPDF(_ layer:Layer,margin:Double=2,negative:Bool=false) throws -> Data {
     guard !layer.contours.isEmpty,layer.contours.allSatisfy(\.closed),margin.isFinite,margin>=0 else{throw CAMError.invalid("Film export needs closed geometry.")}

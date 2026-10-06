@@ -980,6 +980,21 @@ final class CoreTests {
     XCTAssertEqual(raster.bounds.minY, 7, accuracy: 1e-9)
     XCTAssertEqual(raster.bounds.maxY, 10, accuracy: 1e-9)
   }
+  func testPDFImportKeepsPhysicalScale() throws {
+    // Film PDF round trip of an asymmetric layer: wide bar on top, small square bottom-left.
+    let layer = Layer(
+      name: "art", kind: .copper,
+      contours: [
+        Bounds(minX: 0, minY: 6, maxX: 10, maxY: 10).polygon,
+        Bounds(minX: 0, minY: 0, maxX: 2, maxY: 2).polygon,
+      ])
+    let imported = try Artwork.pdf(Artwork.filmPDF(layer, margin: 2))
+    XCTAssertTrue(Geometry.contains(Point(10, 10), in: imported.contours))
+    XCTAssertFalse(Geometry.contains(Point(10, 3), in: imported.contours))
+    XCTAssertTrue(Geometry.contains(Point(3, 3), in: imported.contours))
+    XCTAssertEqual(imported.bounds.maxX, 12, accuracy: 0.2)
+    XCTAssertEqual(imported.bounds.maxY, 12, accuracy: 0.2)
+  }
   func testQRFilmIsMachineReadable() throws {
     let q = try Artwork.qr("Cupria PCB", width: 30)
     let data = try Artwork.filmPDF(q)
@@ -1752,6 +1767,7 @@ let tests:[(String,() throws->Void)] = [
 ("testThievingClearance", { try suite.testThievingClearance() }),
 ("testQRAndPhysicalFilmExport", { try suite.testQRAndPhysicalFilmExport() }),
 ("testRasterImportKeepsImageUpright", { try suite.testRasterImportKeepsImageUpright() }),
+("testPDFImportKeepsPhysicalScale", { try suite.testPDFImportKeepsPhysicalScale() }),
 ("testQRFilmIsMachineReadable", { try suite.testQRFilmIsMachineReadable() }),
 ("testJobExportSnapshotAndOverwriteProtection", { try suite.testJobExportSnapshotAndOverwriteProtection() }),
 ("testCompleteMakeraJobSequenceAndMappedExport", { try suite.testCompleteMakeraJobSequenceAndMappedExport() }),
