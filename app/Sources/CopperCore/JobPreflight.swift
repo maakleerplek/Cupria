@@ -28,12 +28,12 @@ public enum JobPreflight {
       guard let tool=setup.tools.first(where:{$0.id==step.toolID}) else { issue(key+"tool","\(step.name): reassign the missing cutter.",2); continue }
       if step.operation == .cutout && i != steps.count-1 { issue(key+"order","Move \(step.name) to the end of the job.",2) }
       if tool.rpm > setup.machine.maxRPM || max(tool.feed,tool.plunge) > setup.machine.maxFeed { issue(key+"limits","\(tool.name): reduce feeds/RPM or correct machine limits.",1) }
-      do { var s=try tool.settings(depth:step.depth,safeZ:p.machining.safeZ);try (step.options ?? JobOptions()).apply(to:&s) }
+      do { var s=try tool.settings(depth:try step.resolvedDepth(setup),safeZ:p.machining.safeZ);try (step.options ?? JobOptions()).apply(to:&s) }
       catch { issue(key+"settings","\(step.name): \(error.localizedDescription)",2) }
       if step.operation == .drilling && (layer.kind != .drill || tool.kind != .drill || layer.drills.contains(where:{$0.end != nil || abs($0.diameter-tool.diameter)>0.0001})) { issue(key+"drill","\(step.name): use one matching drill diameter; mill slots with an end mill.",2) }
       if [.cutout,.holeMilling].contains(step.operation) && tool.kind != .endMill { issue(key+"mill","\(step.name): assign an end mill.",2) }
       if [.isolation,.clearing].contains(step.operation) && ![CutterKind.endMill,.vBit].contains(tool.kind) { issue(key+"routing","\(step.name): assign an engraving or milling cutter.",2) }
-      if [.cutout,.drilling,.holeMilling].contains(step.operation) && abs(step.depth) < setup.thickness { issue(key+"depth","\(step.name) does not reach through the measured stock.",2,false) }
+      if [.cutout,.drilling,.holeMilling].contains(step.operation) && abs((try? step.resolvedDepth(setup)) ?? step.depth) < setup.thickness { issue(key+"depth","\(step.name) does not reach through the measured stock.",2,false) }
     }
     return result
   }

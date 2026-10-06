@@ -50,7 +50,7 @@ public enum JobExport {
     for (i, s) in steps.filter(\.enabled).enumerated() {
       let tool = setup.tools.first { $0.id == s.toolID }
       lines.append(
-        "\(i+1). \(s.name) · \(s.operation.rawValue) · T\(tool?.number ?? -1) \(tool?.name ?? "MISSING") · depth \(number(s.depth,3)) mm"
+        "\(i+1). \(s.name) · \(s.operation.rawValue) · T\(tool?.number ?? -1) \(tool?.name ?? "MISSING") · depth \(number((try? s.resolvedDepth(setup)) ?? s.depth,3)) mm"
       )
       if let t = tool {
         lines.append(

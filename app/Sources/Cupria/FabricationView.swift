@@ -425,7 +425,18 @@ struct FabricationView: View {
             Picker("Cutter", selection: stepValue(step, \.toolID)) {
               ForEach(setup.tools.filter { ToolLibrary.supports($0,operation:step.operation) }) { Text("T\($0.number) · \($0.name)").tag($0.id) }
             }
-            field("Cut depth", stepValue(step, \.depth))
+            if [.drilling,.holeMilling,.cutout].contains(step.operation) {
+              Toggle("Follow stock thickness",isOn:Binding(get:{ step.throughAllowance != nil },set:{ enabled in
+                stepValue(step, \.throughAllowance).wrappedValue = enabled ? 0.1 : nil
+              }))
+            }
+            if step.throughAllowance != nil {
+              field("Breakthrough", Binding(get:{ step.throughAllowance ?? 0.1 },set:{ value in
+                stepValue(step, \.throughAllowance).wrappedValue = value
+              }))
+              Text("Final Z: \(number((try? step.resolvedDepth(setup)) ?? step.depth,3)) mm · follows measured stock thickness")
+                .font(.caption).foregroundStyle(.secondary)
+            } else { field("Final cut depth", stepValue(step, \.depth)) }
             Toggle("Include in job", isOn: stepValue(step, \.enabled))
             DisclosureGroup("Passes, overlap and holding tabs") {
               Stepper("Isolation passes: \(step.options?.passes ?? 2)", value: optionValue(step, \.passes), in:1...100)

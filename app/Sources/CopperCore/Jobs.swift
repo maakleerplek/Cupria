@@ -8,6 +8,12 @@ public struct JobStep: Codable, Equatable, Identifiable, Sendable {
   public var toolID: UUID
   public var operation: JobOperation
   public var depth: Double
+  public var throughAllowance: Double?
+  public func resolvedDepth(_ setup: FabricationSetup) throws -> Double {
+    guard let allowance=throughAllowance else { return depth }
+    guard allowance.isFinite,allowance>=0,allowance<=10 else { throw CAMError.invalid("Breakthrough allowance must be between 0 and 10 mm.") }
+    return -(setup.thickness+allowance)
+  }
   public var options: JobOptions?
   public var enabled=true
   public init(name: String, layerID: UUID, toolID: UUID, operation: JobOperation, depth: Double) { self.name=name;self.layerID=layerID;self.toolID=toolID;self.operation=operation;self.depth=depth }
@@ -58,7 +64,7 @@ public enum JobBuilder {
           throw CAMError.invalid("A drill cannot follow lateral milling paths. Choose a milling cutter.")
         }
       }
-      var s=try tool.settings(depth:step.depth,safeZ:safeZ);s.post=setup.machine.id == "linuxcnc" ? .linuxCNC : .grbl
+      var s=try tool.settings(depth:try step.resolvedDepth(setup),safeZ:safeZ);s.post=setup.machine.id == "linuxcnc" ? .linuxCNC : .grbl
       let options = step.options ?? JobOptions()
       try options.apply(to: &s)
       guard tool.rpm<=setup.machine.maxRPM,tool.feed<=setup.machine.maxFeed,tool.plunge<=setup.machine.maxFeed else { throw CAMError.invalid("\(tool.name) exceeds configured spindle/feed limits.") }
