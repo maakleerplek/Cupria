@@ -24,7 +24,7 @@ import SwiftUI
     Window("Cupria", id: "main") {
       WorkspaceView(model: model)
         .preferredColorScheme(appearance == "System" ? nil : appearance == "Dark" ? .dark : .light)
-        .tint(Color(red: 0.83, green: 0.55, blue: 0.32))
+        .tint(Color.cupria)
         .frame(minWidth: 1130, minHeight: 720)
         .onAppear {
           delegate.workspace = model
@@ -101,7 +101,7 @@ import SwiftUI
     Window("Cupria · Machine Controller", id: "controller") {
       ControllerView(model: model)
         .preferredColorScheme(appearance == "System" ? nil : appearance == "Dark" ? .dark : .light)
-        .tint(Color(red: 0.83, green: 0.55, blue: 0.32))
+        .tint(Color.cupria)
     }.defaultSize(width: 1200, height: 820)
     Settings {
       Form {

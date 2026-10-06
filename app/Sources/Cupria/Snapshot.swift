@@ -35,7 +35,7 @@ import SwiftUI
     async throws
   {
     let host = NSHostingView(
-      rootView: view.preferredColorScheme(.dark).tint(Color(red: 0.83, green: 0.55, blue: 0.32))
+      rootView: view.preferredColorScheme(.dark).tint(Color.cupria)
         .frame(width: size.width, height: size.height)
         .background(Color(nsColor: .windowBackgroundColor)))
     let window = NSWindow(
