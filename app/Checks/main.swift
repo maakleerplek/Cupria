@@ -651,6 +651,16 @@ final class CoreTests {
     XCTAssertEqual(counter.area, 100, accuracy: 1e-6)
     XCTAssertTrue(Geometry.contains(Point(5, 5), in: clockwise.contours))
   }
+  func testGerberZeroWidthOutline() throws {
+    let l = try GerberParser.parse(
+      "%FSLAX24Y24*%%MOMM*%%ADD10C,0*%D10*X0Y0D02*X300000Y0D01*X300000Y200000D01*X0Y200000D01*X0Y0D01*M02*"
+    )
+    XCTAssertEqual(l.kind, .geometry)
+    XCTAssertEqual(l.bounds.width, 30, accuracy: 1e-9)
+    XCTAssertEqual(l.bounds.height, 20, accuracy: 1e-9)
+    let cut = try BoardOutline.cutout(l, settings: Machining(), tabs: 0)
+    XCTAssertGreaterThan(cut.contours.count, 0)
+  }
   func testGerberPolygonAndObround() throws {
     let l = try GerberParser.parse(
       "%FSLAX24Y24*%%MOMM*%%ADD10O,4X2*%%ADD11P,2X6X30*%D10*X0Y0D03*D11*X100000Y0D03*M02*")
@@ -1654,6 +1664,7 @@ let tests:[(String,() throws->Void)] = [
 ("testDXFWindowsLineEndings", { try suite.testDXFWindowsLineEndings() }),
 ("testDXFRejectsBulges", { suite.testDXFRejectsBulges() }),
 ("testGerberRegionOrientationIsIgnored", { try suite.testGerberRegionOrientationIsIgnored() }),
+("testGerberZeroWidthOutline", { try suite.testGerberZeroWidthOutline() }),
 ("testGerberPolygonAndObround", { try suite.testGerberPolygonAndObround() }),
 ("testSVGExportRoundtrip", { try suite.testSVGExportRoundtrip() }),
 ("testGCodeExportRoundtrip", { try suite.testGCodeExportRoundtrip() }),
