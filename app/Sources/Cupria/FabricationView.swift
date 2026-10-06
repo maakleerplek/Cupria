@@ -173,11 +173,13 @@ struct FabricationView: View {
     report = "Selection or rules changed. Run geometry checks again."
   }
 
-  private func changeSetup(_ action: (inout FabricationSetup) -> Void) {
+  private func changeSetup(
+    coalescing key: String? = nil, _ action: (inout FabricationSetup) -> Void
+  ) {
     var next = setup
     action(&next)
     guard next != setup else { return }
-    model.checkpoint()
+    model.checkpoint(coalescing: key)
     model.project.fabrication = next
   }
   private func field(_ label: String, _ binding: Binding<Double>, unit: String = "mm") -> some View
@@ -396,7 +398,11 @@ struct FabricationView: View {
           tool: Binding(
             get: { setup.tools.first { $0.id == tool.id } ?? tool },
             set: { next in
-              changeSetup { s in
+              // Typing a tool name changes only the name; merge those keystrokes into one undo step.
+              var renamed = setup.tools.first { $0.id == tool.id }
+              let nameOnly = renamed.map { $0.name != next.name } ?? false
+              renamed?.name = next.name
+              changeSetup(coalescing: nameOnly && renamed == next ? "tool name \(tool.id)" : nil) { s in
                 if let i = s.tools.firstIndex(where: { $0.id == tool.id }) { s.tools[i] = next }
               }
             }), depth: cutDepth
@@ -468,7 +474,7 @@ struct FabricationView: View {
         HStack(alignment: .top) {
           Text("\(i+1)").font(.title3.monospacedDigit()).foregroundStyle(.orange).frame(width: 25)
           VStack(alignment: .leading) {
-            TextField("Step name", text: stepValue(step, \.name)).font(.headline)
+            TextField("Step name", text: stepValue(step, \.name, coalescing: true)).font(.headline)
             Text(operationName(step.operation)).font(.caption).foregroundStyle(.secondary)
             Picker("Layer", selection: stepValue(step, \.layerID)) {
               ForEach(model.project.layers) { Text($0.name).tag($0.id) }
@@ -767,14 +773,16 @@ struct FabricationView: View {
     model.checkpoint()
     model.project.jobSteps?.swapAt(i, i + d)
   }
-  private func stepValue<T>(_ step: JobStep, _ key: WritableKeyPath<JobStep, T>) -> Binding<T> {
+  private func stepValue<T>(
+    _ step: JobStep, _ key: WritableKeyPath<JobStep, T>, coalescing: Bool = false
+  ) -> Binding<T> {
     Binding(
       get: { steps.first { $0.id == step.id }?[keyPath: key] ?? step[keyPath: key] },
       set: { value in
         guard let i = model.project.jobSteps?.firstIndex(where: { $0.id == step.id }) else {
           return
         }
-        model.checkpoint()
+        model.checkpoint(coalescing: coalescing ? "step \(step.id) \(key)" : nil)
         model.project.jobSteps?[i][keyPath: key] = value
       })
   }

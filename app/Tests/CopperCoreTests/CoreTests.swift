@@ -353,6 +353,19 @@ final class CoreTests: XCTestCase {
       XCTAssertEqual(PCBRole.inferred(for: layer), .bottomCopper)
     }
   }
+  func testUndoCoalescingMergesOneFieldEdit() {
+    var c = UndoCoalescing()
+    XCTAssertTrue(c.needsCheckpoint(for: nil, hasHistory: true))
+    XCTAssertTrue(c.needsCheckpoint(for: "name A", hasHistory: true))
+    XCTAssertFalse(c.needsCheckpoint(for: "name A", hasHistory: true))
+    XCTAssertFalse(c.needsCheckpoint(for: "name A", hasHistory: true))
+    XCTAssertTrue(c.needsCheckpoint(for: "name B", hasHistory: true))
+    XCTAssertTrue(c.needsCheckpoint(for: nil, hasHistory: true))
+    XCTAssertTrue(c.needsCheckpoint(for: "name B", hasHistory: true))
+    c.reset()
+    XCTAssertTrue(c.needsCheckpoint(for: "name B", hasHistory: true))
+    XCTAssertTrue(c.needsCheckpoint(for: "name B", hasHistory: false))
+  }
   func testExcellonCoordinates() throws {
     let l = try ExcellonParser.parse(drill)
     XCTAssertEqual(l.drills.count, 2)

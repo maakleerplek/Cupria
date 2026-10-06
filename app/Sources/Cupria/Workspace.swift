@@ -146,6 +146,7 @@ struct Activity: Identifiable {
   @Published var activities: [Activity] = []
   @Published var undoStack: [Project] = []
   @Published var redoStack: [Project] = []
+  private var coalescing = UndoCoalescing()
   @Published var angle = 90.0
   @Published var scaleFactor = 1.0
   @Published var moveX = 0.0
@@ -172,7 +173,12 @@ struct Activity: Identifiable {
     errorMessage = e.localizedDescription
     log(e.localizedDescription, error: true)
   }
-  func checkpoint() {
+  /// Records an undo step. Pass a key for per-keystroke edits so one field edit is one step.
+  func checkpoint(coalescing key: String? = nil) {
+    guard coalescing.needsCheckpoint(for: key, hasHistory: !undoStack.isEmpty) else {
+      dirty = true
+      return
+    }
     undoStack.append(project)
     if undoStack.count > 40 { undoStack.removeFirst() }
     redoStack = []
@@ -180,6 +186,7 @@ struct Activity: Identifiable {
   }
   func undo() {
     guard let p = undoStack.popLast() else { return }
+    coalescing.reset()
     redoStack.append(project)
     project = p
     selected = project.layers.last?.id
@@ -188,6 +195,7 @@ struct Activity: Identifiable {
   }
   func redo() {
     guard let p = redoStack.popLast() else { return }
+    coalescing.reset()
     undoStack.append(project)
     project = p
     selected = project.layers.last?.id
@@ -209,9 +217,9 @@ struct Activity: Identifiable {
     fitToken += 1
     canvas?.needsDisplay = true
   }
-  func update(_ action: (inout Layer) -> Void) {
+  func update(coalescing key: String? = nil, _ action: (inout Layer) -> Void) {
     guard let i = selectedIndex, !project.layers[i].locked else { return }
-    checkpoint()
+    checkpoint(coalescing: key.map { "\($0) \(project.layers[i].id)" })
     action(&project.layers[i])
   }
   func delete() {
@@ -278,6 +286,7 @@ struct Activity: Identifiable {
     dirty = false
     undoStack = []
     redoStack = []
+    coalescing.reset()
     resetDocumentView()
     log("New project")
   }
@@ -331,6 +340,7 @@ struct Activity: Identifiable {
         dirty = false
         undoStack = []
         redoStack = []
+        coalescing.reset()
         resetDocumentView()
         log("Opened \(project.title)")
       } catch { fail(error) }
@@ -564,6 +574,7 @@ struct Activity: Identifiable {
       dirty = false
       undoStack = []
       redoStack = []
+      coalescing.reset()
       resetDocumentView()
       log("Loaded example · Sensor board")
     } catch { fail(error) }
