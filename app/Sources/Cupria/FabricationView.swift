@@ -74,7 +74,7 @@ struct FabricationView: View {
             .padding(.leading, 10)
           ForEach(extras, id: \.self) { i in stepButton(i, number: nil) }
           Spacer()
-          Label("Saved with the project", systemImage: "externaldrive.badge.checkmark")
+          Label("Saved", systemImage: "externaldrive.badge.checkmark")
             .font(.caption).foregroundStyle(.secondary).padding(10)
             .help("Your setup, tools and job are saved with the project.")
         }.padding(12).frame(width: 178)
@@ -119,11 +119,13 @@ struct FabricationView: View {
           ProgressView().controlSize(.small)
           Button("Cancel calculation") { cancelWork() }
         }
-        Text(
-          message.isEmpty
-            ? "Nothing is sent to a machine. Review the exported job in your controller." : message
-        )
-        .font(.caption).lineLimit(2).textSelection(.enabled)
+        if message.isEmpty {
+          Label("Nothing is sent to the machine", systemImage: "lock.shield").font(.caption)
+            .foregroundStyle(.secondary)
+            .help("Nothing is sent to a machine. Review the exported job in your controller.")
+        } else {
+          Text(message).font(.caption).lineLimit(2).textSelection(.enabled)
+        }
         Spacer()
         Button("Back") { page = previousPage }.disabled(page == 0)
         Button(page == 5 ? "Rebuild job" : "Continue") {
@@ -236,16 +238,23 @@ struct FabricationView: View {
     }
   }
   private func section(_ title: String, _ subtitle: String) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
+    HStack(spacing: 8) {
       Text(title).font(.title2.bold())
-      Text(subtitle).foregroundStyle(.secondary)
+      InfoButton(subtitle)
+    }
+  }
+  /// A control with its explanation one click away.
+  private func explained<V: View>(_ text: String, @ViewBuilder _ content: () -> V) -> some View {
+    HStack(spacing: 6) {
+      content()
+      InfoButton(text)
     }
   }
 
   private var setupPage: some View {
     VStack(alignment: .leading, spacing: 18) {
       section(
-        "One setup for the whole board",
+        "Board & stock",
         "Choose a machine profile, then enter measured stock dimensions. Limits remain editable for other CNCs."
       )
       Button("Start with Carvera Air PCB setup") {
@@ -290,18 +299,18 @@ struct FabricationView: View {
           field("Stock width", setupValue(\.stockWidth))
           field("Stock height", setupValue(\.stockHeight))
           field("Thickness", setupValue(\.thickness))
-          field(
-            "Retract height",
-            Binding(
-              get: { model.project.machining.safeZ },
-              set: { value in
-                model.checkpoint()
-                model.project.machining.safeZ = value
-              }))
-          Text(
+          explained(
             "Retract is measured above work zero. Set it above the board, measured surface and fixtures, within your machine’s Z travel."
-          )
-          .font(.caption).foregroundStyle(.secondary)
+          ) {
+            field(
+              "Retract height",
+              Binding(
+                get: { model.project.machining.safeZ },
+                set: { value in
+                  model.checkpoint()
+                  model.project.machining.safeZ = value
+                }))
+          }
           field(
             "Board offset X",
             Binding(get: { setup.origin.x }, set: { v in changeSetup { $0.origin.x = v } }))
@@ -339,37 +348,40 @@ struct FabricationView: View {
               Text("Controller M6 · automatic").tag(ToolChangeMode.automaticM6)
             }
           }
-          Text(
-            "These are configured job limits. Confirm them against your machine and firmware; M6 behavior belongs to the controller."
-          ).font(.caption).foregroundStyle(.secondary)
+          Label("Configured job limits", systemImage: "info.circle").font(.caption)
+            .foregroundStyle(.secondary)
+            .help(
+              "These are configured job limits. Confirm them against your machine and firmware; M6 behavior belongs to the controller."
+            )
         }.padding(8)
       }
-      Toggle(
-        "Prefer milling holes with existing end mills",
-        isOn: Binding(
-          get: { setup.preferHoleMilling ?? false },
-          set: { value in
-            changeSetup { $0.preferHoleMilling = value }
-          }))
-      Text(
+      explained(
         "Air starts with the T2 engraver and T3 corn bit used in Makera’s example. Larger holes and slots can use T3; smaller holes still require a suitable cutter. Disable this preference to use matching drills first."
-      )
-      .font(.caption).foregroundStyle(.secondary)
+      ) {
+        Toggle(
+          "Prefer milling holes with existing end mills",
+          isOn: Binding(
+            get: { setup.preferHoleMilling ?? false },
+            set: { value in
+              changeSetup { $0.preferHoleMilling = value }
+            }))
+      }
       GroupBox("Surface leveling") {
         VStack(alignment: .leading, spacing: 10) {
-          Toggle(
-            "Use controller auto-leveling",
-            isOn: Binding(
-              get: { setup.controllerLeveling },
-              set: { v in changeSetup { $0.controllerLeveling = v } })
-          )
-          .disabled(!setup.machine.controllerLeveling)
-          Text(
+          explained(
             "For Makera, probing and tool calibration happen in Carvera Controller. For offline compensation, import a complete x,y,z CSV grid in millimetres relative to work zero. Choose one method."
-          ).font(.callout).foregroundStyle(.secondary)
+          ) {
+            Toggle(
+              "Use controller auto-leveling",
+              isOn: Binding(
+                get: { setup.controllerLeveling },
+                set: { v in changeSetup { $0.controllerLeveling = v } })
+            )
+            .disabled(!setup.machine.controllerLeveling)
+          }
           HStack {
-            Button("Import height map…") { importMap() }
-            Button("Remove map") {
+            Button("Import height map…", systemImage: "square.and.arrow.down") { importMap() }
+            Button("Remove map", systemImage: "trash") {
               model.checkpoint()
               model.project.heightMap = nil
             }.disabled(model.project.heightMap == nil)
@@ -381,15 +393,22 @@ struct FabricationView: View {
         }.padding(10)
       }
       if setup.machine.id.hasPrefix("carvera") {
-        Label(
-          setup.machine.change == .separateFiles
-            ? "Change and calibrate tools between individual files."
-            : setup.machine.change == .manualM6
-              ? "Air: prepare collared tools and follow manual change prompts."
-              : "Carvera: load the assigned ATC magazine slots.", systemImage: "info.circle")
-        Link(
-          "Makera PCB setup guide",
-          destination: URL(string: "https://wiki.makera.com/en/Air/Manual/Air-LED-Light")!)
+        HStack(spacing: 12) {
+          Label(
+            setup.machine.change == .separateFiles
+              ? "Tools change between files"
+              : setup.machine.change == .manualM6 ? "Manual tool-change prompts" : "ATC magazine",
+            systemImage: "wrench.adjustable"
+          ).help(
+            setup.machine.change == .separateFiles
+              ? "Change and calibrate tools between individual files."
+              : setup.machine.change == .manualM6
+                ? "Air: prepare collared tools and follow manual change prompts."
+                : "Carvera: load the assigned ATC magazine slots.")
+          Link(
+            destination: URL(string: "https://wiki.makera.com/en/Air/Manual/Air-LED-Light")!
+          ) { Label("Makera guide", systemImage: "book") }
+        }.font(.callout)
       }
     }
   }
@@ -397,7 +416,7 @@ struct FabricationView: View {
   private var toolsPage: some View {
     VStack(alignment: .leading, spacing: 15) {
       section(
-        "Your PCB tool library",
+        "Cutters",
         "Values are per tool and remain editable. Makera presets cite the manufacturer's starting values; verify with your material."
       )
       HStack {
@@ -446,7 +465,7 @@ struct FabricationView: View {
   private var jobPage: some View {
     VStack(alignment: .leading, spacing: 16) {
       section(
-        "Build a clear machining sequence",
+        "Machining sequence",
         "Each step stores its layer, cutter and depth. Cut the outline last. The planner splits mixed drill sizes and assigns holes/slots to matching cutters."
       )
       GroupBox("Add operation") {
@@ -547,9 +566,9 @@ struct FabricationView: View {
                 Stepper(
                   "Holding tabs: \(step.options?.tabs ?? 4)", value: optionValue(step, \.tabs),
                   in: 0...20)
-                field("Tab width", optionValue(step, \.tabWidth))
-                Text("Zero allowance cuts to the design size. Tabs are full-height bridges.").font(
-                  .caption)
+                explained("Zero allowance cuts to the design size. Tabs are full-height bridges.") {
+                  field("Tab width", optionValue(step, \.tabWidth))
+                }
               }
             }
           }
@@ -572,16 +591,19 @@ struct FabricationView: View {
           }.help("Remove step")
         }.padding(12).background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
       }
-      Button("Validate and build job") { build() }.buttonStyle(.borderedProminent).disabled(working)
-      Text("Suggested sequences are editable starting points, not automatic approval to machine.")
-        .font(.caption).foregroundStyle(.secondary)
+      explained(
+        "Suggested sequences are editable starting points, not automatic approval to machine."
+      ) {
+        Button("Validate and build job", systemImage: "hammer") { build() }
+          .buttonStyle(.borderedProminent).disabled(working)
+      }
     }
   }
 
   private var checksPage: some View {
     VStack(alignment: .leading, spacing: 14) {
       section(
-        "Check what matters before cutting",
+        "Geometry checks",
         "Geometric checks are not an electrical/netlist DRC. Witness coordinates identify where a rule needs attention."
       )
       layerPicker("Copper", $selectedLayer, kinds: [.copper])
@@ -609,7 +631,7 @@ struct FabricationView: View {
   private var artworkPage: some View {
     VStack(alignment: .leading, spacing: 16) {
       section(
-        "Artwork and board layout",
+        "Artwork & layout",
         "Every operation creates new layers. Select a source, set dimensions, then inspect the result in the main canvas."
       )
       layerPicker("Source layer", $selectedLayer)
@@ -680,10 +702,10 @@ struct FabricationView: View {
             }
             TextField("Rest cutters, mm", text: $restDiameters).textFieldStyle(.roundedBorder)
             Button("Rest pocket") { rest() }
+            InfoButton(
+              "Cutout/rest use the main inspector's cutter/depth settings. Tabs remain full-height bridges. Rest pocket operates on the selected closed region, not raw copper clearance."
+            )
           }
-          Text(
-            "Cutout/rest use the main inspector's cutter/depth settings. Tabs remain full-height bridges. Rest pocket operates on the selected closed region, not raw copper clearance."
-          ).font(.caption).foregroundStyle(.secondary)
         }.padding(10)
       }
       GroupBox("Artwork import and film") {
@@ -698,10 +720,10 @@ struct FabricationView: View {
             }
             Button("Import image / PDF…") { importArtwork() }
             Button("Export scale PDF film…") { exportFilm() }.disabled(selected == nil)
+            InfoButton(
+              "Raster/PDF import is thresholded at up to 256 pixels; PDF uses page 1 at media-box scale. Fine features need inspection. Film PDF is vector output with physical dimensions."
+            )
           }
-          Text(
-            "Raster/PDF import is thresholded at up to 256 pixels; PDF uses page 1 at media-box scale. Fine features need inspection. Film PDF is vector output with physical dimensions."
-          ).font(.caption).foregroundStyle(.secondary)
         }.padding(10)
       }
     }
@@ -710,7 +732,7 @@ struct FabricationView: View {
   private var exportPage: some View {
     VStack(alignment: .leading, spacing: 16) {
       section(
-        "A reproducible controller handoff",
+        "Export",
         "Rebuild after any project or setup change. Export contains NC, the project snapshot, tools, job steps and a setup sheet."
       )
       HStack {
@@ -748,14 +770,15 @@ struct FabricationView: View {
           "\(package.files.count) NC files · \(number(package.cuttingMinutes,1)) min cutting estimate",
           systemImage: "checkmark.circle.fill"
         ).foregroundStyle(.green)
-        Text(
-          "Cutting envelope · X \(number(package.machiningBounds.minX,2)) to \(number(package.machiningBounds.maxX,2)) mm · Y \(number(package.machiningBounds.minY,2)) to \(number(package.machiningBounds.maxY,2)) mm"
-        )
-        .font(.callout.monospacedDigit()).textSelection(.enabled)
-        Text("Use this full envelope when reviewing stock fit and controller probing coverage.")
-          .font(.caption).foregroundStyle(.secondary)
-        Text("Estimate excludes travel, acceleration, probing and tool changes.").font(.caption)
-          .foregroundStyle(.secondary)
+        explained(
+          "Use this full envelope when reviewing stock fit and controller probing coverage. The time estimate excludes travel, acceleration, probing and tool changes."
+        ) {
+          Label(
+            "X \(number(package.machiningBounds.minX,2))…\(number(package.machiningBounds.maxX,2)) · Y \(number(package.machiningBounds.minY,2))…\(number(package.machiningBounds.maxY,2)) mm",
+            systemImage: "viewfinder"
+          )
+          .font(.callout.monospacedDigit()).textSelection(.enabled)
+        }
         ForEach(package.files.indices, id: \.self) { i in
           DisclosureGroup(package.files[i].name) {
             ScrollView([.horizontal, .vertical]) {
