@@ -39,7 +39,7 @@ import SwiftUI
         CommandGroup(replacing: .appInfo) {
           Button("About Cupria") {
             NSApp.orderFrontStandardAboutPanel(options: [
-              .credits: NSAttributedString(string: "Native PCB CAM for macOS\n\nInspired by FlatCAM and FlatCAM Evo.\nJuan Pablo Caram · Marius Stanciu · FlatCAM contributors\nReference source: github.com/mekatrol/flatcam\n\nGeometry: Clipper2 by Angus Johnson and contributors.\nMIT and Boost license notices are included in this app.")
+              .credits: NSAttributedString(string: "Native PCB CAM for macOS\nDevelopment preview\n\nInspired by FlatCAM and FlatCAM Evo.\nJuan Pablo Caram · Marius Stanciu · FlatCAM contributors\nReference source: github.com/mekatrol/flatcam\n\nGeometry: Clipper2 by Angus Johnson and contributors.\nMIT and Boost license notices are included in this app.")
             ])
           }
         }
