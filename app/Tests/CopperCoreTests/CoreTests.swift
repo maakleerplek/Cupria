@@ -609,6 +609,14 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(p.contours.count, 1)
     XCTAssertEqual(p.pathLength, 20, accuracy: 0.001)
   }
+  func testGCodeIgnoresHarmlessCodes() throws {
+    let p = try GCodeParser.parse(
+      "G17 G21 G40 G49 G80 G90 G94 G61 G98\nM3 S1000\nG4 P1\nG4 X2\nG43 H1\nG28 X0 Y0 Z0\nG30\nG0 X0 Y0\nG1 Z-1\nG1 X10 Y0\nG0 Z2\nM5")
+    XCTAssertEqual(p.contours.count, 1)
+    XCTAssertEqual(p.pathLength, 10, accuracy: 0.001)
+    XCTAssertThrowsError(try GCodeParser.parse("G53 G0 X1\nG1 Z-1\nG1 X5"))
+    XCTAssertThrowsError(try GCodeParser.parse("G81 X1 Y1 Z-1 R1"))
+  }
   func testGCodeRejectUnknown() { XCTAssertThrowsError(try GCodeParser.parse("G18\nG1 X10")) }
   func testValidationNaN() {
     var s = Machining()
