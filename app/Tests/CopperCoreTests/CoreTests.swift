@@ -319,6 +319,26 @@ final class CoreTests: XCTestCase {
   func testGerberRejectTransform() {
     XCTAssertThrowsError(try GerberParser.parse("%MOMM*%%LR90*%"))
   }
+  func testNumericInputIgnoresLocale() throws {
+    XCTAssertEqual(NumericInput.parse("-0.08"), -0.08)
+    XCTAssertEqual(NumericInput.parse("-0,08"), -0.08)
+    XCTAssertEqual(NumericInput.parse(" 1.6 "), 1.6)
+    XCTAssertEqual(NumericInput.parse("12000"), 12000)
+    for bad in ["1.000,5", "1,000.5", "nan", "inf", "", "0x10", "1.2.3", "-"] {
+      XCTAssertTrue(NumericInput.parse(bad) == nil)
+    }
+    let decimal = try DecimalInputStyle.Strategy().parse("-0.08")
+    XCTAssertEqual(decimal, -0.08)
+    XCTAssertEqual(DecimalInputStyle(maximumFractionDigits: 4).format(-0.08), "-0.08")
+    XCTAssertEqual(DecimalInputStyle(maximumFractionDigits: 3).format(12), "12")
+    XCTAssertEqual(DecimalInputStyle(maximumFractionDigits: 3).format(-0.0001), "0")
+    let rpm = try IntegerInputStyle.Strategy().parse("12000")
+    XCTAssertEqual(rpm, 12000)
+    XCTAssertThrowsError(try IntegerInputStyle.Strategy().parse("1.5"))
+    XCTAssertEqual(NumericInput.list("2,0.8,0.3"), [2, 0.8, 0.3])
+    XCTAssertEqual(NumericInput.list("2; 0,8; 0,3"), [2, 0.8, 0.3])
+    XCTAssertTrue(NumericInput.list("2,,0.3") == nil)
+  }
   func testExcellonCoordinates() throws {
     let l = try ExcellonParser.parse(drill)
     XCTAssertEqual(l.drills.count, 2)
