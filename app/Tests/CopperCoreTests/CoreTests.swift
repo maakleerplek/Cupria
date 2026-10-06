@@ -68,6 +68,16 @@ final class CoreTests: XCTestCase {
       XCTAssertEqual(decoder.feed(frame).count, 1)
     }
   }
+  func testCarveraDecoderRecognisesSmoothieEchoReply() {
+    for reply in ["echo: echo\r\n", "echo:echo\n", "echo\n"] {
+      var decoder = CarveraDecoder()
+      let messages = decoder.feed(Data(reply.utf8))
+      XCTAssertEqual(messages.count, 1)
+      if case .echo = messages.first {} else { XCTAssertTrue(false) }
+    }
+    var decoder = CarveraDecoder()
+    XCTAssertEqual(decoder.feed(Data("echo: hello\nok\n".utf8)).count, 0)
+  }
   func testCarveraDecoderBoundedNoiseRecovery() {
     var decoder = CarveraDecoder()
     var state: UInt64 = 73
@@ -1703,7 +1713,7 @@ private final class ControllerTestPeer: @unchecked Sendable {
           return
         }
         if !framed, bytes.suffix(CarveraProtocol.probe.count).elementsEqual(CarveraProtocol.probe) {
-          let echo = Data("echo\n".utf8)
+          let echo = Data("echo: echo\r\n".utf8)  // Smoothieware reply format
           _ = echo.withUnsafeBytes { Darwin.write(client, $0.baseAddress, $0.count) }
         }
       }

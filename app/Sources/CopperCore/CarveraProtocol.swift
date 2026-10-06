@@ -60,6 +60,11 @@ public enum CarveraMessage: Sendable {
 /// Independent implementation of the published wire format; no command/motion API.
 public enum CarveraProtocol {
   public static let probe = Data("echo echo\n".utf8)
+  /// Smoothieware answers `echo echo` with `echo: echo`; a bare `echo` is accepted as well.
+  public static func isEchoReply(_ line: String) -> Bool {
+    let t = line.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return t == "echo" || t.range(of: "^echo:\\s*echo$", options: .regularExpression) != nil
+  }
   public static func statusQuery(_ wire: CarveraWire) -> Data {
     wire == .smoothie ? Data([0x3f]) : frame(type: 0xa1, payload: Data([0x3f]))
   }
@@ -124,7 +129,7 @@ public struct CarveraDecoder: Sendable {
           let text = String(bytes: line, encoding: .utf8) ?? ""
           if let status = CarveraStatus.parse(text) {
             messages.append(.status(status, .smoothie))
-          } else if text.trimmingCharacters(in: .whitespacesAndNewlines) == "echo" {
+          } else if CarveraProtocol.isEchoReply(text) {
             messages.append(.echo)
           }
           line.removeAll(keepingCapacity: true)
