@@ -20,6 +20,7 @@ public struct JobStep: Codable, Equatable, Identifiable, Sendable {
 }
 public struct NCFile: Sendable { public var name: String; public var code: String }
 public struct JobPackage: Sendable {
+  public var sourceFingerprint: String
   public var files: [NCFile]
   public var paths: [Layer]
   public var instructions: [String]
@@ -100,7 +101,7 @@ public enum JobBuilder {
     combined += ["M5","M2"]
     if setup.machine.change != .separateFiles { files.insert(NCFile(name:"00_complete_job.nc",code:combined.joined(separator:"\n")+"\n"),at:0) }
     else { instructions.append("Run the numbered files in order. Change and re-zero/calibrate the tool between files; GRBL receives no unsupported M6 commands.") }
-    return JobPackage(files:files,paths:paths,instructions:instructions,cuttingMinutes:minutes)
+    return JobPackage(sourceFingerprint:try JobIntegrity.fingerprint(project:project,setup:setup,steps:steps),files:files,paths:paths,instructions:instructions,cuttingMinutes:minutes)
   }
   static func safeComment(_ text:String)->String { String(text.unicodeScalars.filter { $0.value>=32 && $0.value<127 && !"();".unicodeScalars.contains($0) }).prefix(120).description }
 }
