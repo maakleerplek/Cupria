@@ -1492,6 +1492,31 @@ final class CoreTests: XCTestCase {
     p.layers[1].drills.append(Drill(Point(6, 5), diameter: 0.3))
     XCTAssertThrowsError(try PCBPlanner.plan(p))
   }
+  func testPCBPlannerIgnoresSplitDrillLayersDuplicatingHoles() throws {
+    var p = Project()
+    let holes = Layer(
+      name: "Through holes", kind: .drill,
+      drills: [Drill(Point(5, 5), diameter: 0.8), Drill(Point(10, 5), diameter: 1.0)])
+    p.layers = [
+      try board(), holes,
+      Layer(
+        name: "outline", kind: .geometry,
+        contours: [Bounds(minX: -1, minY: -1, maxX: 22, maxY: 12).polygon]),
+    ]
+    p.layers += CAM.splitDrills(holes)
+    p = AirRecipe.apply(to: p)
+    let planned = try PCBPlanner.plan(p)
+    let holeSteps = planned.jobSteps!.filter { [.drilling, .holeMilling].contains($0.operation) }
+    XCTAssertEqual(holeSteps.count, 2)
+    let ids = Set(holeSteps.map(\.layerID))
+    let planHoles = planned.layers.filter { ids.contains($0.id) }.flatMap(\.drills)
+    XCTAssertEqual(planHoles.count, 2)
+    XCTAssertEqual(Set(planHoles.map(\.diameter)), [0.8, 1.0])
+    XCTAssertEqual(PCBPlanner.duplicateHoleCount(p), 2)
+    XCTAssertTrue(planned.layers.contains { $0.notes.contains { $0.contains("duplicate") } })
+    let again = try PCBPlanner.plan(planned)
+    XCTAssertEqual(again.jobSteps!.count, planned.jobSteps!.count)
+  }
   func testExactSizeEndMillCanPlungeHoleOrSlot() throws {
     let holes = Layer(
       name: "holes", kind: .drill,

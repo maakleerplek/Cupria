@@ -45,7 +45,8 @@ public enum PCBPlanner {
     options.boundaryLayerID = outlines[0].id
     clearing.options = options
     steps.append(clearing)
-    let drillSources = p.layers.filter { PCBRole.inferred(for: $0) == .drills }
+    let (drillSources, dropped) = uniqueHoles(p)
+    var noted = false
     for source in drillSources {
       for group in CAM.splitDrills(source) {
         let diameter = group.drills[0].diameter
@@ -62,6 +63,11 @@ public enum PCBPlanner {
           )
         }
         var derived = group
+        if dropped > 0 && !noted {
+          noted = true
+          derived.notes.append(
+            "Skipped \(dropped) duplicate hole(s) that appeared in more than one drill layer.")
+        }
         derived.generatedForJob = true
         derived.pcbRole = .auxiliary
         p.layers.append(derived)
@@ -85,5 +91,42 @@ public enum PCBPlanner {
       return linked
     }
     return p
+  }
+  /// Number of holes that appear in more than one drill layer (e.g. a layer plus its split layers).
+  public static func duplicateHoleCount(_ project: Project) -> Int { uniqueHoles(project).dropped }
+  /// Drill-role layers reduced to unique holes: a physical hole (position, diameter, slot end) is kept
+  /// only in the first layer that has it.
+  static func uniqueHoles(_ project: Project) -> (layers: [Layer], dropped: Int) {
+    let eps = 1e-6
+    var seen: [[Int]: [Drill]] = [:]
+    var dropped = 0
+    func cell(_ p: Point) -> [Int] { [Int((p.x / 1e-5).rounded()), Int((p.y / 1e-5).rounded())] }
+    func same(_ a: Point, _ b: Point) -> Bool { abs(a.x - b.x) <= eps && abs(a.y - b.y) <= eps }
+    func equal(_ a: Drill, _ b: Drill) -> Bool {
+      guard abs(a.diameter - b.diameter) <= eps else { return false }
+      switch (a.end, b.end) {
+      case (nil, nil): return same(a.position, b.position)
+      case let (e1?, e2?):
+        return (same(a.position, b.position) && same(e1, e2))
+          || (same(a.position, e2) && same(e1, b.position))
+      default: return false
+      }
+    }
+    var out: [Layer] = []
+    for var layer in project.layers where PCBRole.inferred(for: layer) == .drills {
+      layer.drills = layer.drills.filter { d in
+        let c = cell(d.position)
+        for dx in -1...1 {
+          for dy in -1...1 where seen[[c[0] + dx, c[1] + dy]]?.contains(where: { equal($0, d) }) == true {
+            dropped += 1
+            return false
+          }
+        }
+        seen[c, default: []].append(d)
+        return true
+      }
+      out.append(layer)
+    }
+    return (out, dropped)
   }
 }
