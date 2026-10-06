@@ -97,7 +97,7 @@ struct FabricationView: View {
               }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
-            if page == 0 || page == 2 || page == 5 {
+            if page == 0 || page == 2 {
               DisclosureGroup("Stock and toolpath preview") {
                 FabricationPreview(project: model.project, package: package)
               }
@@ -831,76 +831,133 @@ struct FabricationView: View {
   }
 
   private var exportPage: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 18) {
       section(
         "Export",
         "Rebuild after any project or setup change. Export contains NC, the project snapshot, tools, job steps and a setup sheet."
       )
-      HStack {
-        Button("Validate and build job") { build() }.buttonStyle(.borderedProminent).disabled(
-          working)
-        Button("Export job folder…") { exportJob() }.disabled(package == nil || working)
+      outputPicker
+      exportSteps
+      if let package { toolTimeline(package) }
+      HStack(spacing: 10) {
+        Button(package == nil ? "Build job" : "Rebuild job", systemImage: "hammer") { build() }
+          .buttonStyle(.borderedProminent).disabled(working)
+        Button("Export job folder…", systemImage: "square.and.arrow.up") { exportJob() }
+          .disabled(package == nil || working)
+        Button("Machine controller", systemImage: "cube.transparent") { openWindow(id: "controller") }
+          .help("Open the 3D machine controller")
+        if let exportedFolder {
+          Button("Show in Finder", systemImage: "folder") {
+            NSWorkspace.shared.activateFileViewerSelecting([exportedFolder])
+          }
+        }
       }
-      GroupBox("Controller handoff") {
-        VStack(alignment: .leading, spacing: 10) {
-          Button("Open 3D machine controller") { openWindow(id: "controller") }
+      FabricationPreview(project: model.project, package: package)
+      DisclosureGroup {
+        VStack(alignment: .leading, spacing: 8) {
           ForEach(
             Array(
               ControllerHandoff.instructions(setup: setup, project: model.project).enumerated()),
             id: \.offset
           ) { index, text in
-            Label(text, systemImage: "\(index+1).circle").fixedSize(
-              horizontal: false, vertical: true)
+            Label(text, systemImage: "\(index+1).circle").fixedSize(horizontal: false, vertical: true)
           }
-          Button("Copy setup instructions") {
+          Button("Copy setup instructions", systemImage: "doc.on.clipboard") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(
               ControllerHandoff.instructions(setup: setup, project: model.project).joined(
                 separator: "\n\n"), forType: .string)
             message = "Controller setup instructions copied."
           }
-          if let exportedFolder {
-            Button("Show exported job in Finder") {
-              NSWorkspace.shared.activateFileViewerSelecting([exportedFolder])
-            }
-          }
-        }.padding(10)
+        }.padding(.top, 6)
+      } label: {
+        Label("Machine setup checklist", systemImage: "checklist")
       }
       if let package {
-        Label(
-          "\(package.files.count) NC files · \(number(package.cuttingMinutes,1)) min cutting estimate",
-          systemImage: "checkmark.circle.fill"
-        ).foregroundStyle(.green)
-        explained(
-          "Use this full envelope when reviewing stock fit and controller probing coverage. The time estimate excludes travel, acceleration, probing and tool changes."
-        ) {
-          Label(
-            "X \(number(package.machiningBounds.minX,2))…\(number(package.machiningBounds.maxX,2)) · Y \(number(package.machiningBounds.minY,2))…\(number(package.machiningBounds.maxY,2)) mm",
-            systemImage: "viewfinder"
-          )
-          .font(.callout.monospacedDigit()).textSelection(.enabled)
+        DisclosureGroup {
+          VStack(alignment: .leading, spacing: 6) {
+            ForEach(package.files.indices, id: \.self) { i in
+              DisclosureGroup(package.files[i].name) {
+                ScrollView([.horizontal, .vertical]) {
+                  Text(package.files[i].code).font(.system(size: 11, design: .monospaced))
+                    .textSelection(.enabled)
+                }.frame(height: 180)
+              }
+            }
+            ForEach(Array(package.instructions.enumerated()), id: \.offset) { i, text in
+              Label(text, systemImage: "\(i+1).circle").font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Button("Add toolpath preview layers", systemImage: "square.3.layers.3d.down.right") {
+              model.add(package.paths)
+              message = "Preview layers added; rebuild to refresh export."
+            }
+          }.padding(.top, 6)
+        } label: {
+          Label("NC files (\(package.files.count))", systemImage: "doc.text")
         }
-        ForEach(package.files.indices, id: \.self) { i in
-          DisclosureGroup(package.files[i].name) {
-            ScrollView([.horizontal, .vertical]) {
-              Text(package.files[i].code).font(.system(size: 11, design: .monospaced))
-                .textSelection(.enabled)
-            }.frame(height: 180)
+      }
+    }
+  }
+  /// One program with tool changes, or one file per step (machines without M6 only get files).
+  private var outputPicker: some View {
+    let hasM6 = setup.machine.change != .separateFiles
+    return HStack(spacing: 10) {
+      Picker(
+        "Output",
+        selection: Binding(
+          get: { setup.resolvedOutput }, set: { v in changeSetup { $0.output = v } })
+      ) {
+        Label("One program with tool changes", systemImage: "doc.text").tag(NCOutputMode.combined)
+        Label("One file per step", systemImage: "doc.on.doc").tag(NCOutputMode.perStep)
+      }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 520).disabled(!hasM6)
+      InfoButton(
+        hasM6
+          ? "One program: 00_complete_job.nc runs every included step. At each new tool the spindle stops, the controller asks for the tool (M6) and measures it, then cutting resumes. One file per step: numbered files you load one at a time."
+          : "This machine profile has no M6 tool changes, so each step is exported as its own numbered file. Change and re-zero the tool between files."
+      )
+    }
+  }
+  /// Steps included in the export, with their tool and time once the job is built.
+  private var exportSteps: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      ForEach(steps) { step in
+        let tool = setup.tools.first { $0.id == step.toolID }
+        let summary = package?.summaries.first { $0.id == step.id }
+        HStack(spacing: 10) {
+          Toggle(isOn: stepValue(step, \.enabled)) { EmptyView() }.toggleStyle(.checkbox)
+            .labelsHidden().help(step.enabled ? "Included in export" : "Not exported")
+          Image(systemName: step.operation.symbol).foregroundStyle(step.operation.tint).frame(width: 20)
+          Text(step.name).lineLimit(1)
+          Spacer()
+          if let tool { Chip(text: "T\(tool.number)", symbol: "wrench.and.screwdriver") }
+          if let summary {
+            Chip(text: "\(number(summary.minutes,1)) min", symbol: "clock")
+              .help("Cutting time estimate: feed and plunge moves; excludes rapids, acceleration and tool changes.")
           }
-        }
-        ForEach(Array(package.instructions.enumerated()), id: \.offset) { i, text in
-          Label(text, systemImage: "\(i+1).circle").fixedSize(horizontal: false, vertical: true)
-        }
-        Button("Add toolpath preview layers") {
-          model.add(package.paths)
-          message = "Preview layers added; rebuild to refresh export."
-        }
-      } else {
-        ContentUnavailableView(
-          "Build the current job", systemImage: "list.bullet.clipboard",
-          description: Text(
-            "Assign source layers and tools in Job. Validation explains missing assignments and boundary problems."
-          ))
+        }.opacity(step.enabled ? 1 : 0.5)
+          .padding(.horizontal, 10).padding(.vertical, 6)
+          .background(step.operation.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+      }
+    }
+  }
+  /// The tools in run order with the number of changes, totals and the cutting envelope.
+  private func toolTimeline(_ package: JobPackage) -> some View {
+    let names = Dictionary(package.summaries.map { ($0.toolNumber, $0.toolName) }, uniquingKeysWith: { a, _ in a })
+    return HStack(spacing: 8) {
+      ForEach(Array(package.toolSequence.enumerated()), id: \.offset) { i, number in
+        if i > 0 { Image(systemName: "arrow.right").foregroundStyle(.secondary) }
+        Chip(text: "T\(number)", symbol: "wrench.and.screwdriver", tint: .orange)
+          .help(names[number] ?? "T\(number)")
+      }
+      Divider().frame(height: 18)
+      Chip(text: "\(package.toolChanges) tool change\(package.toolChanges == 1 ? "" : "s")", symbol: "arrow.triangle.2.circlepath")
+      Chip(text: "\(number(package.cuttingMinutes,1)) min", symbol: "clock")
+      Chip(text: "\(package.files.count) file\(package.files.count == 1 ? "" : "s")", symbol: "doc")
+      explained(
+        "Cutting envelope X \(number(package.machiningBounds.minX,2))…\(number(package.machiningBounds.maxX,2)) · Y \(number(package.machiningBounds.minY,2))…\(number(package.machiningBounds.maxY,2)) mm. Use this full envelope when reviewing stock fit and controller probing coverage. The time estimate excludes travel, acceleration, probing and tool changes."
+      ) {
+        Chip(text: "Envelope", symbol: "viewfinder")
       }
     }
   }
