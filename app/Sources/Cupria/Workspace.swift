@@ -23,6 +23,8 @@ enum CanvasTool: String, CaseIterable {
     }
   }
 }
+/// Raw values are the visible names; toolpath operations use the same names as Job steps
+/// (`JobOperation.title`), so one operation has one name everywhere.
 enum Operation: String, CaseIterable, Identifiable {
   case isolation = "Isolation routing"
   case cutout = "Board cutout"
@@ -49,12 +51,21 @@ enum Operation: String, CaseIterable, Identifiable {
   case splitDrills = "Split drill tools"
   case convert = "Convert to geometry"
   var id: String { rawValue }
-  var symbol: String {
+  /// The Job operation this toolpath operation corresponds to, if any.
+  var job: JobOperation? {
     switch self {
-    case .isolation: return "circle.hexagongrid"
-    case .cutout: return "scissors"
-    case .pocket, .clearing: return "square.stack.3d.up"
-    case .millDrills, .splitDrills: return "scope"
+    case .isolation: .isolation
+    case .clearing: .clearing
+    case .millDrills: .holeMilling
+    case .cutout: .cutout
+    default: nil
+    }
+  }
+  var symbol: String {
+    if let job { return job.symbol }
+    switch self {
+    case .pocket: return "square.stack.3d.up"
+    case .splitDrills: return "scope"
     case .panel: return "square.grid.2x2"
     case .fiducials: return "viewfinder"
     case .rotate: return "rotate.right"
@@ -329,7 +340,7 @@ struct Activity: Identifiable {
     guard !urls.isEmpty, !busy else { return }
     if urls.contains(where: { ["cupria", "coppercam"].contains($0.pathExtension.lowercased()) }) {
       guard urls.count == 1 else {
-        fail(CAMError.invalid("Open één project tegelijk."))
+        fail(CAMError.invalid("Open one project at a time."))
         return
       }
       guard requestDiscard() else { return }
@@ -368,7 +379,7 @@ struct Activity: Identifiable {
       case "gbr": text = try Export.gerber(l)
       case "drl": text = try Export.excellon(l)
       default:
-        guard let code = l.gcode else { throw CAMError.invalid("Maak eerst een CNC-job.") }
+        guard let code = l.gcode else { throw CAMError.invalid("Generate a CNC job first.") }
         text = code
       }
       let p = NSSavePanel()
@@ -466,19 +477,19 @@ struct Activity: Identifiable {
         return [try CAM.panel(l, columns: cols, rows: rows, gap: gap, boundary: board)]
       case .fiducials: return [try CAM.fiducials(l, diameter: s.diameter, margin: s.margin)]
       case .splitDrills:
-        guard l.kind == .drill else { throw CAMError.invalid("Selecteer een boorlaag.") }
+        guard l.kind == .drill else { throw CAMError.invalid("Select a drill layer.") }
         return CAM.splitDrills(l)
       case .convert:
         if l.kind == .drill { return [try CAM.drillGeometry(l)] }
         return [Layer(name: l.name + " · Geometry", kind: .geometry, contours: l.contours)]
       case .follow:
         guard !l.follow.isEmpty else {
-          throw CAMError.invalid("Deze laag bevat geen originele Gerber-strookmiddellijnen.")
+          throw CAMError.invalid("This layer has no original Gerber stroke centrelines.")
         }
         return [Layer(name: l.name + " · Follow", kind: .toolpath, contours: l.follow)]
       case .buffer, .etch:
         guard l.contours.allSatisfy(\.closed) else {
-          throw CAMError.invalid("Offset vereist gesloten contouren.")
+          throw CAMError.invalid("Offsetting needs closed contours.")
         }
         return [
           Layer(
@@ -494,11 +505,11 @@ struct Activity: Identifiable {
         ]
       case .union, .subtract, .intersection, .punch:
         guard let other, other.id != l.id else {
-          throw CAMError.invalid("Selecteer een tweede laag.")
+          throw CAMError.invalid("Select a second layer.")
         }
         let b = other.kind == .drill ? try CAM.drillGeometry(other).contours : other.contours
         guard l.contours.allSatisfy(\.closed), b.allSatisfy(\.closed) else {
-          throw CAMError.invalid("Booleaanse bewerkingen vereisen gesloten contouren.")
+          throw CAMError.invalid("Boolean operations need closed contours.")
         }
         return [
           Layer(
@@ -508,7 +519,7 @@ struct Activity: Identifiable {
         ]
       case .simplify:
         guard tol.isFinite, tol > 0 else {
-          throw CAMError.invalid("Tolerantie moet positief zijn.")
+          throw CAMError.invalid("Tolerance must be positive.")
         }
         return [
           Layer(
@@ -520,7 +531,7 @@ struct Activity: Identifiable {
         let b = l.bounds
         let c = b.center
         guard [angle, factor, dx, dy].allSatisfy(\.isFinite), factor > 0 else {
-          throw CAMError.invalid("Ongeldige transformatieparameters.")
+          throw CAMError.invalid("Invalid transform parameters.")
         }
         var out = l.transformed(
           { p in
