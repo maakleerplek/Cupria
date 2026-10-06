@@ -88,7 +88,8 @@ struct WorkspaceView: View {
       ToolbarItemGroup(placement: .automatic) {
         Button("Controller", systemImage: "cube.transparent") { openWindow(id: "controller") }
           .help("View the CNC machine, stock and controller status")
-        Button("Fabrication",systemImage:"list.bullet.clipboard") {model.openFabrication()}.help("Guided PCB setup, tools, checks and job export")
+        Button("Fabrication", systemImage: "list.bullet.clipboard") { model.openFabrication() }
+          .help("Guided PCB setup, tools, checks and job export (⇧⌘P)")
         Button {
           model.openPanel()
         } label: {
@@ -98,7 +99,7 @@ struct WorkspaceView: View {
           model.save()
         } label: {
           Label("Save", systemImage: "square.and.arrow.down.on.square")
-        }
+        }.help("Save the project (⌘S)")
         Divider()
         Button {
           model.fit()
@@ -109,7 +110,7 @@ struct WorkspaceView: View {
           model.showInspector.toggle()
         } label: {
           Label("Inspector", systemImage: "sidebar.right")
-        }
+        }.help(model.showInspector ? "Hide the Inspector" : "Show the Inspector")
       }
     }
     .alert(
@@ -244,9 +245,11 @@ struct LayerSidebar: View {
               ).frame(width: 18)
               VStack(alignment: .leading, spacing: 4) {
                 Text(l.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                Text(l.kind.label.uppercased()).font(.system(size: 8, weight: .semibold)).tracking(
-                  0.8
-                ).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                  Text(l.kind.label.uppercased()).font(.system(size: 8, weight: .semibold))
+                    .tracking(0.8).foregroundStyle(.secondary)
+                  RoleTag(layer: l)
+                }
               }
               Spacer(minLength: 0)
               if l.locked {
@@ -261,6 +264,14 @@ struct LayerSidebar: View {
             }.padding(.vertical, 6).tag(l.id).id(l.id).contextMenu {
               Button(l.visible ? "Hide" : "Show") { model.toggleVisible(l.id) }
               Button(l.locked ? "Unlock" : "Lock") { model.toggleLock(l.id) }
+              Picker("Role", selection: roleBinding(l)) {
+                Text("Automatic (\(RoleTag.automatic(l).shortTitle))")
+                  .tag(nil as PCBRole?)
+                Divider()
+                ForEach(PCBRole.allCases, id: \.self) { r in
+                  Label(r.shortTitle, systemImage: r.symbol).tag(Optional(r))
+                }
+              }.pickerStyle(.menu).disabled(l.locked)
               Button("Duplicate") {
                 model.selected = l.id
                 model.duplicate()
@@ -275,50 +286,65 @@ struct LayerSidebar: View {
           .onChange(of: model.selected) { _, id in if let id { proxy.scrollTo(id) } }
       }
       Divider()
-      VStack(alignment: .leading, spacing: 12) {
-        Text("MANUFACTURING").font(.system(size: 10, weight: .semibold)).tracking(1.2)
-          .foregroundStyle(.secondary)
-        workflowButton("01", "Prepare artwork", "square.stack.3d.up") {
-          model.tool = .select
-          model.showCode = false
-          model.inspectorTab = 0
-        }
-        workflowButton(
-          "02", "Create toolpaths", "point.topleft.down.to.point.bottomright.curvepath"
-        ) {
-          model.operation = .isolation
-          model.showInspector = true
-          model.inspectorTab = 0
-        }
-        workflowButton("03", "Generate NC program", "chevron.left.forwardslash.chevron.right") {
-          model.inspectorTab = 1
-          model.showInspector = true
-        }
-        Divider()
-        Button {
-          model.showCatalogue = true
-        } label: {
-          Label("Workflow guide", systemImage: "book.closed").font(.system(size: 11))
-        }.buttonStyle(.plain).foregroundStyle(.secondary)
-      }.padding(18)
-      HStack {
-        Circle().fill(.orange).frame(width: 5, height: 5)
-        Text("DEVELOPMENT PREVIEW").font(.system(size: 8, weight: .medium)).tracking(0.9)
-      }.foregroundStyle(.secondary).padding(.horizontal, 18).padding(.bottom, 16)
+      MakePCBButton(model: model).padding(14)
     }.background(.regularMaterial)
   }
-  func workflowButton(_ n: String, _ title: String, _ icon: String, action: @escaping () -> Void)
-    -> some View
-  {
-    Button(action: action) {
-      HStack(spacing: 9) {
-        Text(n).font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(
-          .tertiary)
-        Image(systemName: icon).frame(width: 18).foregroundStyle(.secondary)
-        Text(title).font(.system(size: 11))
-        Spacer()
-      }
-    }.buttonStyle(.plain).disabled(model.busy || (n == "03" && model.layer == nil))
+  func roleBinding(_ l: Layer) -> Binding<PCBRole?> {
+    Binding(
+      get: { l.pcbRole },
+      set: { role in
+        model.selected = l.id
+        model.update { $0.pcbRole = role }
+      })
+  }
+}
+
+/// The layer's PCB role (set or inferred) as a small coloured tag.
+struct RoleTag: View {
+  let layer: Layer
+  static func automatic(_ l: Layer) -> PCBRole {
+    var l = l
+    l.pcbRole = nil
+    return PCBRole.inferred(for: l)
+  }
+  var body: some View {
+    let role = PCBRole.inferred(for: layer)
+    HStack(spacing: 3) {
+      Image(systemName: role.symbol)
+      Text(role.shortTitle).lineLimit(1)
+    }
+    .font(.system(size: 8.5, weight: .medium)).foregroundStyle(role.tint)
+    .padding(.horizontal, 5).padding(.vertical, 1.5)
+    .background(role.tint.opacity(0.14), in: Capsule())
+    .help("PCB role: \(role.rawValue) · \(layer.pcbRole == nil ? "detected" : "set manually"). Right-click to change.")
+    .accessibilityLabel("PCB role \(role.rawValue)")
+  }
+}
+
+/// The single entry point into the Fabrication flow, with the job's readiness.
+struct MakePCBButton: View {
+  @ObservedObject var model: Workspace
+  var body: some View {
+    let issues = JobPreflight.evaluate(model.project)
+    let state: StepState =
+      model.project.fabrication == nil
+      ? .idle
+      : issues.contains(where: \.blocking)
+        ? .blocked
+        : !issues.isEmpty ? .warning : model.project.jobSteps?.isEmpty == false ? .done : .idle
+    Button {
+      model.openFabrication()
+    } label: {
+      HStack(spacing: 8) {
+        Image(systemName: "list.bullet.clipboard")
+        Text("Make PCB").fontWeight(.semibold)
+        Spacer(minLength: 0)
+        StatusBadge(state: state).padding(3).background(.background.opacity(0.85), in: Circle())
+      }.padding(.vertical, 6).padding(.horizontal, 4)
+    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.busy)
+      .help(
+        "Set up the machine, tools and job, then export G-code (⇧⌘P)"
+          + (issues.isEmpty ? "" : "\n" + issues.map { "• " + $0.message }.joined(separator: "\n")))
   }
 }
 extension LayerKind {
@@ -326,7 +352,7 @@ extension LayerKind {
     switch self {
     case .copper: return "square.3.layers.3d.top.filled"
     case .drill: return "circle.dotted"
-    case .geometry: return "vector.square"
+    case .geometry: return "square.on.circle"
     case .toolpath: return "point.topleft.down.to.point.bottomright.curvepath"
     case .cnc: return "chevron.left.forwardslash.chevron.right"
     }
