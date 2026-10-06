@@ -2,22 +2,24 @@
 
 ## Resultaten
 
+De suites zijn opnieuw uitgevoerd na de bugfixronde van dezelfde dag (issues #36–#93, gemerged tot en met PR #99, commit `c06dedd`). De JSON-bestanden bevatten die laatste run.
+
 | Controle | Resultaat | Bewijs |
 |---|---|---|
-| Bestaande regressiesuite op main | 128/128 checkfuncties geslaagd | Aanleiding voor gerichte uitbreiding, geen nieuwe fout in de bestaande suite |
-| Uitgebreide debug-suite | 133/133 geslaagd | [JSON](../audit/validation-2026-10-06/debug.json) |
-| Geoptimaliseerde release-suite | 133/133 geslaagd | [JSON](../audit/validation-2026-10-06/release.json) |
-| Afzonderlijke AddressSanitizer-build | 133/133 geslaagd; geen ASan-foutmeldingen | [JSON](../audit/validation-2026-10-06/address-sanitizer.json) |
+| Bestaande regressiesuite op main (vóór deze ronde) | 128/128 checkfuncties geslaagd | Aanleiding voor gerichte uitbreiding, geen nieuwe fout in de bestaande suite |
+| Uitgebreide debug-suite | 165/165 geslaagd (was 133 vóór de bugfixronde) | [JSON](../audit/validation-2026-10-06/debug.json) |
+| Geoptimaliseerde release-suite | 165/165 geslaagd | [JSON](../audit/validation-2026-10-06/release.json) |
+| Afzonderlijke AddressSanitizer-build | 165/165 geslaagd; geen ASan-foutmeldingen | [JSON](../audit/validation-2026-10-06/address-sanitizer.json) |
 | Native SceneKit-updatepad | 9/9 geslaagd | [JSON](../audit/validation-2026-10-06/scene.json) |
 | Perspectief/boven/vooraanzicht | Gerenderd met het productie-machinemodel | `scripts/render-machine-preview.sh` |
-| Native app | Debug- en releasebuild geslaagd | Swift 6 / macOS ARM64 |
-| Distributiearchief | Uitgepakt, ad-hoc signature geldig, executable identiek aan de gebouwde `.app` | SHA256 hieronder |
+| Native app | Debugbuild geslaagd na de bugfixronde; releasebuild van de app (`app/build-app.sh`) alleen in de eerste ronde | Swift 6 / macOS ARM64 |
+| Distributiearchief | Uitgepakt, ad-hoc signature geldig, executable identiek aan de gebouwde `.app` (eerste ronde, commit `eaac56f`; niet opnieuw verpakt na de bugfixronde) | SHA256 hieronder |
 | XCTest | Niet uitgevoerd | Alleen Command Line Tools geselecteerd; standalone runner gebruikt dezelfde testfuncties |
-| Interactieve GUI | Niet uitgevoerd in deze ronde | Native bedieningstool meldt herhaaldelijk dat de Mac vergrendeld is; ontgrendeling gevraagd |
+| Interactieve GUI | Niet uitgevoerd, ook niet voor de gewijzigde invoervelden, undo en controllerweergave | Eerste ronde: native bedieningstool meldde dat de Mac vergrendeld was. Bugfixronde: niet geprobeerd |
 | Fysieke CNC / controllerfirmware | Niet uitgevoerd | TCP-loopback en USB-pseudo-terminal; geen machine aangesloten of bewogen |
 | GitHub Actions | Uitgeschakeld | Alle builds en checks lokaal |
 
-Eén van de 133 functies schrijft alleen referentiefixtures wanneer de optionele exportvariabele is ingesteld. De andere 132 controleren gedrag. De 9 SceneKit-checks zijn aanvullende componenttests, geen muis-/toetsenbordtest van de volledige SwiftUI-interface. AddressSanitizer heeft de uitgevoerde paden gecontroleerd; dit bewijst geen afwezigheid van alle mogelijke geheugenfouten.
+Eén van de 165 functies schrijft alleen referentiefixtures wanneer de optionele exportvariabele is ingesteld. De andere 164 controleren gedrag. De 9 SceneKit-checks zijn aanvullende componenttests, geen muis-/toetsenbordtest van de volledige SwiftUI-interface. AddressSanitizer heeft de uitgevoerde paden gecontroleerd; dit bewijst geen afwezigheid van alle mogelijke geheugenfouten.
 
 Getest distributiearchief `Cupria-macOS-arm64.zip`:
 
@@ -36,9 +38,41 @@ De executable in de ZIP is vergeleken met de ondertekende executable in `Cupria.
 
 De bestaande cancellation-test gebruikt nu een asynchrone gate in plaats van een geblokkeerde semaphore in een Task. Dit behoudt de controle dat daadwerkelijk werk stopt wanneer de Task wordt geannuleerd.
 
+## Bugfixronde: issues #36–#93
+
+Er stonden geen open issues. Een gerichte codereview van parsers, CAM/NC-uitvoer, controller, planner, controles en workspace leverde 32 bevestigde bugs op. Elk werd als issue geregistreerd en afzonderlijk hersteld met een eigen PR en regressietest. Alle 32 zijn gesloten.
+
+**Machinering en NC-uitvoer**
+- [#75](https://github.com/Tom-Michiels/Cupria/issues/75) Hole milling sneed de buitenste ring eerst, waardoor een los plugje vrijkwam. Padvolgorde respecteert nu: ingesloten banen vóór de omsluitende.
+- [#52](https://github.com/Tom-Michiels/Cupria/issues/52) Een getransformeerde of gepaneliseerde boor-NC-laag werd een freesbaan die gaten op 2× diameter freesde. Ze wordt nu weer een boorlaag.
+- [#55](https://github.com/Tom-Michiels/Cupria/issues/55) Floating-point-afronding gaf een dubbele pass op einddiepte (bv. −2,1 mm / 0,3 mm).
+- [#56](https://github.com/Tom-Michiels/Cupria/issues/56) LinuxCNC: `G43 Hn` na elke `M6` voor de lengtecorrectie.
+- [#54](https://github.com/Tom-Michiels/Cupria/issues/54) Houdtabs konden op afgeronde hoeken vallen; ze staan nu volledig op rechte randen.
+- [#53](https://github.com/Tom-Michiels/Cupria/issues/53) Per laag paneliseren gebruikt de gedeelde bordsteek, zodat koper en contour in register blijven.
+- [#86](https://github.com/Tom-Michiels/Cupria/issues/86) Concentrisch pocketen liet een bereikbare middenstrook staan. [#84](https://github.com/Tom-Michiels/Cupria/issues/84) Restbewerking gebruikte kleinere frezen niet op de restanten.
+- [#76](https://github.com/Tom-Michiels/Cupria/issues/76) Tijdschatting telt nu ook de invoerbewegingen (boren was ~7× te laag).
+- [#85](https://github.com/Tom-Michiels/Cupria/issues/85) De planner plande gaten dubbel na "Split drill tools".
+
+**Import en export**
+- [#36](https://github.com/Tom-Michiels/Cupria/issues/36) Excellon LZ/TZ was omgekeerd (posities 10–1000× fout). [#40](https://github.com/Tom-Michiels/Cupria/issues/40) Gereedschapsdefinities met F/S vóór C.
+- [#38](https://github.com/Tom-Michiels/Cupria/issues/38) Wijzerzin Gerber-regio's, [#39](https://github.com/Tom-Michiels/Cupria/issues/39) contouren met aperture van breedte 0.
+- [#37](https://github.com/Tom-Michiels/Cupria/issues/37) DXF met CRLF, [#42](https://github.com/Tom-Michiels/Cupria/issues/42) compacte SVG-puntenlijsten, [#80](https://github.com/Tom-Michiels/Cupria/issues/80) SVG-export/import-verschuiving.
+- [#45](https://github.com/Tom-Michiels/Cupria/issues/45) Raster-, PDF- en QR-artwork stond ondersteboven; [#63](https://github.com/Tom-Michiels/Cupria/issues/63) kleine PDF-pagina's werden verkleind.
+- G-code-import: [#77](https://github.com/Tom-Michiels/Cupria/issues/77) boorprogramma's, [#78](https://github.com/Tom-Michiels/Cupria/issues/78) volle cirkels zonder eindpunt, [#79](https://github.com/Tom-Michiels/Cupria/issues/79) onschadelijke codes (G4, G40, G49, G80, G28), [#93](https://github.com/Tom-Michiels/Cupria/issues/93) boordiameter per actief gereedschap.
+- [#41](https://github.com/Tom-Michiels/Cupria/issues/41) Foutieve getallen in Gerber/Excellon/DXF gaven een crash in plaats van een foutmelding.
+
+**Interface, controller en controles**
+- [#46](https://github.com/Tom-Michiels/Cupria/issues/46) Getalvelden volgden de systeemlocale: op een Nederlandse Mac werd "−0.08" opgeslagen als −8 mm. Velden aanvaarden nu "." én "," als decimaalteken.
+- [#47](https://github.com/Tom-Michiels/Cupria/issues/47) Onderste zeefdruk/soldeermasker werd als onderkoper herkend.
+- [#48](https://github.com/Tom-Michiels/Cupria/issues/48) Undo per toetsaanslag bij namen, [#49](https://github.com/Tom-Michiels/Cupria/issues/49) plaatsing opslaan wiste de freesbaanoverlay, [#50](https://github.com/Tom-Michiels/Cupria/issues/50) stockvelden wisten de bedregistratie, [#87](https://github.com/Tom-Michiels/Cupria/issues/87) "Set origin" was kwadratisch in het aantal punten.
+- [#51](https://github.com/Tom-Michiels/Cupria/issues/51) Het Smoothieware-antwoord `echo: echo` werd niet herkend (formaat afgeleid uit de firmwarebron, niet op een echte Carvera bevestigd).
+- [#83](https://github.com/Tom-Michiels/Cupria/issues/83) De randafstandscontrole gebruikte de ruwe contour en faalde altijd bij Gerber-outlines.
+
+Wijzigingen in SwiftUI-bindingen (#46, #48, #49, #50, #87) zijn gecompileerd en waar mogelijk via kernlogica getest, maar niet interactief bediend.
+
 ## Geteste gebieden
 
-De volledige bestaande suite draait opnieuw: Gerber/Excellon en interchange, polygonbewerkingen, isolatie, clearing/restbewerking, boorgaten en sleuven, volgorde-optimalisatie, contouren en tabs, registratie/panelen, hoogtecompensatie, gereedschapstoewijzing, stock-afhankelijke dieptes, preflight, verschillende postprocessors, projectserialisatie en integriteit van geëxporteerde jobpakketten. De Carvera Air-sensorfixture doorloopt plannen, NC-generatie, export, opnieuw openen en checksumcontrole.
+De volledige suite draait opnieuw: Gerber/Excellon en interchange (inclusief G-code-boorprogramma's en SVG-roundtrip), polygonbewerkingen, isolatie, clearing/restbewerking, boorgaten en sleuven, volgorde-optimalisatie, contouren en tabs, registratie/panelen, hoogtecompensatie, gereedschapstoewijzing, stock-afhankelijke dieptes, preflight, verschillende postprocessors, projectserialisatie en integriteit van geëxporteerde jobpakketten. De Carvera Air-sensorfixture doorloopt plannen, NC-generatie, export, opnieuw openen en checksumcontrole.
 
 Toegevoegd voor de controller: ieder mogelijk splitpunt van een statusframe; gewijzigde payload-/CRC-bytes en herstel; 100.000 deterministische ruisbytes met begrensde decoderbuffers; acht seconden time-out terwijl de peer nog ongerelateerde tekst terugstuurt; USB-vrijgave tijdens deinitialisatie. Bestaande tests controleren TCP tekst/framing, USB 115200, direct opnieuw verbinden, wisselen van protocol, verbroken sockets, inchconversie en gescheiden machine-/werkcoördinaten.
 
