@@ -20,6 +20,9 @@ public enum PCBPlanner {
       throw CAMError.invalid("Add an end mill for the outline in Tools.")
     }
     var steps = [JobStep(name:"Isolate \(layer.name)",layerID:layer.id,toolID:engraver.id,operation:.isolation,depth:-0.1)]
+    var clearing = JobStep(name:"Clear copper inside board",layerID:layer.id,toolID:cutter.id,operation:.clearing,depth:-0.1)
+    var options = JobOptions(); options.boundaryLayerID = outlines[0].id; clearing.options = options
+    steps.append(clearing)
     let drillSources = p.layers.filter { PCBRole.inferred(for:$0) == .drills }
     for source in drillSources {
       for group in CAM.splitDrills(source) {

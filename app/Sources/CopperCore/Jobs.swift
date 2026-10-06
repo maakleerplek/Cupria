@@ -64,7 +64,12 @@ public enum JobBuilder {
       var path:Layer
       switch step.operation {
       case .isolation: path=try CAM.isolation(layer,settings:s)
-      case .clearing: path=try CAM.pocket(layer,settings:s,clearCopper:true)
+      case .clearing:
+        let outlines = project.layers.filter { PCBRole.inferred(for:$0) == .outline }
+        guard let outline = project.layers.first(where: { $0.id == options.boundaryLayerID }) ?? (outlines.count == 1 ? outlines.first : nil) else {
+          throw CAMError.invalid("Copper clearing needs one Board outline role or an explicit boundary in the step settings.")
+        }
+        path=try CopperClearing.paths(copper:layer,outline:outline,settings:s)
       case .drilling:
         guard tool.kind == .drill else { throw CAMError.invalid("Assign a drill to drilling operations.") };path=layer
       case .holeMilling: path=try CAM.millDrills(layer,settings:s)
