@@ -69,6 +69,7 @@ struct ControllerView: View {
   @State private var showPaths = true
   @State private var resetCamera = 0
   @State private var package: JobPackage?
+  @State private var packageInput: Project?
   @State private var samples: [Point] = []
   @State private var sample = 0.0
   @State private var task: Task<JobPackage, Error>?
@@ -119,11 +120,14 @@ struct ControllerView: View {
         cancelBuild()
       }
       .onChange(of: model.geometryRevision) { _, _ in
+        placement = setup.machineScene ?? .preset(for: setup.machine)
+        // Saving placement or registration changes the project but not its toolpaths.
+        guard model.project.toolpathInput != packageInput else { return }
         cancelBuild()
         package = nil
+        packageInput = nil
         samples = []
         sample = 0
-        placement = setup.machineScene ?? .preset(for: setup.machine)
       }
       .onChange(of: setup.machine.id) { _, _ in
         session.disconnect()
@@ -423,7 +427,8 @@ struct ControllerView: View {
     error = ""
     let token = buildToken
     let snapshot = model.project
-    let revision = model.geometryRevision
+    let input = snapshot.toolpathInput
+    packageInput = input
     let s = setup
     let worker = Task.detached(priority: .userInitiated) {
       try JobBuilder.build(project: snapshot, setup: s, steps: snapshot.jobSteps ?? [])
@@ -432,7 +437,7 @@ struct ControllerView: View {
     Task { @MainActor in
       do {
         let result = try await worker.value
-        guard token == buildToken, revision == model.geometryRevision else { return }
+        guard token == buildToken, input == model.project.toolpathInput else { return }
         package = result
         samples = Array(
           result.paths.lazy.flatMap { $0.contours }.flatMap { $0.points }.prefix(50_000))

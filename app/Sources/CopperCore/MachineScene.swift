@@ -65,3 +65,13 @@ public struct MachineSceneSetup: Codable, Equatable, Sendable {
     Position3(stockX + point.x, stockY + point.y, stockBaseZ + thickness + z)
   }
 }
+
+extension Project {
+  /// The project without its 3D machine placement, which only positions the preview and never
+  /// changes generated toolpaths. Equal values mean a built job overlay is still current.
+  public var toolpathInput: Project {
+    var p = self
+    p.fabrication?.machineScene = nil
+    return p
+  }
+}
