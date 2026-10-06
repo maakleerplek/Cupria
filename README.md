@@ -8,7 +8,7 @@
 
 ## Download and build
 
-[Download the Apple Silicon preview](https://github.com/Tom-Michiels/Cupria/releases/tag/v0.3.0-preview). Requires macOS 14 or newer. Unzip and open **Cupria.app**. The build is locally ad-hoc signed, not notarized. Docker, Python and Qt are not required to run the app.
+[Download the Apple Silicon preview](https://github.com/Tom-Michiels/Cupria/releases/tag/v0.4.0-preview). Requires macOS 14 or newer. Unzip and open **Cupria.app**. The build is locally ad-hoc signed, not notarized. Docker, Python and Qt are not required to run the app.
 
 Build on macOS with Swift 6 and Apple Command Line Tools or Xcode:
 
@@ -27,7 +27,7 @@ Open **Fabrication → Start with Carvera Air PCB setup**, verify PCB roles and 
 
 ## Workflow
 
-**Machine controller (source build):** open **Controller** or ⇧⌘M for a rotatable 3D CNC/stock/toolpath view, saved stock placement, and read-only Carvera status over TCP or USB. Both Smoothie text and Makera framed status are supported; reported inches are normalized to millimetres. Live positions require explicit bed registration. See [community-controller research and instructions](docs/COMMUNITY-CONTROLLER-NL.md). This schematic view does not implement collision or material-removal simulation; the v0.3 download predates this feature.
+**Machine controller:** open **Controller** or ⇧⌘M for a rotatable 3D CNC/stock/toolpath view, saved stock placement, and read-only Carvera status over TCP or USB. Both Smoothie text and Makera framed status are supported; reported inches are normalized to millimetres. Live positions require explicit bed registration. See [community-controller research and instructions](docs/COMMUNITY-CONTROLLER-NL.md). This schematic view does not implement collision or material-removal simulation. Included since v0.4.
 
 1. Open a Gerber, Excellon, supported SVG/DXF file, or use the example board.
 2. Select a layer and choose **Prepare → Isolation routing → Create toolpaths**.
@@ -37,7 +37,7 @@ Open **Fabrication → Start with Carvera Air PCB setup**, verify PCB roles and 
 
 The app includes layer visibility/locking, undo/redo, drawing, grid snapping, measurement, isolation, rectangular cutout with tabs, pocketing, copper clearing, hole milling, panelization, booleans, transforms and basic interchange exports. See [usage instructions](app/LEESMIJ.txt) and the [feature matrix](audit/features-user-stories.csv).
 
-For the new multi-tool flow, open **Fabrication** (⇧⌘P): **Setup → Tools → Job → Checks → Artwork → Export**. The workspace adds persistent machine/tool settings, ordered operations, geometric checks and a reproducible controller handoff. See [the ten-improvement plan](docs/IMPLEMENTATION-PLAN.md), [workflow review](docs/WORKFLOW-REVIEW.md) and [Makera setup](docs/MAKERA-WORKFLOW.md). The v0.3 preview includes the Air workflow and subsequent usability improvements.
+For the new multi-tool flow, open **Fabrication** (⇧⌘P): **Setup → Tools → Job → Checks → Artwork → Export**. The workspace adds persistent machine/tool settings, ordered operations, geometric checks and a reproducible controller handoff. See [the ten-improvement plan](docs/IMPLEMENTATION-PLAN.md), [workflow review](docs/WORKFLOW-REVIEW.md) and [Makera setup](docs/MAKERA-WORKFLOW.md). The v0.4 preview includes the Air workflow, the usability improvements, the controller view and the fixes from issues #36–#93.
 
 ## Evidence and limits
 

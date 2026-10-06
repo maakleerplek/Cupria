@@ -12,8 +12,8 @@ De suites zijn opnieuw uitgevoerd na de bugfixronde van dezelfde dag (issues #36
 | Afzonderlijke AddressSanitizer-build | 165/165 geslaagd; geen ASan-foutmeldingen | [JSON](../audit/validation-2026-10-06/address-sanitizer.json) |
 | Native SceneKit-updatepad | 9/9 geslaagd | [JSON](../audit/validation-2026-10-06/scene.json) |
 | Perspectief/boven/vooraanzicht | Gerenderd met het productie-machinemodel | `scripts/render-machine-preview.sh` |
-| Native app | Debugbuild geslaagd na de bugfixronde; releasebuild van de app (`app/build-app.sh`) alleen in de eerste ronde | Swift 6 / macOS ARM64 |
-| Distributiearchief | Uitgepakt, ad-hoc signature geldig, executable identiek aan de gebouwde `.app` (eerste ronde, commit `eaac56f`; niet opnieuw verpakt na de bugfixronde) | SHA256 hieronder |
+| Native app | Debug- en releasebuild geslaagd na de bugfixronde (versie 0.4.0) | Swift 6 / macOS ARM64 |
+| Distributiearchief | Opnieuw verpakt voor v0.4.0-preview; uitgepakt, ad-hoc signature geldig, executable identiek aan de gebouwde `.app`; app start en sluit af | SHA256 hieronder |
 | XCTest | Niet uitgevoerd | Alleen Command Line Tools geselecteerd; standalone runner gebruikt dezelfde testfuncties |
 | Interactieve GUI | Niet uitgevoerd, ook niet voor de gewijzigde invoervelden, undo en controllerweergave | Eerste ronde: native bedieningstool meldde dat de Mac vergrendeld was. Bugfixronde: niet geprobeerd |
 | Fysieke CNC / controllerfirmware | Niet uitgevoerd | TCP-loopback en USB-pseudo-terminal; geen machine aangesloten of bewogen |
@@ -21,11 +21,13 @@ De suites zijn opnieuw uitgevoerd na de bugfixronde van dezelfde dag (issues #36
 
 Eén van de 165 functies schrijft alleen referentiefixtures wanneer de optionele exportvariabele is ingesteld. De andere 164 controleren gedrag. De 9 SceneKit-checks zijn aanvullende componenttests, geen muis-/toetsenbordtest van de volledige SwiftUI-interface. AddressSanitizer heeft de uitgevoerde paden gecontroleerd; dit bewijst geen afwezigheid van alle mogelijke geheugenfouten.
 
-Getest distributiearchief `Cupria-macOS-arm64.zip`:
+Getest distributiearchief `Cupria-macOS-arm64.zip` (v0.4.0-preview):
 
 ```text
-8e2e2803232b39822db4d5bb5358d00e37b86c600c182ef79b600d0af3f31f63
+70dd29f1ee639a120c24a663cb955d34b8736899bff40028e27f289f482e3eb7
 ```
+
+Het archief van de eerste ronde (vóór de bugfixronde) had `8e2e2803232b39822db4d5bb5358d00e37b86c600c182ef79b600d0af3f31f63`.
 
 De executable in de ZIP is vergeleken met de ondertekende executable in `Cupria.app`. De ruwe Swift-build wijkt door de latere bundle-ondertekening af en is daarvoor geen geschikte bytevergelijking.
 
