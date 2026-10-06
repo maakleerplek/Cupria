@@ -1,6 +1,14 @@
 import Foundation
 
 public enum ToolLibrary {
+  public static func supports(_ tool:Cutter, operation:JobOperation) -> Bool {
+    switch operation {
+    case .drilling: tool.kind == .drill
+    case .cutout,.holeMilling: tool.kind == .endMill
+    case .isolation,.clearing: tool.kind == .endMill || tool.kind == .vBit
+    case .preparedPaths: tool.kind != .drill
+    }
+  }
   /// Refresh recognized cutters without breaking job references or removing custom tools.
   public static func applyingMakeraPCB(to setup: FabricationSetup) throws -> FabricationSetup {
     var next = setup

@@ -129,6 +129,12 @@ struct FabricationView: View {
         selectedLayer = model.selected ?? model.project.layers.first?.id
         selectedTool = setup.tools.first?.id
       }
+      .onChange(of: chosenOperation) { _, operation in
+        if !setup.tools.contains(where: { $0.id == selectedTool && ToolLibrary.supports($0,operation:operation) }) {
+          selectedTool = setup.tools.first(where: { ToolLibrary.supports($0,operation:operation) })?.id
+        }
+        cutDepth = [.drilling,.holeMilling,.cutout].contains(operation) ? -(setup.thickness+0.1) : -0.1
+      }
       .onChange(of: selectedLayer) { _, _ in invalidateFindings() }
       .onChange(of: drillLayer) { _, _ in invalidateFindings() }
       .onChange(of: outlineLayer) { _, _ in invalidateFindings() }
@@ -344,6 +350,10 @@ struct FabricationView: View {
               }
             }), depth: cutDepth
         ) {
+          guard !steps.contains(where: { $0.toolID == tool.id }) else {
+            message = "This cutter is assigned to a job step. Reassign or remove that step before deleting its tool."
+            return
+          }
           changeSetup { $0.tools.removeAll { $0.id == tool.id } }
         }
       }
@@ -364,9 +374,13 @@ struct FabricationView: View {
           }
           Picker("Tool", selection: $selectedTool) {
             Text("Choose tool…").tag(nil as UUID?)
-            ForEach(setup.tools) { Text("T\($0.number) · \($0.name)").tag(Optional($0.id)) }
+            ForEach(setup.tools.filter { ToolLibrary.supports($0,operation:chosenOperation) }) { Text("T\($0.number) · \($0.name)").tag(Optional($0.id)) }
           }
-          field("Cut depth", $cutDepth)
+          field("Final cut depth", $cutDepth)
+          if let tool = setup.tools.first(where: { $0.id == selectedTool }), let width = try? tool.effectiveDiameter(depth:cutDepth) {
+            Text("Effective width \(number(width,3)) mm · \(tool.rpm) rpm · XY \(number(tool.feed,0)) mm/min · plunge \(number(tool.plunge,0)) mm/min · \(number(tool.stepDown,3)) mm per depth pass")
+              .font(.caption).foregroundStyle(.secondary)
+          }
           HStack {
             Button("Add step") {
               guard let l = selected, let tool = setup.tools.first(where: { $0.id == selectedTool })
@@ -402,7 +416,7 @@ struct FabricationView: View {
               ForEach(model.project.layers) { Text($0.name).tag($0.id) }
             }
             Picker("Cutter", selection: stepValue(step, \.toolID)) {
-              ForEach(setup.tools) { Text("T\($0.number) · \($0.name)").tag($0.id) }
+              ForEach(setup.tools.filter { ToolLibrary.supports($0,operation:step.operation) }) { Text("T\($0.number) · \($0.name)").tag($0.id) }
             }
             field("Cut depth", stepValue(step, \.depth))
             Toggle("Include in job", isOn: stepValue(step, \.enabled))
