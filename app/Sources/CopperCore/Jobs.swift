@@ -162,9 +162,12 @@ public enum JobBuilder {
         path, settings: s, heightMap: project.heightMap, preserveOrder: step.operation == .cutout)
       let header =
         "(Step \(index+1): \(safeComment(step.name)))\n(T\(tool.number): \(safeComment(tool.name)))\n"
+      // Stock LinuxCNC applies the tool length offset only with G43.
+      let offset = setup.machine.id == "linuxcnc" ? "\nG43 H\(tool.number)" : ""
       let singleChange =
         setup.machine.change == .separateFiles
-        ? "" : "G21\nG90\nG17\nG94\nG54\nG0 Z\(number(s.safeZ))\nM5\nM6 T\(tool.number)\n"
+        ? ""
+        : "G21\nG90\nG17\nG94\nG54\nG0 Z\(number(s.safeZ))\nM5\nM6 T\(tool.number)\(offset)\n"
       files.append(
         NCFile(
           name: String(format: "%02d_T%d.nc", index + 1, tool.number),
@@ -172,6 +175,7 @@ public enum JobBuilder {
       combined.append(header)
       if lastTool != tool.number {
         combined += ["G0 Z\(number(s.safeZ))", "M5", "M6 T\(tool.number)"]
+        if setup.machine.id == "linuxcnc" { combined.append("G43 H\(tool.number)") }
         lastTool = tool.number
       }
       combined += nc.gcode!.components(separatedBy: "\n").filter { $0 != "M2" && !$0.isEmpty }
