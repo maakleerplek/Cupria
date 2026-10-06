@@ -1221,6 +1221,44 @@ final class CoreTests: XCTestCase {
       FileManager.default.fileExists(atPath: url.appendingPathComponent("SETUP.txt").path))
     XCTAssertThrowsError(try JobExport.write(job, project: p, setup: setup, steps: steps, to: url))
   }
+  func testLinuxCNCAppliesToolLengthOffsetAfterEveryM6() throws {
+    var project = Project()
+    let copper = try board()
+    let holes = try ExcellonParser.parse(drill)
+    project.layers = [copper, holes]
+    var setup = FabricationSetup()
+    setup.machine = .linuxCNC
+    setup.origin = Point(5, 5)
+    let steps = [
+      JobStep(
+        name: "Isolation", layerID: copper.id, toolID: setup.tools[0].id,
+        operation: .isolation, depth: -0.08),
+      JobStep(
+        name: "Drilling", layerID: holes.id, toolID: setup.tools[2].id,
+        operation: .drilling, depth: -1.7),
+    ]
+    project.fabrication = setup
+    project.jobSteps = steps
+    let linux = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(linux.files.count, 3)
+    for file in linux.files {
+      let lines = file.code.components(separatedBy: "\n")
+      let changes = lines.indices.filter { lines[$0].hasPrefix("M6 T") }
+      XCTAssertGreaterThan(changes.count, 0)
+      for i in changes {
+        let n = lines[i].dropFirst("M6 T".count)
+        XCTAssertEqual(lines[i + 1], "G43 H\(n)")
+      }
+      XCTAssertEqual(lines.filter { $0.hasPrefix("G43") }.count, changes.count)
+    }
+    let combined = linux.files[0].code.components(separatedBy: "\n")
+    XCTAssertEqual(combined.filter { $0.hasPrefix("M6 T") }.count, 2)
+    for target in [MachineProfile.generic, .carvera, .air] {
+      setup.machine = target
+      let other = try JobBuilder.build(project: project, setup: setup, steps: steps)
+      XCTAssertTrue(other.files.allSatisfy { !$0.code.contains("G43") })
+    }
+  }
   func testCompleteMakeraJobSequenceAndMappedExport() throws {
     var project = Project()
     let copper = try board()

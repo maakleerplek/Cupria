@@ -30,6 +30,10 @@ public enum ControllerHandoff {
             : "Carvera ATC uses the assigned magazine numbers. Confirm the loaded slots and tool calibration."
       )
     }
+    if setup.machine.id == "linuxcnc" {
+      instructions.append(
+        "Each M6 is followed by G43 Hn, so the tool length offset comes from the LinuxCNC tool table.")
+    }
     instructions.append(
       setup.machine.change == .separateFiles
         ? "Load the numbered files one at a time in order; change and calibrate each cutter between files."
