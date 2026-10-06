@@ -91,21 +91,32 @@ struct ControllerView: View {
             Divider()
             placementPanel
             Divider()
-            GroupBox("Controller handoff") {
-              VStack(alignment: .leading, spacing: 10) {
-                Text(
-                  "Connect here to inspect status and position. Upload, probing, tool changes and running jobs stay in Carvera Controller."
-                )
-                Button("Open Community Controller…") { launchCommunityController() }
-                Link(
-                  "Download & documentation",
-                  destination: URL(
-                    string: "https://carvera-community.gitbook.io/docs/controller/where-to-get")!)
-                Button("Fabrication & export…") {
+            GroupBox {
+              HStack(spacing: 8) {
+                handoffButton(
+                  "Open Community Controller…", short: "Controller", symbol: "arrow.up.forward.app"
+                ) { launchCommunityController() }
+                handoffButton(
+                  "Fabrication & export…", short: "Fabrication", symbol: "square.and.arrow.up"
+                ) {
                   model.openFabrication()
                   openWindow(id: "main")
                 }
-              }.font(.caption).padding(6)
+                Link(
+                  destination: URL(
+                    string: "https://carvera-community.gitbook.io/docs/controller/where-to-get")!
+                ) {
+                  handoffLabel("Download & documentation", short: "Docs", symbol: "book")
+                }.buttonStyle(.bordered)
+                  .help("Download & documentation").accessibilityLabel("Download & documentation")
+              }.frame(maxWidth: .infinity).padding(4)
+            } label: {
+              HStack(spacing: 6) {
+                Text("Controller handoff")
+                InfoButton(
+                  "Connect here to inspect status and position. Upload, probing, tool changes and running jobs stay in Carvera Controller."
+                )
+              }
             }
           }.padding(18)
         }.frame(minWidth: 295, idealWidth: 325, maxWidth: 370).background(.regularMaterial)
@@ -172,11 +183,7 @@ struct ControllerView: View {
     let position = session.active ? livePosition : offline
     return VStack(spacing: 0) {
       HStack {
-        Label(
-          session.active ? (fresh ? "LIVE STATUS" : "WAITING FOR STATUS") : "OFFLINE PREVIEW",
-          systemImage: session.active ? "antenna.radiowaves.left.and.right" : "cube"
-        )
-        .font(.caption.bold()).foregroundStyle(session.active && fresh ? .green : .secondary)
+        connectionPill(fresh: fresh)
         Spacer()
         Picker("View", selection: $camera) {
           ForEach(MachineCamera.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -205,9 +212,9 @@ struct ControllerView: View {
       }
       VStack(alignment: .leading, spacing: 10) {
         HStack {
-          Toggle("Enclosure", isOn: $enclosure)
-          Toggle("Spindle", isOn: $toolVisible)
-          Toggle("Toolpaths", isOn: $showPaths)
+          IconToggle("Enclosure", symbol: "shippingbox", isOn: $enclosure)
+          IconToggle("Spindle", symbol: "fanblades", isOn: $toolVisible)
+          IconToggle("Toolpaths", symbol: "scribble.variable", isOn: $showPaths)
           Spacer()
           if task != nil {
             ProgressView().controlSize(.small)
@@ -216,7 +223,7 @@ struct ControllerView: View {
             Button("Build toolpath overlay") { build() }.disabled(
               (model.project.jobSteps ?? []).isEmpty)
           }
-        }.toggleStyle(.checkbox)
+        }
         if !samples.isEmpty && !session.active {
           HStack {
             Text("Inspect path").font(.caption)
@@ -254,53 +261,81 @@ struct ControllerView: View {
             "Large job: inspection uses the first 50,000 points; the overlay is limited to 100,000 segments."
           ).font(.caption).foregroundStyle(.secondary)
         }
-        Text(
-          "Drag to orbit · scroll to zoom. Schematic machine; toolpaths are shown at the PCB surface. This view does not simulate cutting depths, rapid moves or collisions."
-        )
-        .font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 6) {
+          Image(systemName: "hand.draw").imageScale(.small)
+          Text("Drag to orbit · scroll to zoom")
+          InfoButton(
+            "Drag to orbit · scroll to zoom. Schematic machine; toolpaths are shown at the PCB surface. This view does not simulate cutting depths, rapid moves or collisions."
+          )
+        }.font(.caption).foregroundStyle(.secondary)
       }.font(.callout).padding(14).background(.bar)
     }
   }
   private var connectionPanel: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Label("Connection", systemImage: "cable.connector").font(.headline)
+      HStack {
+        Label("Connection", systemImage: "cable.connector").font(.headline)
+        Spacer()
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+          connectionPill(
+            fresh: session.updated.map { timeline.date.timeIntervalSince($0) < 2.5 } ?? false)
+        }
+      }
       Picker("Transport", selection: $transport) {
         Text("Network").tag("Network")
         Text("USB").tag("USB")
       }.pickerStyle(.segmented).disabled(session.active)
       if transport == "Network" {
-        TextField("Machine IP or hostname", text: $host).textFieldStyle(.roundedBorder).disabled(
-          session.active)
+        HStack(spacing: 6) {
+          TextField("Machine IP or hostname", text: $host).textFieldStyle(.roundedBorder)
+            .disabled(session.active)
+          InfoButton(
+            "Same network as the Air, or connected to its Wi-Fi access point. Enter its address from Carvera Controller."
+          )
+        }
         HStack {
           Text("TCP port")
           TextField("2222", text: $port).frame(width: 75).disabled(session.active)
         }
-        Text(
-          "Same network as the Air, or connected to its Wi-Fi access point. Enter its address from Carvera Controller."
-        ).font(.caption).foregroundStyle(.secondary)
       } else {
         Picker("USB device", selection: $usb) {
           Text("Choose device…").tag("")
           ForEach(devices, id: \.self) { Text(URL(fileURLWithPath: $0).lastPathComponent).tag($0) }
         }.disabled(session.active)
-        Button("Refresh USB devices") { refreshUSB() }.disabled(session.active)
-        Text("115200 baud · 8 data bits · no parity · 1 stop bit").font(.caption).foregroundStyle(
-          .secondary)
+        Button {
+          refreshUSB()
+        } label: {
+          Label("Refresh USB devices", systemImage: "arrow.clockwise")
+        }.disabled(session.active)
+        Label("115200 baud · 8N1", systemImage: "cable.connector.horizontal")
+          .font(.caption).foregroundStyle(.secondary)
+          .help("115200 baud · 8 data bits · no parity · 1 stop bit")
+          .accessibilityLabel("115200 baud, 8 data bits, no parity, 1 stop bit")
       }
       HStack {
         if session.active {
-          Button("Disconnect") { session.disconnect() }
+          Button {
+            session.disconnect()
+          } label: {
+            Label("Disconnect", systemImage: "bolt.slash")
+          }
         } else {
-          Button("Connect for status") { connect() }.buttonStyle(.borderedProminent).disabled(
-            !makera)
+          Button {
+            connect()
+          } label: {
+            Label("Connect for status", systemImage: "bolt.horizontal")
+          }.buttonStyle(.borderedProminent).disabled(!makera)
         }
+        if !makera {
+          InfoButton(
+            "Native telemetry currently supports Carvera / Carvera Air. The machine preview works for all profiles."
+          )
+        }
+        Spacer()
+        InfoButton(
+          "Disconnect other controller apps before connecting. Cupria sends status queries only.")
       }
       Text(session.message).font(.callout).textSelection(.enabled)
-      if !makera {
-        Text(
-          "Native telemetry currently supports Carvera / Carvera Air. The machine preview works for all profiles."
-        ).font(.caption).foregroundStyle(.secondary)
-      }
       if let status = session.status {
         VStack(alignment: .leading, spacing: 6) {
           Text(session.wire?.rawValue ?? "").font(.caption).foregroundStyle(.secondary)
@@ -315,9 +350,31 @@ struct ControllerView: View {
           }.font(.caption.monospacedDigit())
         }.padding(10).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
       }
-      Text("Disconnect other controller apps before connecting. Cupria sends status queries only.")
-        .font(.caption).foregroundStyle(.secondary)
     }
+  }
+  /// Connection state as a coloured capsule: Live (green), Connecting (orange), Offline (grey).
+  private func connectionPill(fresh: Bool) -> some View {
+    let (text, symbol, tint): (String, String, Color) =
+      session.active
+      ? (fresh
+        ? ("Live", "antenna.radiowaves.left.and.right", .green)
+        : ("Connecting", "arrow.triangle.2.circlepath", .orange))
+      : ("Offline", "cube", .secondary)
+    return Chip(text: text, symbol: symbol, tint: tint)
+      .help(session.message).accessibilityElement(children: .ignore)
+      .accessibilityLabel("Connection: \(text)")
+  }
+  private func handoffLabel(_ title: String, short: String, symbol: String) -> some View {
+    VStack(spacing: 3) {
+      Image(systemName: symbol).font(.title3).frame(height: 22)
+      Text(short).font(.caption2).lineLimit(1)
+    }.frame(maxWidth: .infinity).padding(.vertical, 2)
+  }
+  private func handoffButton(
+    _ title: String, short: String, symbol: String, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) { handoffLabel(title, short: short, symbol: symbol) }
+      .buttonStyle(.bordered).help(title).accessibilityLabel(title)
   }
   private func coordinates(_ label: String, _ p: Position3) -> some View {
     VStack(alignment: .leading, spacing: 3) {
@@ -329,15 +386,22 @@ struct ControllerView: View {
   }
   private var placementPanel: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Label("Place stock on the bed", systemImage: "move.3d").font(.headline)
+      HStack {
+        Label("Place stock on the bed", systemImage: "move.3d").font(.headline)
+        Spacer()
+        InfoButton(
+          "Stock XY is measured from the bed’s front-left corner. These settings affect the preview only; exported artwork offsets stay in Fabrication."
+        )
+      }
       field("Stock X · mm", $placement.stockX)
       field("Stock Y · mm", $placement.stockY)
       field("Wasteboard height · mm", $placement.stockBaseZ)
       field("Z travel · mm", $placement.travelZ)
-      Text(
-        "Stock XY is measured from the bed’s front-left corner. These settings affect the preview only; exported artwork offsets stay in Fabrication."
-      ).font(.caption).foregroundStyle(.secondary)
-      Button("Save placement") { savePlacement() }
+      Button {
+        savePlacement()
+      } label: {
+        Label("Save placement", systemImage: "square.and.arrow.down")
+      }
       if placement.registeredMachineID == setup.machine.id, let status = session.status {
         Button("Align stock to reported work zero") {
           do {
@@ -352,9 +416,12 @@ struct ControllerView: View {
       }
       DisclosureGroup("Register live machine coordinates") {
         VStack(alignment: .leading, spacing: 10) {
-          Text(
-            "Enter the machine coordinates of the bed’s front-left top surface. Use your measured setup; machine zero is not work zero."
-          ).font(.caption)
+          HStack(spacing: 6) {
+            Text("Bed front-left top surface").font(.caption).foregroundStyle(.secondary)
+            InfoButton(
+              "Enter the machine coordinates of the bed’s front-left top surface. Use your measured setup; machine zero is not work zero."
+            )
+          }
           field("Bed origin X · mm", $placement.bedOrigin.x, clearsRegistration: true)
           field("Bed origin Y · mm", $placement.bedOrigin.y, clearsRegistration: true)
           field("Bed origin Z · mm", $placement.bedOrigin.z, clearsRegistration: true)
@@ -464,5 +531,29 @@ struct ControllerView: View {
       _, error in
       if let error { Task { @MainActor in self.error = error.localizedDescription } }
     }
+  }
+}
+
+/// A compact SF Symbol toggle, highlighted when on; the name lives in the tooltip and accessibility label.
+private struct IconToggle: View {
+  let title: String
+  let symbol: String
+  @Binding var isOn: Bool
+  init(_ title: String, symbol: String, isOn: Binding<Bool>) {
+    self.title = title
+    self.symbol = symbol
+    _isOn = isOn
+  }
+  var body: some View {
+    Button {
+      isOn.toggle()
+    } label: {
+      Image(systemName: symbol).frame(width: 30, height: 24)
+        .foregroundStyle(isOn ? Color.white : Color.secondary)
+        .background(isOn ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
+    }
+    .buttonStyle(.plain).help(title).accessibilityLabel(title)
+    .accessibilityValue(isOn ? "On" : "Off").accessibilityAddTraits(.isToggle)
   }
 }
