@@ -41,6 +41,11 @@ struct FabricationView: View {
     "shippingbox", "wrench.and.screwdriver", "list.number", "checkmark.shield", "square.on.circle",
     "square.and.arrow.up",
   ]
+  init(model: Workspace, initialPage: Int = 0, initialPackage: JobPackage? = nil) {
+    self.model = model
+    _page = State(initialValue: initialPage)
+    _package = State(initialValue: initialPackage)
+  }
   private var setup: FabricationSetup { model.project.fabrication ?? FabricationSetup() }
   private var steps: [JobStep] { model.project.jobSteps ?? [] }
   private var preflight: [PreflightIssue] { JobPreflight.evaluate(model.project) }

@@ -10,6 +10,9 @@ import SwiftUI
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.setActivationPolicy(.regular)
     NSApp.activate(ignoringOtherApps: true)
+    if let folder = Snapshot.folder(in: CommandLine.arguments) {
+      Task { @MainActor in await Snapshot.run(to: folder) }
+    }
   }
 }
 @main struct CupriaApp: App {
@@ -25,6 +28,7 @@ import SwiftUI
         .frame(minWidth: 1130, minHeight: 720)
         .onAppear {
           delegate.workspace = model
+          guard Snapshot.folder(in: CommandLine.arguments) == nil else { return }
           let paths = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
           if !paths.isEmpty { model.importFiles(paths.map { URL(fileURLWithPath: $0) }) }
         }

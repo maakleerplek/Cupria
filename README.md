@@ -59,6 +59,8 @@ Missing or incomplete: aperture blocks and macro strokes, advanced SVG/DXF, full
 ./scripts/check-local.sh /tmp/cupria-test-results.json
 # Native 3D component checks and off-screen renders:
 ./scripts/render-machine-preview.sh /tmp/cupria-scenes
+# Off-screen renders of the workspace, Fabrication pages and controller:
+./scripts/render-gui-snapshots.sh /tmp/cupria-gui
 ```
 
 The standalone runner executes the same test functions using a small assertion adapter; this host has Command Line Tools, without XCTest. All new validation runs locally. GitHub Actions is disabled at repository level at the owner’s request; no hosted CI is used. Core/build checks do not establish GUI or hardware coverage.
