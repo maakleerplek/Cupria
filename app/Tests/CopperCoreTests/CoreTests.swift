@@ -2142,7 +2142,10 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(ops.last, .cutout)
     let job = try JobBuilder.build(
       project: planned, setup: try XCTUnwrap(planned.fabrication), steps: steps)
-    XCTAssertGreaterThan(job.files.count, 1)
+    // The Air default is one program with M6 tool changes.
+    XCTAssertEqual(job.files.map(\.name), ["00_complete_job.nc"])
+    XCTAssertGreaterThan(job.toolChanges, 0)
+    XCTAssertEqual(job.summaries.count, steps.filter(\.enabled).count)
     XCTAssertGreaterThan(job.cuttingMinutes, 1)
   }
   func testAirSensorFixtureEndToEnd() throws {
