@@ -516,7 +516,9 @@ struct Activity: Identifiable {
             contours: l.contours.map { Geometry.simplified($0, tolerance: tol) })
         ]
       default:
-        let c = l.bounds.center
+        // Bounds walk every point; compute them once, not per transformed point.
+        let b = l.bounds
+        let c = b.center
         guard [angle, factor, dx, dy].allSatisfy(\.isFinite), factor > 0 else {
           throw CAMError.invalid("Ongeldige transformatieparameters.")
         }
@@ -531,7 +533,7 @@ struct Activity: Identifiable {
             case .mirrorX: return Point(2 * c.x - p.x, p.y)
             case .mirrorY: return Point(p.x, 2 * c.y - p.y)
             case .scale: return Point(c.x + (p.x - c.x) * factor, c.y + (p.y - c.y) * factor)
-            case .origin: return Point(p.x - l.bounds.minX, p.y - l.bounds.minY)
+            case .origin: return Point(p.x - b.minX, p.y - b.minY)
             default: return Point(p.x + dx, p.y + dy)
             }
           }, scaleDiameter: op == .scale ? factor : 1)
