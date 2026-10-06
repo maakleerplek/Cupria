@@ -1440,7 +1440,7 @@ final class CoreTests {
   }
   func testOrderingUsesNearestClosedVertexAndNeverWorsensTravel() {
     let path = Contour([Point(100, 100), Point(1, 1), Point(100, 0)])
-    let other = Contour([Point(5, 5), Point(6, 5)], closed: false)
+    let other = Contour([Point(5, 10), Point(6, 10)], closed: false)
     let input = [other, path]
     let ordered = PathOrdering.optimized(input)
     XCTAssertEqual(ordered[0].points[0], Point(1, 1))
@@ -1448,6 +1448,29 @@ final class CoreTests {
     XCTAssertEqual(
       ordered.reduce(0) { $0 + $1.length }, input.reduce(0) { $0 + $1.length }, accuracy: 1e-8)
     XCTAssertEqual(PathOrdering.optimized(input, budget: 0), input)
+  }
+  func testHoleMillingCutsFromTheCentreOutward() throws {
+    var s = Machining()
+    s.diameter = 0.8
+    s.depth = -1.8
+    s.stepDown = 0.6
+    let holes = Layer(
+      name: "holes", kind: .drill,
+      drills: [Drill(Point(10, 10), diameter: 3), Drill(Point(2, 2), diameter: 3.2)])
+    let milled = try CAM.millDrills(holes, settings: s)
+    let ordered = PathOrdering.optimized(milled.contours)
+    XCTAssertEqual(ordered.count, milled.contours.count)
+    // Every path is cut only after all paths that lie inside it.
+    for (i, outer) in ordered.enumerated() where outer.closed {
+      for inner in ordered[(i + 1)...] where abs(inner.signedArea) < abs(outer.signedArea) {
+        XCTAssertFalse(Geometry.contains(inner.points[0], in: [outer]))
+      }
+    }
+    let code = try XCTUnwrap(CAM.gcode(milled, settings: s).gcode)
+    let entries = code.components(separatedBy: "\n").filter { $0.hasPrefix("G0 X") }
+    let first = try XCTUnwrap(entries.first)
+    // The first entry is a hole centre, not a point on an outer ring.
+    XCTAssertTrue(first == "G0 X2.0000 Y2.0000" || first == "G0 X10.0000 Y10.0000")
   }
   func testDrillRoutingRetainsDuplicateHolesAndReducesTravel() {
     let drills = [
@@ -1955,6 +1978,7 @@ let tests:[(String,() throws->Void)] = [
 ("testClearingSweptAreaStaysInsideNonrectangularBoard", { try suite.testClearingSweptAreaStaysInsideNonrectangularBoard() }),
 ("testInternalCutoutsPrecedeOuterRelease", { try suite.testInternalCutoutsPrecedeOuterRelease() }),
 ("testOrderingUsesNearestClosedVertexAndNeverWorsensTravel", { suite.testOrderingUsesNearestClosedVertexAndNeverWorsensTravel() }),
+("testHoleMillingCutsFromTheCentreOutward", { try suite.testHoleMillingCutsFromTheCentreOutward() }),
 ("testDrillRoutingRetainsDuplicateHolesAndReducesTravel", { suite.testDrillRoutingRetainsDuplicateHolesAndReducesTravel() }),
 ("testHeightMapDecodeCannotCreateInvalidInterpolationGrid", { try suite.testHeightMapDecodeCannotCreateInvalidInterpolationGrid() }),
 ("testHugePeckDrillingIsRejectedBeforeAllocatingNC", { try suite.testHugePeckDrillingIsRejectedBeforeAllocatingNC() }),
