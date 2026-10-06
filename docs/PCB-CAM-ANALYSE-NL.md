@@ -66,3 +66,21 @@ Gerenderd met `scripts/render-gui-snapshots.sh` (voorbeeldbord, Carvera Air-rece
 Niet nu: rechtstreeks verzenden naar de machine (de controller blijft bewust alleen-lezen), toolpath-simulatie met materiaalverwijdering, Simple/Expert-modi.
 
 Elk idee is een GitHub-issue (#104–#115) en wordt afzonderlijk geïmplementeerd en met een render gecontroleerd.
+
+## 5. Resultaat (oktober 2026)
+
+Alle twaalf ideeën zijn geïmplementeerd (#104–#115), samen met de off-screen snapshotmodus (#102) en een rijker voorbeeldbord (#131). Renders van `scripts/render-gui-snapshots.sh` met het voorbeeld “LED badge” en een gepland Carvera Air-recept:
+
+| Werkruimte | Bord & rollen |
+|---|---|
+| ![Werkruimte](images/gui-2026-10/workspace.png) | ![Board](images/gui-2026-10/fabrication-1.png) |
+
+| Frezen | Job |
+|---|---|
+| ![Frezen](images/gui-2026-10/fabrication-2.png) | ![Job](images/gui-2026-10/fabrication-3.png) |
+
+| Export: één programma met gereedschapswissels | Controller |
+|---|---|
+| ![Export](images/gui-2026-10/fabrication-6.png) | ![Controller](images/gui-2026-10/controller.png) |
+
+De 3D-machineweergave van de controller rendert niet in deze off-screen modus (Metal); `scripts/render-machine-preview.sh` toont die apart. De renders zijn geen interactieve GUI-test, en de NC-uitvoer is niet op een machine gefreesd.
