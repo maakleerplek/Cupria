@@ -1,0 +1,78 @@
+{
+  "controllerLeveling" : true,
+  "machine" : {
+    "change" : "manualM6",
+    "controllerLeveling" : true,
+    "height" : 200,
+    "id" : "carvera-air",
+    "maxFeed" : 2000,
+    "maxRPM" : 12000,
+    "name" : "Makera Carvera Air",
+    "slots" : 6,
+    "source" : "https:\/\/wiki.makera.com\/en\/Air\/Manual\/Air-LED-Light",
+    "width" : 300
+  },
+  "notes" : "",
+  "origin" : {
+    "x" : 3,
+    "y" : 3
+  },
+  "preferHoleMilling" : true,
+  "stockHeight" : 100,
+  "stockWidth" : 150,
+  "thickness" : 1.6,
+  "tools" : [
+    {
+      "angle" : 30,
+      "diameter" : 0.2,
+      "feed" : 500,
+      "id" : "55BBCC0C-620E-459C-BBF9-E8BD066CB2D2",
+      "kind" : "vBit",
+      "name" : "30° V-bit · 0.2 mm tip",
+      "number" : 2,
+      "plunge" : 200,
+      "rpm" : 12000,
+      "source" : "https:\/\/wiki.makera.com\/en\/speeds-and-feeds",
+      "stepDown" : 0.1
+    },
+    {
+      "angle" : 30,
+      "diameter" : 0.8,
+      "feed" : 500,
+      "id" : "FF76553A-3A01-47B5-AAC2-C9D417F790AD",
+      "kind" : "endMill",
+      "name" : "0.8 mm corn bit",
+      "number" : 3,
+      "plunge" : 300,
+      "rpm" : 12000,
+      "source" : "https:\/\/wiki.makera.com\/en\/speeds-and-feeds",
+      "stepDown" : 0.3
+    },
+    {
+      "angle" : 30,
+      "diameter" : 0.8,
+      "feed" : 1000,
+      "id" : "643043AF-1B32-4853-ABB9-E54A17A6E31D",
+      "kind" : "drill",
+      "name" : "0.8 mm drill",
+      "number" : 4,
+      "plunge" : 200,
+      "rpm" : 10000,
+      "source" : "https:\/\/wiki.makera.com\/en\/speeds-and-feeds",
+      "stepDown" : 0.5
+    },
+    {
+      "angle" : 30,
+      "diameter" : 0.3,
+      "feed" : 400,
+      "id" : "AE8424D2-D0D7-455F-BC8E-D85F53D62B0E",
+      "kind" : "maskRemover",
+      "name" : "0.3 mm mask remover",
+      "number" : 5,
+      "plunge" : 200,
+      "rpm" : 6000,
+      "source" : "https:\/\/wiki.makera.com\/en\/speeds-and-feeds",
+      "stepDown" : 0.2
+    }
+  ]
+}

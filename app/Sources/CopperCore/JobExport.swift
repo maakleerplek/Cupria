@@ -6,7 +6,10 @@ public enum JobExport {
     _ package: JobPackage, project: Project, setup: FabricationSetup, steps: [JobStep],
     to directory: URL
   ) throws {
-    guard try package.sourceFingerprint == JobIntegrity.fingerprint(project:project,setup:setup,steps:steps) else {
+    guard
+      try package.sourceFingerprint
+        == JobIntegrity.fingerprint(project: project, setup: setup, steps: steps)
+    else {
       throw CAMError.invalid("This job was built from an older setup. Rebuild before exporting.")
     }
     guard !FileManager.default.fileExists(atPath: directory.path) else {
@@ -32,7 +35,7 @@ public enum JobExport {
         to: directory.appendingPathComponent("machine-and-tools.json"), options: .atomic)
       try encoder.encode(steps).write(
         to: directory.appendingPathComponent("job-steps.json"), options: .atomic)
-      try JobIntegrity.writeManifest(in:directory,source:package.sourceFingerprint)
+      try JobIntegrity.writeManifest(in: directory, source: package.sourceFingerprint)
       try JobIntegrity.verify(directory)
     } catch {
       try? FileManager.default.removeItem(at: directory)
@@ -51,7 +54,8 @@ public enum JobExport {
       "Controller leveling: \(setup.controllerLeveling ? "YES":"NO")",
       "Baked height map: \(project.heightMap == nil ? "NO":"YES")",
       "Cutting-time estimate: \(number(package.cuttingMinutes,1)) min (excludes acceleration, travel, probing and tool changes)",
-      "", setup.machine.change == .separateFiles
+      "",
+      setup.machine.change == .separateFiles
         ? "Run the numbered NC files in order, changing/calibrating the cutter between files."
         : "Run 00_complete_job.nc OR the individual step files, never both. The combined file includes M6 tool changes.",
       "", "ORDERED OPERATIONS",
@@ -70,7 +74,9 @@ public enum JobExport {
     }
     lines +=
       ["", "CONTROLLER HANDOFF"]
-      + ControllerHandoff.instructions(setup:setup,project:project).enumerated().map { "\($0.offset+1). \($0.element)" }
+      + ControllerHandoff.instructions(setup: setup, project: project).enumerated().map {
+        "\($0.offset+1). \($0.element)"
+      }
     lines += [
       "", "REVIEW BEFORE RUNNING",
       "Inspect paths, stock and clamps, set work coordinates, calibrate each tool and verify the controller preview. This package has not been physically machined.",

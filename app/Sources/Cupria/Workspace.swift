@@ -118,15 +118,21 @@ struct Activity: Identifiable {
   @Published var showCatalogue = false
   @Published var showFabrication = false
   func openFabrication() {
-    if project.fabrication == nil {checkpoint();project.fabrication=FabricationSetup()}
-    showFabrication=true
+    if project.fabrication == nil {
+      checkpoint()
+      project.fabrication = FabricationSetup()
+    }
+    showFabrication = true
   }
   @Published var busy = false
-  private var geometryTask: Task<[Layer],Error>?
+  private var geometryTask: Task<[Layer], Error>?
   private var processingToken = UUID()
   func cancelProcessing() {
     guard geometryTask != nil else { return }
-    geometryTask?.cancel(); geometryTask=nil;processingToken=UUID();busy=false
+    geometryTask?.cancel()
+    geometryTask = nil
+    processingToken = UUID()
+    busy = false
     log("Calculation cancelled")
   }
   @Published var errorMessage: String?
@@ -397,21 +403,30 @@ struct Activity: Identifiable {
   }
   func perform(_ work: @escaping @Sendable () throws -> [Layer]) {
     guard !busy else { return }
-    let snapshot=project, token=UUID();processingToken=token;busy=true
-    let task=Task.detached(priority:.userInitiated) { try work() };geometryTask=task
+    let snapshot = project
+    let token = UUID()
+    processingToken = token
+    busy = true
+    let task = Task.detached(priority: .userInitiated) { try work() }
+    geometryTask = task
     Task {
       do {
-        let result=try await task.value
+        let result = try await task.value
         guard token == processingToken else { return }
-        guard project == snapshot,!task.isCancelled else { throw CAMError.invalid("Project changed during calculation. Run the operation again.") }
-        guard !result.isEmpty else { throw CAMError.invalid("This operation produced no geometry.") }
+        guard project == snapshot, !task.isCancelled else {
+          throw CAMError.invalid("Project changed during calculation. Run the operation again.")
+        }
+        guard !result.isEmpty else {
+          throw CAMError.invalid("This operation produced no geometry.")
+        }
         add(result)
       } catch {
         guard token == processingToken else { return }
         if !(error is CancellationError) { fail(error) }
       }
       guard token == processingToken else { return }
-      busy=false;geometryTask=nil
+      busy = false
+      geometryTask = nil
     }
   }
   func runOperation() {

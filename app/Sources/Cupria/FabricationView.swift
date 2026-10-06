@@ -19,8 +19,8 @@ struct FabricationView: View {
   @State private var outlineLayer: UUID?
   @State private var rules = DFMRuleSet()
   @State private var working = false
-  @State private var jobTask: Task<JobPackage,Error>?
-  @State private var checkTask: Task<[DFMFinding],Error>?
+  @State private var jobTask: Task<JobPackage, Error>?
+  @State private var checkTask: Task<[DFMFinding], Error>?
   @State private var workToken = UUID()
   @State private var message = ""
   @State private var columns = 2
@@ -71,7 +71,9 @@ struct FabricationView: View {
             }.buttonStyle(.plain)
               .accessibilityLabel("\(pages[i]), step \(i+1)")
               .accessibilityValue(page == i ? "Current step" : "")
-              .keyboardShortcut(KeyEquivalent(Character(String(i+1))),modifiers:[.command,.option])
+              .keyboardShortcut(
+                KeyEquivalent(Character(String(i + 1))), modifiers: [.command, .option]
+              )
               .background(
                 page == i ? Color.orange.opacity(0.18) : .clear,
                 in: RoundedRectangle(cornerRadius: 9))
@@ -86,21 +88,26 @@ struct FabricationView: View {
             if page == 0 || page == 2 || page == 5 {
               if !preflight.isEmpty {
                 GroupBox("Job readiness · select a finding to fix it") {
-                  VStack(alignment:.leading,spacing:8) {
+                  VStack(alignment: .leading, spacing: 8) {
                     ForEach(preflight) { finding in
-                      Button { page = finding.page } label: {
-                        Label(finding.message,systemImage:finding.blocking ? "exclamationmark.circle" : "info.circle")
-                          .foregroundStyle(finding.blocking ? Color.red : Color.secondary)
-                          .multilineTextAlignment(.leading)
+                      Button {
+                        page = finding.page
+                      } label: {
+                        Label(
+                          finding.message,
+                          systemImage: finding.blocking ? "exclamationmark.circle" : "info.circle"
+                        )
+                        .foregroundStyle(finding.blocking ? Color.red : Color.secondary)
+                        .multilineTextAlignment(.leading)
                       }.buttonStyle(.plain)
                     }
-                  }.frame(maxWidth:.infinity,alignment:.leading).padding(8)
+                  }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
                 }
               }
             }
             if page == 0 || page == 2 || page == 5 {
               DisclosureGroup("Stock and toolpath preview") {
-                FabricationPreview(project:model.project,package:package)
+                FabricationPreview(project: model.project, package: package)
               }
             }
             switch page {
@@ -111,7 +118,8 @@ struct FabricationView: View {
             case 4: artworkPage
             default: exportPage
             }
-          }.padding(24).frame(maxWidth: .infinity, alignment: .leading).disabled(working || model.busy)
+          }.padding(24).frame(maxWidth: .infinity, alignment: .leading).disabled(
+            working || model.busy)
         }
       }
       Divider()
@@ -138,10 +146,14 @@ struct FabricationView: View {
         selectedTool = setup.tools.first?.id
       }
       .onChange(of: chosenOperation) { _, operation in
-        if !setup.tools.contains(where: { $0.id == selectedTool && ToolLibrary.supports($0,operation:operation) }) {
-          selectedTool = setup.tools.first(where: { ToolLibrary.supports($0,operation:operation) })?.id
+        if !setup.tools.contains(where: {
+          $0.id == selectedTool && ToolLibrary.supports($0, operation: operation)
+        }) {
+          selectedTool =
+            setup.tools.first(where: { ToolLibrary.supports($0, operation: operation) })?.id
         }
-        cutDepth = [.drilling,.holeMilling,.cutout].contains(operation) ? -(setup.thickness+0.1) : -0.1
+        cutDepth =
+          [.drilling, .holeMilling, .cutout].contains(operation) ? -(setup.thickness + 0.1) : -0.1
       }
       .onChange(of: selectedLayer) { _, _ in invalidateFindings() }
       .onChange(of: drillLayer) { _, _ in invalidateFindings() }
@@ -211,7 +223,8 @@ struct FabricationView: View {
       Button("Start with Carvera Air PCB setup") {
         model.checkpoint()
         model.project = AirRecipe.apply(to: model.project)
-        message = "Air setup: 150 × 100 mm stock, 5 mm retract, controller leveling, 0.1 mm engraving. Verify stock thickness and loaded cutters."
+        message =
+          "Air setup: 150 × 100 mm stock, 5 mm retract, controller leveling, 0.1 mm engraving. Verify stock thickness and loaded cutters."
       }.buttonStyle(.borderedProminent)
       Picker(
         "Machine profile",
@@ -228,10 +241,18 @@ struct FabricationView: View {
       ) { ForEach(MachineProfile.presets) { p in Text(p.name).tag(p.id) } }
       DisclosureGroup("PCB layer roles · check before planning") {
         ForEach(artworkLayers) { layer in
-          Picker(layer.name, selection: Binding(get: { PCBRole.inferred(for: layer) }, set: { role in
-            guard let i = model.project.layers.firstIndex(where: { $0.id == layer.id }) else { return }
-            model.checkpoint(); model.project.layers[i].pcbRole = role
-          })) {
+          Picker(
+            layer.name,
+            selection: Binding(
+              get: { PCBRole.inferred(for: layer) },
+              set: { role in
+                guard let i = model.project.layers.firstIndex(where: { $0.id == layer.id }) else {
+                  return
+                }
+                model.checkpoint()
+                model.project.layers[i].pcbRole = role
+              })
+          ) {
             ForEach(PCBRole.allCases, id: \.self) { Text($0.rawValue).tag($0) }
           }
         }
@@ -241,12 +262,18 @@ struct FabricationView: View {
           field("Stock width", setupValue(\.stockWidth))
           field("Stock height", setupValue(\.stockHeight))
           field("Thickness", setupValue(\.thickness))
-          field("Retract height", Binding(get: { model.project.machining.safeZ }, set: { value in
-            model.checkpoint()
-            model.project.machining.safeZ = value
-          }))
-          Text("Retract is measured above work zero. Set it above the board, measured surface and fixtures, within your machine’s Z travel.")
-            .font(.caption).foregroundStyle(.secondary)
+          field(
+            "Retract height",
+            Binding(
+              get: { model.project.machining.safeZ },
+              set: { value in
+                model.checkpoint()
+                model.project.machining.safeZ = value
+              }))
+          Text(
+            "Retract is measured above work zero. Set it above the board, measured surface and fixtures, within your machine’s Z travel."
+          )
+          .font(.caption).foregroundStyle(.secondary)
           field(
             "Board offset X",
             Binding(get: { setup.origin.x }, set: { v in changeSetup { $0.origin.x = v } }))
@@ -280,13 +307,26 @@ struct FabricationView: View {
           ) {
             Text("Separate files / GRBL").tag(ToolChangeMode.separateFiles)
             Text("Controller M6 · manual").tag(ToolChangeMode.manualM6)
-            Text("Controller M6 · automatic").tag(ToolChangeMode.automaticM6)
+            if setup.machine.id != "carvera-air" {
+              Text("Controller M6 · automatic").tag(ToolChangeMode.automaticM6)
+            }
           }
           Text(
             "These are configured job limits. Confirm them against your machine and firmware; M6 behavior belongs to the controller."
           ).font(.caption).foregroundStyle(.secondary)
         }.padding(8)
       }
+      Toggle(
+        "Prefer milling holes with existing end mills",
+        isOn: Binding(
+          get: { setup.preferHoleMilling ?? false },
+          set: { value in
+            changeSetup { $0.preferHoleMilling = value }
+          }))
+      Text(
+        "Air starts with the T2 engraver and T3 corn bit used in Makera’s example. Larger holes and slots can use T3; smaller holes still require a suitable cutter. Disable this preference to use matching drills first."
+      )
+      .font(.caption).foregroundStyle(.secondary)
       GroupBox("Surface leveling") {
         VStack(alignment: .leading, spacing: 10) {
           Toggle(
@@ -314,9 +354,11 @@ struct FabricationView: View {
       }
       if setup.machine.id.hasPrefix("carvera") {
         Label(
-          setup.machine.change == .manualM6
-            ? "Air: prepare collared tools and follow manual change prompts."
-            : "Carvera: load the assigned ATC magazine slots.", systemImage: "info.circle")
+          setup.machine.change == .separateFiles
+            ? "Change and calibrate tools between individual files."
+            : setup.machine.change == .manualM6
+              ? "Air: prepare collared tools and follow manual change prompts."
+              : "Carvera: load the assigned ATC magazine slots.", systemImage: "info.circle")
         Link(
           "Makera PCB setup guide",
           destination: URL(string: "https://wiki.makera.com/en/Air/Manual/Air-LED-Light")!)
@@ -359,7 +401,8 @@ struct FabricationView: View {
             }), depth: cutDepth
         ) {
           guard !steps.contains(where: { $0.toolID == tool.id }) else {
-            message = "This cutter is assigned to a job step. Reassign or remove that step before deleting its tool."
+            message =
+              "This cutter is assigned to a job step. Reassign or remove that step before deleting its tool."
             return
           }
           changeSetup { $0.tools.removeAll { $0.id == tool.id } }
@@ -382,12 +425,18 @@ struct FabricationView: View {
           }
           Picker("Tool", selection: $selectedTool) {
             Text("Choose tool…").tag(nil as UUID?)
-            ForEach(setup.tools.filter { ToolLibrary.supports($0,operation:chosenOperation) }) { Text("T\($0.number) · \($0.name)").tag(Optional($0.id)) }
+            ForEach(setup.tools.filter { ToolLibrary.supports($0, operation: chosenOperation) }) {
+              Text("T\($0.number) · \($0.name)").tag(Optional($0.id))
+            }
           }
           field("Final cut depth", $cutDepth)
-          if let tool = setup.tools.first(where: { $0.id == selectedTool }), let width = try? tool.effectiveDiameter(depth:cutDepth) {
-            Text("Effective width \(number(width,3)) mm · \(tool.rpm) rpm · XY \(number(tool.feed,0)) mm/min · plunge \(number(tool.plunge,0)) mm/min · \(number(tool.stepDown,3)) mm per depth pass")
-              .font(.caption).foregroundStyle(.secondary)
+          if let tool = setup.tools.first(where: { $0.id == selectedTool }),
+            let width = try? tool.effectiveDiameter(depth: cutDepth)
+          {
+            Text(
+              "Effective width \(number(width,3)) mm · \(tool.rpm) rpm · XY \(number(tool.feed,0)) mm/min · plunge \(number(tool.plunge,0)) mm/min · \(number(tool.stepDown,3)) mm per depth pass"
+            )
+            .font(.caption).foregroundStyle(.secondary)
           }
           HStack {
             Button("Add step") {
@@ -424,32 +473,51 @@ struct FabricationView: View {
               ForEach(model.project.layers) { Text($0.name).tag($0.id) }
             }
             Picker("Cutter", selection: stepValue(step, \.toolID)) {
-              ForEach(setup.tools.filter { ToolLibrary.supports($0,operation:step.operation) }) { Text("T\($0.number) · \($0.name)").tag($0.id) }
+              ForEach(setup.tools.filter { ToolLibrary.supports($0, operation: step.operation) }) {
+                Text("T\($0.number) · \($0.name)").tag($0.id)
+              }
             }
-            if [.drilling,.holeMilling,.cutout].contains(step.operation) {
-              Toggle("Follow stock thickness",isOn:Binding(get:{ step.throughAllowance != nil },set:{ enabled in
-                stepValue(step, \.throughAllowance).wrappedValue = enabled ? 0.1 : nil
-              }))
+            if [.drilling, .holeMilling, .cutout].contains(step.operation) {
+              Toggle(
+                "Follow stock thickness",
+                isOn: Binding(
+                  get: { step.throughAllowance != nil },
+                  set: { enabled in
+                    stepValue(step, \.throughAllowance).wrappedValue = enabled ? 0.1 : nil
+                  }))
             }
             if step.throughAllowance != nil {
-              field("Breakthrough", Binding(get:{ step.throughAllowance ?? 0.1 },set:{ value in
-                stepValue(step, \.throughAllowance).wrappedValue = value
-              }))
-              Text("Final Z: \(number((try? step.resolvedDepth(setup)) ?? step.depth,3)) mm · follows measured stock thickness")
-                .font(.caption).foregroundStyle(.secondary)
-            } else { field("Final cut depth", stepValue(step, \.depth)) }
+              field(
+                "Breakthrough",
+                Binding(
+                  get: { step.throughAllowance ?? 0.1 },
+                  set: { value in
+                    stepValue(step, \.throughAllowance).wrappedValue = value
+                  }))
+              Text(
+                "Final Z: \(number((try? step.resolvedDepth(setup)) ?? step.depth,3)) mm · follows measured stock thickness"
+              )
+              .font(.caption).foregroundStyle(.secondary)
+            } else {
+              field("Final cut depth", stepValue(step, \.depth))
+            }
             Toggle("Include in job", isOn: stepValue(step, \.enabled))
             DisclosureGroup("Passes, overlap and holding tabs") {
-              Stepper("Isolation passes: \(step.options?.passes ?? 2)", value: optionValue(step, \.passes), in:1...100)
+              Stepper(
+                "Isolation passes: \(step.options?.passes ?? 2)",
+                value: optionValue(step, \.passes), in: 1...100)
               field("Overlap (0–0.99)", optionValue(step, \.overlap), unit: "fraction")
               if step.operation == .clearing {
                 layerPicker("Board boundary", optionValue(step, \.boundaryLayerID))
               }
               if step.operation == .cutout {
                 field("Outline allowance", optionValue(step, \.outlineMargin))
-                Stepper("Holding tabs: \(step.options?.tabs ?? 4)", value:optionValue(step, \.tabs), in:0...20)
+                Stepper(
+                  "Holding tabs: \(step.options?.tabs ?? 4)", value: optionValue(step, \.tabs),
+                  in: 0...20)
                 field("Tab width", optionValue(step, \.tabWidth))
-                Text("Zero allowance cuts to the design size. Tabs are full-height bridges.").font(.caption)
+                Text("Zero allowance cuts to the design size. Tabs are full-height bridges.").font(
+                  .caption)
               }
             }
           }
@@ -619,17 +687,26 @@ struct FabricationView: View {
         Button("Export job folder…") { exportJob() }.disabled(package == nil || working)
       }
       GroupBox("Controller handoff") {
-        VStack(alignment:.leading,spacing:10) {
-          ForEach(Array(ControllerHandoff.instructions(setup:setup,project:model.project).enumerated()),id: \.offset) { index,text in
-            Label(text,systemImage:"\(index+1).circle").fixedSize(horizontal:false,vertical:true)
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(
+            Array(
+              ControllerHandoff.instructions(setup: setup, project: model.project).enumerated()),
+            id: \.offset
+          ) { index, text in
+            Label(text, systemImage: "\(index+1).circle").fixedSize(
+              horizontal: false, vertical: true)
           }
           Button("Copy setup instructions") {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(ControllerHandoff.instructions(setup:setup,project:model.project).joined(separator:"\n\n"),forType:.string)
+            NSPasteboard.general.setString(
+              ControllerHandoff.instructions(setup: setup, project: model.project).joined(
+                separator: "\n\n"), forType: .string)
             message = "Controller setup instructions copied."
           }
           if let exportedFolder {
-            Button("Show exported job in Finder") { NSWorkspace.shared.activateFileViewerSelecting([exportedFolder]) }
+            Button("Show exported job in Finder") {
+              NSWorkspace.shared.activateFileViewerSelecting([exportedFolder])
+            }
           }
         }.padding(10)
       }
@@ -638,9 +715,12 @@ struct FabricationView: View {
           "\(package.files.count) NC files · \(number(package.cuttingMinutes,1)) min cutting estimate",
           systemImage: "checkmark.circle.fill"
         ).foregroundStyle(.green)
-        Text("Cutting envelope · X \(number(package.machiningBounds.minX,2)) to \(number(package.machiningBounds.maxX,2)) mm · Y \(number(package.machiningBounds.minY,2)) to \(number(package.machiningBounds.maxY,2)) mm")
-          .font(.callout.monospacedDigit()).textSelection(.enabled)
-        Text("Use this full envelope when reviewing stock fit and controller probing coverage.").font(.caption).foregroundStyle(.secondary)
+        Text(
+          "Cutting envelope · X \(number(package.machiningBounds.minX,2)) to \(number(package.machiningBounds.maxX,2)) mm · Y \(number(package.machiningBounds.minY,2)) to \(number(package.machiningBounds.maxY,2)) mm"
+        )
+        .font(.callout.monospacedDigit()).textSelection(.enabled)
+        Text("Use this full envelope when reviewing stock fit and controller probing coverage.")
+          .font(.caption).foregroundStyle(.secondary)
         Text("Estimate excludes travel, acceleration, probing and tool changes.").font(.caption)
           .foregroundStyle(.secondary)
         ForEach(package.files.indices, id: \.self) { i in
@@ -669,7 +749,9 @@ struct FabricationView: View {
   }
 
   private var artworkLayers: [Layer] {
-    model.project.layers.filter { [.copper, .geometry, .drill].contains($0.kind) }
+    model.project.layers.filter {
+      [.copper, .geometry, .drill].contains($0.kind) && $0.generatedForJob != true
+    }
   }
   private func generate(_ work: @escaping @Sendable (Layer) throws -> [Layer]) {
     guard let l = selected else {
@@ -684,21 +766,29 @@ struct FabricationView: View {
     model.project.jobSteps?.swapAt(i, i + d)
   }
   private func stepValue<T>(_ step: JobStep, _ key: WritableKeyPath<JobStep, T>) -> Binding<T> {
-    Binding(get: { steps.first { $0.id == step.id }?[keyPath: key] ?? step[keyPath: key] },
+    Binding(
+      get: { steps.first { $0.id == step.id }?[keyPath: key] ?? step[keyPath: key] },
       set: { value in
-        guard let i = model.project.jobSteps?.firstIndex(where: { $0.id == step.id }) else { return }
+        guard let i = model.project.jobSteps?.firstIndex(where: { $0.id == step.id }) else {
+          return
+        }
         model.checkpoint()
         model.project.jobSteps?[i][keyPath: key] = value
       })
   }
-  private func optionValue<T>(_ step: JobStep, _ key: WritableKeyPath<JobOptions,T>) -> Binding<T> {
-    Binding(get: { (steps.first { $0.id == step.id }?.options ?? JobOptions())[keyPath:key] }, set: { value in
-      guard let i = model.project.jobSteps?.firstIndex(where: { $0.id == step.id }) else { return }
-      model.checkpoint()
-      var options = model.project.jobSteps?[i].options ?? JobOptions()
-      options[keyPath:key] = value
-      model.project.jobSteps?[i].options = options
-    })
+  private func optionValue<T>(_ step: JobStep, _ key: WritableKeyPath<JobOptions, T>) -> Binding<T>
+  {
+    Binding(
+      get: { (steps.first { $0.id == step.id }?.options ?? JobOptions())[keyPath: key] },
+      set: { value in
+        guard let i = model.project.jobSteps?.firstIndex(where: { $0.id == step.id }) else {
+          return
+        }
+        model.checkpoint()
+        var options = model.project.jobSteps?[i].options ?? JobOptions()
+        options[keyPath: key] = value
+        model.project.jobSteps?[i].options = options
+      })
   }
   private func operationName(_ operation: JobOperation) -> String {
     switch operation {
@@ -788,65 +878,95 @@ struct FabricationView: View {
   }
   private func suggestJob() {
     do {
-      let planned = try PCBPlanner.plan(model.project, copperID:selectedLayer)
-      model.checkpoint(); model.project = planned
-      message = "Complete PCB sequence created. All drill sizes and slots are assigned; outline is last."
+      let planned = try PCBPlanner.plan(model.project, copperID: selectedLayer)
+      model.checkpoint()
+      model.project = planned
+      message =
+        "Complete PCB sequence created. All drill sizes and slots are assigned; outline is last."
     } catch { message = error.localizedDescription }
   }
   private func cancelWork() {
-    jobTask?.cancel(); checkTask?.cancel(); model.cancelProcessing()
-    workToken = UUID(); working = false
-    jobTask = nil; checkTask = nil
+    jobTask?.cancel()
+    checkTask?.cancel()
+    model.cancelProcessing()
+    workToken = UUID()
+    working = false
+    jobTask = nil
+    checkTask = nil
     message = "Calculation cancelled. Previous artwork is unchanged."
   }
   private func build() {
     guard !working, !model.busy else { return }
     guard !preflight.contains(where: \.blocking) else {
-      message = "Resolve the highlighted job readiness findings before building."; return
+      message = "Resolve the highlighted job readiness findings before building."
+      return
     }
-    let p=model.project, s=setup, steps=steps
-    let token=UUID(); workToken=token; working=true; package=nil
-    let task=Task.detached { try JobBuilder.build(project:p,setup:s,steps:steps) }
-    jobTask=task
+    let p = model.project
+    let s = setup
+    let steps = steps
+    let token = UUID()
+    workToken = token
+    working = true
+    package = nil
+    let task = Task.detached { try JobBuilder.build(project: p, setup: s, steps: steps) }
+    jobTask = task
     Task {
       do {
-        let result=try await task.value
+        let result = try await task.value
         guard token == workToken else { return }
         guard model.project == p, !task.isCancelled else {
-          working=false; message="Project changed; rebuild the current job."; return
+          working = false
+          message = "Project changed; rebuild the current job."
+          return
         }
-        package=result
-        message="Job built. Inspect the stock preview, toolpaths and controller handoff."
+        package = result
+        message = "Job built. Inspect the stock preview, toolpaths and controller handoff."
       } catch {
         guard token == workToken else { return }
-        message=error is CancellationError ? "Calculation cancelled." : error.localizedDescription
+        message = error is CancellationError ? "Calculation cancelled." : error.localizedDescription
       }
       guard token == workToken else { return }
-      working=false;jobTask=nil
+      working = false
+      jobTask = nil
     }
   }
   private func runChecks() {
     guard !working, !model.busy else { return }
-    guard let copper=selected else { message="Select a copper layer."; return }
-    let drill=model.project.layers.first { $0.id == drillLayer }
-    let outline=model.project.layers.first { $0.id == outlineLayer }
-    let r=rules,p=model.project,token=UUID();workToken=token;working=true
-    let task=Task.detached { try ManufacturingChecks.run(copper:copper,drills:drill,outline:outline,rules:r) }
-    checkTask=task
+    guard let copper = selected else {
+      message = "Select a copper layer."
+      return
+    }
+    let drill = model.project.layers.first { $0.id == drillLayer }
+    let outline = model.project.layers.first { $0.id == outlineLayer }
+    let r = rules
+    let p = model.project
+    let token = UUID()
+    workToken = token
+    working = true
+    let task = Task.detached {
+      try ManufacturingChecks.run(copper: copper, drills: drill, outline: outline, rules: r)
+    }
+    checkTask = task
     Task {
       do {
-        let result=try await task.value
+        let result = try await task.value
         guard token == workToken else { return }
-        guard p == model.project,r == rules,selectedLayer == copper.id,drillLayer == drill?.id,outlineLayer == outline?.id,!task.isCancelled else {
-          working=false;message="Inputs changed; run checks again.";return
+        guard p == model.project, r == rules, selectedLayer == copper.id, drillLayer == drill?.id,
+          outlineLayer == outline?.id, !task.isCancelled
+        else {
+          working = false
+          message = "Inputs changed; run checks again."
+          return
         }
-        findings=result;report=ManufacturingChecks.report(result)
+        findings = result
+        report = ManufacturingChecks.report(result)
       } catch {
         guard token == workToken else { return }
-        report=error is CancellationError ? "Checks cancelled." : error.localizedDescription
+        report = error is CancellationError ? "Checks cancelled." : error.localizedDescription
       }
       guard token == workToken else { return }
-      working=false;checkTask=nil
+      working = false
+      checkTask = nil
     }
   }
   private func exportJob() {
@@ -858,7 +978,8 @@ struct FabricationView: View {
     do {
       try JobExport.write(package, project: model.project, setup: setup, steps: steps, to: url)
       exportedFolder = url
-      message = "Exported \(url.lastPathComponent): NC, setup sheet, project, tool library and verified manifest."
+      message =
+        "Exported \(url.lastPathComponent): NC, setup sheet, project, tool library and verified manifest."
     } catch { message = error.localizedDescription }
   }
 }
@@ -886,21 +1007,21 @@ private struct CutterEditor: View {
           TextField("Diameter", value: $tool.diameter, format: .number).frame(width: 70)
           Text("mm")
         }
-        Grid(alignment:.leading,horizontalSpacing:10,verticalSpacing:8) {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
           GridRow {
             Text("XY feed")
-            TextField("XY feed in mm/min",value:$tool.feed,format:.number).frame(width:100)
+            TextField("XY feed in mm/min", value: $tool.feed, format: .number).frame(width: 100)
             Text("mm/min")
             Text("Plunge")
-            TextField("Plunge in mm/min",value:$tool.plunge,format:.number).frame(width:100)
+            TextField("Plunge in mm/min", value: $tool.plunge, format: .number).frame(width: 100)
             Text("mm/min")
           }
           GridRow {
             Text("Spindle")
-            TextField("Spindle RPM",value:$tool.rpm,format:.number).frame(width:100)
+            TextField("Spindle RPM", value: $tool.rpm, format: .number).frame(width: 100)
             Text("rpm")
             Text("Stepdown")
-            TextField("Stepdown in mm",value:$tool.stepDown,format:.number).frame(width:100)
+            TextField("Stepdown in mm", value: $tool.stepDown, format: .number).frame(width: 100)
             Text("mm/pass")
           }
         }

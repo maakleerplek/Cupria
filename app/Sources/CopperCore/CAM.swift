@@ -131,7 +131,7 @@ public enum CAM {
         throw CAMError.invalid("De frees mag niet groter zijn dan een boorgat of slot.")
       }
       if abs(outer) < 0.000001 {
-        p.append(Contour(d.end.map { [d.position, $0] } ?? [d.position], closed:false))
+        p.append(Contour(d.end.map { [d.position, $0] } ?? [d.position], closed: false))
         continue
       }
       let step = settings.diameter * (1 - settings.overlap)
@@ -159,9 +159,15 @@ public enum CAM {
       diameter: settings.diameter)
   }
   public static func optimized(_ paths: [Contour]) -> [Contour] { PathOrdering.optimized(paths) }
-  public static func gcode(_ layer: Layer, settings s: Machining, heightMap: HeightMap? = nil, preserveOrder: Bool = false) throws -> Layer {
+  public static func gcode(
+    _ layer: Layer, settings s: Machining, heightMap: HeightMap? = nil, preserveOrder: Bool = false
+  ) throws -> Layer {
     try heightMap?.validate()
-    if let map=heightMap { guard s.safeZ > (map.offsets.max() ?? 0) else { throw CAMError.invalid("Safe Z must be above the highest mapped surface.") } }
+    if let map = heightMap {
+      guard s.safeZ > (map.offsets.max() ?? 0) else {
+        throw CAMError.invalid("Safe Z must be above the highest mapped surface.")
+      }
+    }
     try s.validate()
     if let diameter = layer.toolDiameter, abs(diameter - s.diameter) > 0.0001 {
       throw CAMError.invalid(
@@ -204,40 +210,52 @@ public enum CAM {
       "M3 S\(s.spindle)",
     ]
     let count = Int(ceil(abs(s.depth) / s.stepDown))
-    let estimatedLines = layer.kind == .drill
+    let estimatedLines =
+      layer.kind == .drill
       ? Double(layer.drills.count) * (2 + 2 * Double(count))
       : paths.reduce(0.0) { $0 + Double($1.points.count + 5) * Double(count) }
-    try CalculationBudget.check(estimatedLines:estimatedLines)
+    try CalculationBudget.check(estimatedLines: estimatedLines)
     let depths = (1...count).map { max(s.depth, -Double($0) * s.stepDown) }
     var preview: [Contour] = []
     if layer.kind == .drill {
       for drill in PathOrdering.drills(layer.drills) {
-        try CalculationBudget.check(estimatedLines:Double(code.count))
+        try CalculationBudget.check(estimatedLines: Double(code.count))
         code += ["G0 Z\(n(s.safeZ))", "G0 X\(n(drill.position.x)) Y\(n(drill.position.y))"]
-        for depth in depths { code += ["G1 Z\(n(depth + (try heightMap?.height(at: drill.position) ?? 0))) F\(n(s.plunge))", "G0 Z\(n(s.safeZ))"] }
+        for depth in depths {
+          code += [
+            "G1 Z\(n(depth + (try heightMap?.height(at: drill.position) ?? 0))) F\(n(s.plunge))",
+            "G0 Z\(n(s.safeZ))",
+          ]
+        }
         preview.append(.circle(center: drill.position, radius: drill.diameter / 2))
       }
     } else {
       for p in paths {
         guard let first = p.points.first else { continue }
         for depth in depths {
-          try CalculationBudget.check(estimatedLines:Double(code.count))
+          try CalculationBudget.check(estimatedLines: Double(code.count))
           code += [
             "G0 Z\(n(s.safeZ))", "G0 X\(n(first.x)) Y\(n(first.y))",
             "G1 Z\(n(depth + (try heightMap?.height(at: first) ?? 0))) F\(n(s.plunge))",
           ]
           let cuttingPoints = Array(p.points.dropFirst()) + (p.closed ? [first] : [])
-          var previous=first
+          var previous = first
           for point in cuttingPoints {
             try CalculationBudget.check()
-            let subdivisions=heightMap.map { max(1,Int(ceil(previous.distance(to:point)/$0.segmentLength))) } ?? 1
-            guard subdivisions <= 10000,code.count+subdivisions<2_000_000 else { throw CAMError.invalid("Compensated NC exceeds the output limit.") }
+            let subdivisions =
+              heightMap.map { max(1, Int(ceil(previous.distance(to: point) / $0.segmentLength))) }
+              ?? 1
+            guard subdivisions <= 10000, code.count + subdivisions < 2_000_000 else {
+              throw CAMError.invalid("Compensated NC exceeds the output limit.")
+            }
             for i in 1...subdivisions {
-              let t=Double(i)/Double(subdivisions);let q=Point(previous.x+(point.x-previous.x)*t,previous.y+(point.y-previous.y)*t)
-              let z=try heightMap.map { " Z" + n(depth + (try $0.height(at:q))) } ?? ""
+              let t = Double(i) / Double(subdivisions)
+              let q = Point(
+                previous.x + (point.x - previous.x) * t, previous.y + (point.y - previous.y) * t)
+              let z = try heightMap.map { " Z" + n(depth + (try $0.height(at: q))) } ?? ""
               code.append("G1 X\(n(q.x)) Y\(n(q.y))\(z) F\(n(s.feed))")
             }
-            previous=point
+            previous = point
           }
           code.append("G0 Z\(n(s.safeZ))")
         }

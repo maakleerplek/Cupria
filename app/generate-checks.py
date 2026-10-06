@@ -13,12 +13,14 @@ func XCTAssertGreaterThan<T: Comparable>(_ a:T,_ b:T,file: StaticString=#filePat
 func XCTAssertThrowsError<T>(_ b: @autoclosure () throws -> T,file: StaticString=#filePath,line: UInt=#line){do{_=try b();failures.append("Expected error at line \\(line)")}catch{}}
 func XCTUnwrap<T>(_ v:T?)throws->T{guard let v else{throw AssertionFailure(message:"Missing value")};return v}
 '''
-names=re.findall(r'func (test\w+)\(',src)
-runner='\nlet suite=CoreTests()\nlet tests:[(String,() throws->Void)] = [\n'+',\n'.join(f'("{n}", {{ try suite.{n}() }})' for n in names)+''']
+methods=re.findall(r'func (test\w+)\(\)([^{]*)\{',src)
+names=[name for name,_ in methods]
+throwing={name for name,signature in methods if 'throws' in signature}
+runner='\nlet suite=CoreTests()\nlet tests:[(String,() throws->Void)] = [\n'+',\n'.join(f'("{n}", {{ {"try " if n in throwing else ""}suite.{n}() }})' for n in names)+''']
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\\(errors.isEmpty ? "PASS":"FAIL") \\(name) \\(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
-print("\\(report.count-failures.count)/\\(report.count) checks; \\(failures.count) assertion failures")
+print("\\(report.filter { $0["passed"] as? Bool == true }.count)/\\(report.count) checks; \\(failures.count) assertion failures")
 exit(failures.isEmpty ? 0:1)
 '''
 (root/'Checks').mkdir(exist_ok=True)

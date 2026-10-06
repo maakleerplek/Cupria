@@ -1,0 +1,38 @@
+CUPRIA — PCB JOB SETUP
+Sensor board · Example
+Machine: Makera Carvera Air
+Stock: 150.00 × 100.00 × 1.60 mm
+Board offset: X3.000 Y3.000 mm
+Cutting envelope: X2.200…51.800, Y2.200…35.800 mm
+Retract height above work zero: 5.000 mm
+Controller leveling: YES
+Baked height map: NO
+Cutting-time estimate: 9.3 min (excludes acceleration, travel, probing and tool changes)
+
+Run 00_complete_job.nc OR the individual step files, never both. The combined file includes M6 tool changes.
+
+ORDERED OPERATIONS
+1. Isolate Top copper · isolation · T2 30° V-bit · 0.2 mm tip · depth -0.100 mm
+   12000 RPM · feed 500.0 · plunge 200.0 mm/min · stepdown 0.100 mm
+   Source: https://wiki.makera.com/en/speeds-and-feeds
+2. Clear copper inside board · clearing · T3 0.8 mm corn bit · depth -0.100 mm
+   12000 RPM · feed 500.0 · plunge 300.0 mm/min · stepdown 0.300 mm
+   Source: https://wiki.makera.com/en/speeds-and-feeds
+3. Mill Ø0.800 mm · holeMilling · T3 0.8 mm corn bit · depth -1.700 mm
+   12000 RPM · feed 500.0 · plunge 300.0 mm/min · stepdown 0.300 mm
+   Source: https://wiki.makera.com/en/speeds-and-feeds
+4. Cut board outline · cutout · T3 0.8 mm corn bit · depth -1.700 mm
+   12000 RPM · feed 500.0 · plunge 300.0 mm/min · stepdown 0.300 mm
+   Source: https://wiki.makera.com/en/speeds-and-feeds
+
+CONTROLLER HANDOFF
+1. Secure the measured 1.60 mm PCB on a wasteboard. Confirm 5.00 mm retract clears the fixture.
+2. Prepare assigned cutters: T2: 30° V-bit · 0.2 mm tip; T3: 0.8 mm corn bit. Match the physical tools and collars to these numbers.
+3. Set XY work zero in the controller for this board placement. The exported offset is X3.000 Y3.000 mm; it is not an anchor-coordinate command.
+4. In Carvera Controller, select the job and complete the wired/wireless probe and Z-detection setup appropriate to your model.
+5. Enable controller auto-leveling across the complete cutting envelope. Choose grid density for the measured board; Cupria does not bake a second map.
+6. Air pauses for each M6 tool change. Fit the prompted tool, then follow the controller's calibration and resume procedure.
+7. Load 00_complete_job.nc for the complete sequence. Individual step files are alternatives, not additional runs.
+
+REVIEW BEFORE RUNNING
+Inspect paths, stock and clamps, set work coordinates, calibrate each tool and verify the controller preview. This package has not been physically machined.

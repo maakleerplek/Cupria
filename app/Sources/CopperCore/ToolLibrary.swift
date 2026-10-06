@@ -1,11 +1,11 @@
 import Foundation
 
 public enum ToolLibrary {
-  public static func supports(_ tool:Cutter, operation:JobOperation) -> Bool {
+  public static func supports(_ tool: Cutter, operation: JobOperation) -> Bool {
     switch operation {
     case .drilling: tool.kind == .drill
-    case .cutout,.holeMilling: tool.kind == .endMill
-    case .isolation,.clearing: tool.kind == .endMill || tool.kind == .vBit
+    case .cutout, .holeMilling: tool.kind == .endMill
+    case .isolation, .clearing: tool.kind == .endMill || tool.kind == .vBit
     case .preparedPaths: tool.kind != .drill
     }
   }
@@ -24,10 +24,17 @@ public enum ToolLibrary {
         next.tools[i] = refreshed
       } else {
         let used = Set(next.tools.map(\.number))
-        guard let number = ([preset.number] + Array(1...setup.machine.slots)).first(where: {
-          $0 <= setup.machine.slots && !used.contains($0)
-        }) else { throw CAMError.invalid("No free tool number. Existing tools were retained; remove an unused cutter first.") }
-        var added = preset; added.number = number; next.tools.append(added)
+        guard
+          let number = ([preset.number] + Array(1...setup.machine.slots)).first(where: {
+            $0 <= setup.machine.slots && !used.contains($0)
+          })
+        else {
+          throw CAMError.invalid(
+            "No free tool number. Existing tools were retained; remove an unused cutter first.")
+        }
+        var added = preset
+        added.number = number
+        next.tools.append(added)
       }
     }
     try next.validate()
