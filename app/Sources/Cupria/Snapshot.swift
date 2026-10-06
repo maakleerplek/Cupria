@@ -1,0 +1,63 @@
+import AppKit
+import CopperCore
+import SwiftUI
+
+/// Off-screen renders of the main screens for visual review: `Cupria --snapshot <folder>`.
+/// Uses the example board with the Carvera Air recipe and a planned job. Not a GUI test.
+@MainActor enum Snapshot {
+  static func folder(in arguments: [String]) -> URL? {
+    guard let i = arguments.firstIndex(of: "--snapshot"), i + 1 < arguments.count else { return nil }
+    return URL(fileURLWithPath: arguments[i + 1], isDirectory: true)
+  }
+  static func run(to folder: URL) async {
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let model = Workspace()
+      model.project = try PCBPlanner.plan(AirRecipe.apply(to: model.project))
+      let setup = model.project.fabrication ?? FabricationSetup()
+      let package = try JobBuilder.build(
+        project: model.project, setup: setup, steps: model.project.jobSteps ?? [])
+      try await render(WorkspaceView(model: model), CGSize(width: 1480, height: 940), folder, "workspace")
+      for page in 0..<6 {
+        try await render(
+          FabricationView(model: model, initialPage: page, initialPackage: package),
+          CGSize(width: 1100, height: 820), folder, String(format: "fabrication-%d", page + 1))
+      }
+      try await render(ControllerView(model: model), CGSize(width: 1200, height: 820), folder, "controller")
+      print("Snapshots written to \(folder.path)")
+      exit(0)
+    } catch {
+      FileHandle.standardError.write(Data("Snapshot failed: \(error.localizedDescription)\n".utf8))
+      exit(1)
+    }
+  }
+  private static func render<V: View>(_ view: V, _ size: CGSize, _ folder: URL, _ name: String)
+    async throws
+  {
+    let host = NSHostingView(
+      rootView: view.preferredColorScheme(.dark).tint(Color(red: 0.83, green: 0.55, blue: 0.32))
+        .frame(width: size.width, height: size.height)
+        .background(Color(nsColor: .windowBackgroundColor)))
+    let window = NSWindow(
+      contentRect: CGRect(origin: CGPoint(x: 40, y: 40), size: size),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.contentView = host
+    window.alphaValue = 0.0  // composited for capture but invisible to the user
+    window.orderFrontRegardless()
+    try await Task.sleep(for: .milliseconds(1200))  // let SwiftUI lay out and draw
+    window.alphaValue = 1.0
+    try await Task.sleep(for: .milliseconds(150))
+    guard
+      let image = CGWindowListCreateImage(
+        .null, .optionIncludingWindow, CGWindowID(window.windowNumber),
+        [.boundsIgnoreFraming, .bestResolution])
+    else { throw CAMError.invalid("Cannot capture snapshot window.") }
+    let rep = NSBitmapImageRep(cgImage: image)
+    guard let png = rep.representation(using: .png, properties: [:]) else {
+      throw CAMError.invalid("Cannot encode snapshot.")
+    }
+    try png.write(to: folder.appendingPathComponent(name + ".png"))
+    window.orderOut(nil)
+  }
+}
