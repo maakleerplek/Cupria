@@ -38,6 +38,7 @@ public enum JobBuilder {
       instructions += ["Secure PCB and wasteboard at the chosen anchor. Set XY origin in Carvera Controller; Cupria does not assume an anchor offset.","Fit the appropriate wired/wireless probe and complete Z setup before cutting.", setup.controllerLeveling ? "Enable controller auto-leveling over the entire job area. Cupria has not baked a height map into these paths." : "Controller auto-leveling is not selected in this job.", setup.machine.change == .manualM6 ? "Air: follow each controller tool-change prompt, fit the named tool/collar and let the controller calibrate it before resuming." : "Carvera: load each assigned magazine slot and verify tool calibration before the ATC job."]
     }
     for (index,step) in active.enumerated() {
+      try CalculationBudget.check(estimatedLines:Double(combined.count))
       guard let layer=project.layers.first(where:{$0.id==step.layerID}),let tool=setup.tools.first(where:{$0.id==step.toolID}) else { throw CAMError.invalid("A job references a missing layer or tool. Reassign it in Job.") }
       switch step.operation {
       case .drilling:
@@ -86,6 +87,7 @@ public enum JobBuilder {
       combined.append(header)
       if lastTool != tool.number { combined += ["G0 Z\(number(s.safeZ))","M5","M6 T\(tool.number)"];lastTool=tool.number }
       combined += nc.gcode!.components(separatedBy:"\n").filter { $0 != "M2" && !$0.isEmpty }
+      try CalculationBudget.check(estimatedLines:Double(combined.count))
       paths.append(path)
       minutes += path.pathLength * ceil(abs(s.depth)/s.stepDown)/s.feed + Double(path.drills.count)*abs(s.depth)/s.plunge
     }

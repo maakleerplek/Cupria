@@ -14,6 +14,7 @@ public enum CAM {
     var paths: [Contour] = []
     let copper = try Geometry.boolean(layer.contours)
     for pass in 0..<settings.passes {
+      try CalculationBudget.check()
       paths += try Geometry.offset(
         copper,
         by: settings.diameter / 2 + Double(pass) * settings.diameter * (1 - settings.overlap))
@@ -69,6 +70,7 @@ public enum CAM {
     var paths: [Contour] = []
     let step = settings.diameter * (1 - settings.overlap)
     for _ in 0..<2000 {
+      try CalculationBudget.check()
       let next = try Geometry.offset(base, by: -inset)
       if next.isEmpty {
         return toolpath(
@@ -202,10 +204,15 @@ public enum CAM {
       "M3 S\(s.spindle)",
     ]
     let count = Int(ceil(abs(s.depth) / s.stepDown))
+    let estimatedLines = layer.kind == .drill
+      ? Double(layer.drills.count) * (2 + 2 * Double(count))
+      : paths.reduce(0.0) { $0 + Double($1.points.count + 5) * Double(count) }
+    try CalculationBudget.check(estimatedLines:estimatedLines)
     let depths = (1...count).map { max(s.depth, -Double($0) * s.stepDown) }
     var preview: [Contour] = []
     if layer.kind == .drill {
       for drill in PathOrdering.drills(layer.drills) {
+        try CalculationBudget.check(estimatedLines:Double(code.count))
         code += ["G0 Z\(n(s.safeZ))", "G0 X\(n(drill.position.x)) Y\(n(drill.position.y))"]
         for depth in depths { code += ["G1 Z\(n(depth + (try heightMap?.height(at: drill.position) ?? 0))) F\(n(s.plunge))", "G0 Z\(n(s.safeZ))"] }
         preview.append(.circle(center: drill.position, radius: drill.diameter / 2))
@@ -214,6 +221,7 @@ public enum CAM {
       for p in paths {
         guard let first = p.points.first else { continue }
         for depth in depths {
+          try CalculationBudget.check(estimatedLines:Double(code.count))
           code += [
             "G0 Z\(n(s.safeZ))", "G0 X\(n(first.x)) Y\(n(first.y))",
             "G1 Z\(n(depth + (try heightMap?.height(at: first) ?? 0))) F\(n(s.plunge))",
@@ -221,6 +229,7 @@ public enum CAM {
           let cuttingPoints = Array(p.points.dropFirst()) + (p.closed ? [first] : [])
           var previous=first
           for point in cuttingPoints {
+            try CalculationBudget.check()
             let subdivisions=heightMap.map { max(1,Int(ceil(previous.distance(to:point)/$0.segmentLength))) } ?? 1
             guard subdivisions <= 10000,code.count+subdivisions<2_000_000 else { throw CAMError.invalid("Compensated NC exceeds the output limit.") }
             for i in 1...subdivisions {
