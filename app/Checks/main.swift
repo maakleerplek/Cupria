@@ -1942,6 +1942,38 @@ final class CoreTests {
     XCTAssertGreaterThan(minutes, 1)
     XCTAssertEqual(job.cuttingMinutes, minutes, accuracy: minutes * 0.05)
   }
+  func testExampleBoardPassesChecksAndBuildsAirJob() throws {
+    let p = try ExampleBoard.project()
+    XCTAssertEqual(p.layers.map { PCBRole.inferred(for: $0) }, [.topCopper, .drills, .outline])
+    let copper = p.layers[0], holes = p.layers[1], outline = p.layers[2]
+    XCTAssertFalse(copper.follow.isEmpty)
+    XCTAssertTrue(copper.contours.allSatisfy { $0.closed && $0.points.count > 2 })
+    XCTAssertGreaterThan(Set(holes.drills.map { number($0.diameter) }).count, 2)
+    XCTAssertEqual(holes.drills.filter { $0.end != nil }.count, 1)
+    let boundary = try BoardOutline.boundary(of: outline)
+    XCTAssertEqual(boundary.count, 2)
+    var rules = DFMRuleSet()
+    for clearance in [rules.copperClearance, 0.39] {
+      rules.copperClearance = clearance
+      let findings = try ManufacturingChecks.run(
+        copper: copper, drills: holes, outline: outline, rules: rules)
+      XCTAssertFalse(
+        findings.contains { ["Copper clearance", "Copper to board edge"].contains($0.title) })
+    }
+    // Every hole except the unplated mounting holes sits on copper.
+    let plated = holes.drills.filter { $0.diameter < 3 }
+    XCTAssertTrue(plated.allSatisfy { Geometry.contains($0.position, in: copper.contours) })
+    let planned = try PCBPlanner.plan(AirRecipe.apply(to: p))
+    let steps = try XCTUnwrap(planned.jobSteps)
+    let ops = steps.map(\.operation)
+    XCTAssertEqual(ops.first, .isolation)
+    XCTAssertTrue(ops.contains(.holeMilling) || ops.contains(.drilling))
+    XCTAssertEqual(ops.last, .cutout)
+    let job = try JobBuilder.build(
+      project: planned, setup: try XCTUnwrap(planned.fabrication), steps: steps)
+    XCTAssertGreaterThan(job.files.count, 1)
+    XCTAssertGreaterThan(job.cuttingMinutes, 1)
+  }
   func testAirSensorFixtureEndToEnd() throws {
     var directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     var fixture: URL?
@@ -2362,6 +2394,7 @@ let tests:[(String,() throws->Void)] = [
 ("testControllerHandoffExplainsAirChangesAndSingleLevelingMethod", { try suite.testControllerHandoffExplainsAirChangesAndSingleLevelingMethod() }),
 ("testDrillEnvelopeDoesNotCountRadiusTwice", { try suite.testDrillEnvelopeDoesNotCountRadiusTwice() }),
 ("testJobTimeEstimateIncludesPlungeTravel", { try suite.testJobTimeEstimateIncludesPlungeTravel() }),
+("testExampleBoardPassesChecksAndBuildsAirJob", { try suite.testExampleBoardPassesChecksAndBuildsAirJob() }),
 ("testAirSensorFixtureEndToEnd", { try suite.testAirSensorFixtureEndToEnd() }),
 ("testAirPlacementIgnoresSilkscreenAndExplicitAuxiliaryGeometry", { try suite.testAirPlacementIgnoresSilkscreenAndExplicitAuxiliaryGeometry() }),
 ("testAirCannotAccidentallyBecomeAnATCProfile", { try suite.testAirCannotAccidentallyBecomeAnATCProfile() }),

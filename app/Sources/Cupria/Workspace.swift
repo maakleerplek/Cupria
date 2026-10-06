@@ -601,51 +601,11 @@ struct Activity: Identifiable {
       redoStack = []
       coalescing.reset()
       resetDocumentView()
-      log("Loaded example · Sensor board")
+      log("Loaded example · LED badge")
     } catch { fail(error) }
   }
 }
 
 enum Demo {
-  static func project() throws -> Project {
-    var p = Project()
-    p.title = "Sensor board · Example"
-    var copper: [Contour] = []
-    var follow: [Contour] = []
-    var drills: [Drill] = []
-    let pins =
-      (0..<7).map { Point(6, 6 + Double($0) * 3) } + (0..<7).map { Point(42, 6 + Double($0) * 3) }
-    for q in pins {
-      copper.append(.circle(center: q, radius: 1.25))
-      drills.append(Drill(q, diameter: 0.8))
-    }
-    for i in 0..<7 {
-      let y = 6 + Double(i) * 3
-      let left = [Point(6, y), Point(12 + Double(i) * 0.6, y), Point(17, y + 2), Point(21, y + 2)]
-      let right = [
-        Point(42, y), Point(36 - Double(i) * 0.6, y), Point(31, y + 2), Point(27, y + 2),
-      ]
-      for line in [left, right] {
-        let path = Contour(line, closed: false)
-        follow.append(path)
-        copper += try Geometry.offset([path], by: 0.23, open: true)
-      }
-      for x in [21.0, 27.0] {
-        copper.append(Bounds(minX: x - 1, minY: y + 1.4, maxX: x + 1, maxY: y + 2.6).polygon)
-      }
-    }
-    copper = try Geometry.boolean(copper)
-    let holes = drills.map { Contour.circle(center: $0.position, radius: $0.diameter / 2) }
-    copper = try Geometry.boolean(copper, holes, operation: 3)
-    p.layers = [
-      Layer(name: "Top copper", kind: .copper, contours: copper, follow: follow),
-      Layer(name: "Through holes", kind: .drill, drills: drills),
-      Layer(
-        name: "Board outline", kind: .geometry,
-        contours: [Bounds(minX: 0, minY: 0, maxX: 48, maxY: 32).polygon]),
-    ]
-    p.layers[2].colorIndex = 3
-    p.notes = "Built-in demonstration artwork. Dimensions: 48 × 32 mm."
-    return p
-  }
+  static func project() throws -> Project { try ExampleBoard.project() }
 }
