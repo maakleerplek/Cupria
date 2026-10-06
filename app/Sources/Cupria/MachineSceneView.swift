@@ -39,13 +39,21 @@ struct MachineSceneView: NSViewRepresentable {
     return view
   }
   func updateNSView(_ view: SCNView, context: Context) {
-    let c = context.coordinator
+    apply(to: view, coordinator: context.coordinator)
+  }
+  func apply(to view: SCNView, coordinator c: Coordinator) {
     let setup = project.fabrication ?? FabricationSetup()
+    var resetProjection = c.camera != camera || c.reset != reset
     if c.revision != revision || c.placement != placement || c.pathIDs != paths.map(\.id) {
-      let oldCamera = view.pointOfView?.transform
+      let oldCamera = view.pointOfView
       view.scene = MachineScene.make(project: project, paths: paths, placement: placement)
       view.pointOfView = view.scene?.rootNode.childNode(withName: "camera", recursively: false)
-      if let oldCamera { view.pointOfView?.transform = oldCamera }
+      if let oldCamera {
+        view.pointOfView?.transform = oldCamera.transform
+        view.pointOfView?.camera = oldCamera.camera?.copy() as? SCNCamera
+      } else {
+        resetProjection = true
+      }
       c.revision = revision
       c.placement = placement
       c.pathIDs = paths.map(\.id)
@@ -55,7 +63,7 @@ struct MachineSceneView: NSViewRepresentable {
     let spindle = view.scene?.rootNode.childNode(withName: "spindle", recursively: false)
     spindle?.isHidden = !toolVisible || position?.isFinite != true
     if let position, position.isFinite { spindle?.position = MachineScene.vector(position) }
-    if c.camera != camera || c.reset != reset {
+    if resetProjection {
       if let node = view.pointOfView { MachineScene.camera(node, mode: camera, setup: setup) }
       view.defaultCameraController.target = SCNVector3(
         setup.machine.width / 2, 60, -setup.machine.height / 2)

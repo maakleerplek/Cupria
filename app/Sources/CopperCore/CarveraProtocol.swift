@@ -22,11 +22,10 @@ public struct CarveraStatus: Equatable, Sendable {
     guard let first = fields.first, !first.isEmpty, first.count <= 50 else { return nil }
     var values: [String: [Double]] = [:]
     for field in fields.dropFirst() {
-      let pair = field.split(separator: ":", maxSplits: 1)
-      guard pair.count == 2 else { continue }
+      let pair = field.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
       let key = String(pair[0])
       guard ["MPos", "WPos", "F", "S", "T", "R", "C"].contains(key) else { continue }
-      guard values[key] == nil else { return nil }
+      guard pair.count == 2, !pair[1].isEmpty, values[key] == nil else { return nil }
       let components = pair[1].split(separator: ",", omittingEmptySubsequences: false)
       let numbers = components.compactMap { Double($0) }
       guard numbers.count == components.count,

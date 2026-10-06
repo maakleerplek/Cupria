@@ -1,0 +1,38 @@
+[
+  {
+    "name" : "top camera is orthographic",
+    "passed" : true
+  },
+  {
+    "name" : "top projection survives scene rebuild",
+    "passed" : true
+  },
+  {
+    "name" : "missing live position hides spindle",
+    "passed" : true
+  },
+  {
+    "name" : "enclosure toggle applies",
+    "passed" : true
+  },
+  {
+    "name" : "toolpath toggle applies",
+    "passed" : true
+  },
+  {
+    "name" : "CNC XYZ maps to SceneKit X Z minus-Y",
+    "passed" : true
+  },
+  {
+    "name" : "invalid placement yields empty scene",
+    "passed" : true
+  },
+  {
+    "name" : "top projection recovers after invalid input",
+    "passed" : true
+  },
+  {
+    "name" : "perspective mode restores perspective",
+    "passed" : true
+  }
+]

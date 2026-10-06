@@ -44,6 +44,78 @@ final class CoreTests {
     XCTAssertEqual(CarveraProtocol.statusQuery(.smoothie), Data([0x3f]))
     XCTAssertEqual(CarveraProtocol.crc16(Data("123456789".utf8)), 0x31c3)
   }
+  func testCarveraRejectsEmptyRecognizedFields() {
+    for field in ["R:", "R", "C:", "S:", "MPos:", "WPos:", "T:"] {
+      XCTAssertTrue(CarveraStatus.parse("<Idle|MPos:0,0,0|\(field)>") == nil)
+    }
+    XCTAssertTrue(CarveraStatus.parse("<Idle|MPos:0,0,0||Vendor:|C:2,0,0,1>") != nil)
+  }
+  func testCarveraEveryFrameSplitAndCorruption() {
+    let frame = CarveraProtocol.frame(
+      type: 0x81, payload: Data("<Idle|MPos:1,2,3|WPos:0,1,2|C:2,0,0,1>".utf8))
+    for split in 0...frame.count {
+      var decoder = CarveraDecoder()
+      let messages =
+        decoder.feed(Data(frame.prefix(split))) + decoder.feed(Data(frame.dropFirst(split)))
+      XCTAssertEqual(messages.count, 1)
+    }
+    for i in 5..<(frame.count - 2) {
+      var corrupt = frame
+      corrupt[i] ^= 1
+      var decoder = CarveraDecoder()
+      XCTAssertTrue(decoder.feed(corrupt).isEmpty)
+      XCTAssertEqual(decoder.feed(frame).count, 1)
+    }
+  }
+  func testCarveraDecoderBoundedNoiseRecovery() {
+    var decoder = CarveraDecoder()
+    var state: UInt64 = 73
+    var noise = Data()
+    for _ in 0..<100_000 {
+      state = state &* 6_364_136_223_846_793_005 &+ 1
+      noise.append(UInt8(truncatingIfNeeded: state >> 32))
+    }
+    _ = decoder.feed(noise)
+    XCTAssertTrue(decoder.bufferedCount <= 16_400)
+    // Flush a possible partial bounded frame and text before the next report.
+    _ = decoder.feed(Data(repeating: 10, count: 20_000))
+    XCTAssertEqual(decoder.feed(Data("<Idle|MPos:1,2,3>\n".utf8)).count, 1)
+  }
+  func testCarveraTimeoutDespiteUnrelatedTraffic() throws {
+    let peer = try ControllerTestPeer(usb: false, framed: false, silent: true)
+    let failed = DispatchSemaphore(value: 0)
+    let monitor = ControllerMonitor { event in
+      if case .failed(let message) = event, message.contains("8 seconds") { failed.signal() }
+    }
+    monitor.connect(peer.endpoint)
+    XCTAssertEqual(failed.wait(timeout: .now() + 11), .success)
+    monitor.disconnect()
+    peer.stop.signal()
+    XCTAssertEqual(peer.finished.wait(timeout: .now() + 2), .success)
+  }
+  func testCarveraUSBReleaseOnDeinitialization() throws {
+    let peer = try ControllerTestPeer(usb: true, framed: false, replies: 2)
+    let received = DispatchSemaphore(value: 0)
+    var monitor: ControllerMonitor? = ControllerMonitor { event in
+      if case .status = event { received.signal() }
+    }
+    weak var previous = monitor
+    monitor?.connect(peer.endpoint)
+    XCTAssertEqual(received.wait(timeout: .now() + 3), .success)
+    monitor = nil
+    for _ in 0..<100 where previous != nil { usleep(10_000) }
+    XCTAssertTrue(previous == nil)
+    previous = nil
+    let next = ControllerMonitor { event in
+      if case .status = event { received.signal() }
+    }
+    next.connect(peer.endpoint)
+    XCTAssertEqual(received.wait(timeout: .now() + 3), .success)
+    next.disconnect()
+    peer.stop.signal()
+    XCTAssertEqual(peer.finished.wait(timeout: .now() + 2), .success)
+    XCTAssertTrue(peer.onlyQueries)
+  }
   func testCarveraFragmentedAndCorruptFrames() {
     let frame = CarveraProtocol.frame(type: 0x81, payload: Data("<Idle|MPos:1,2,3|C:2,0,0,1>".utf8))
     var decoder = CarveraDecoder()
@@ -1308,12 +1380,12 @@ final class CoreTests {
       }
     }
     let entered = DispatchSemaphore(value: 0)
-    let resume = DispatchSemaphore(value: 0)
+    let (stream, continuation) = AsyncStream<Void>.makeStream()
     let finished = DispatchSemaphore(value: 0)
     let result = Result()
     let task = Task.detached {
       entered.signal()
-      resume.wait()
+      for await _ in stream { break }
       do {
         let region = Layer(
           name: "pocket", kind: .geometry,
@@ -1324,7 +1396,7 @@ final class CoreTests {
     }
     let started = entered.wait(timeout: .now() + 5)
     task.cancel()
-    resume.signal()
+    continuation.finish()
     XCTAssertEqual(started, .success)
     XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
     XCTAssertTrue(result.read())
@@ -1355,7 +1427,7 @@ private final class ControllerTestPeer: @unchecked Sendable {
   let stop = DispatchSemaphore(value: 0)
   let finished = DispatchSemaphore(value: 0)
   private(set) var onlyQueries = true
-  init(usb: Bool, framed: Bool, replies: Int = 1) throws {
+  init(usb: Bool, framed: Bool, replies: Int = 1, silent: Bool = false) throws {
     var fd: Int32 = -1
     var slave: Int32 = -1
     if usb {
@@ -1409,14 +1481,20 @@ private final class ControllerTestPeer: @unchecked Sendable {
       }
       var bytes: [UInt8] = []
       var remaining = replies
-      let until = Date().addingTimeInterval(5)
+      let until = Date().addingTimeInterval(silent ? 12 : 5)
       let query = Array(CarveraProtocol.statusQuery(framed ? .makera : .smoothie))
       while Date() < until {
+        if silent, stop.wait(timeout: .now()) == .success { return }
         var ready = pollfd(fd: client, events: Int16(POLLIN), revents: 0)
         guard poll(&ready, 1, 200) > 0 else { continue }
         var chunk = [UInt8](repeating: 0, count: 1024)
         let count = Darwin.read(client, &chunk, chunk.count)
         guard count > 0 else { break }
+        if silent {
+          let noise = Data("ok\n".utf8)
+          _ = noise.withUnsafeBytes { Darwin.write(client, $0.baseAddress, $0.count) }
+          continue
+        }
         bytes += chunk.prefix(count)
         if bytes.suffix(query.count).elementsEqual(query) {
           let probe = Array(CarveraProtocol.probe)
@@ -1464,6 +1542,11 @@ let tests:[(String,() throws->Void)] = [
 ("testCarveraStatusUnitsAndExtraAxes", { try suite.testCarveraStatusUnitsAndExtraAxes() }),
 ("testCarveraRejectsMalformedStatus", { suite.testCarveraRejectsMalformedStatus() }),
 ("testCarveraStatusQueryMatchesCommunityFrame", { suite.testCarveraStatusQueryMatchesCommunityFrame() }),
+("testCarveraRejectsEmptyRecognizedFields", { suite.testCarveraRejectsEmptyRecognizedFields() }),
+("testCarveraEveryFrameSplitAndCorruption", { suite.testCarveraEveryFrameSplitAndCorruption() }),
+("testCarveraDecoderBoundedNoiseRecovery", { suite.testCarveraDecoderBoundedNoiseRecovery() }),
+("testCarveraTimeoutDespiteUnrelatedTraffic", { try suite.testCarveraTimeoutDespiteUnrelatedTraffic() }),
+("testCarveraUSBReleaseOnDeinitialization", { try suite.testCarveraUSBReleaseOnDeinitialization() }),
 ("testCarveraFragmentedAndCorruptFrames", { suite.testCarveraFragmentedAndCorruptFrames() }),
 ("testCarveraTextFragmentationAndBounds", { suite.testCarveraTextFragmentationAndBounds() }),
 ("testControllerEndpointValidation", { try suite.testControllerEndpointValidation() }),
