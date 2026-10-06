@@ -1644,6 +1644,30 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(again.resolvedOutput, .perStep)
   }
 
+  func testJobStepSummariesAndToolSequence() throws {
+    let (project, setup, original) = try carveraJob()
+    let job = try JobBuilder.build(project: project, setup: setup, steps: original)
+    XCTAssertEqual(job.summaries.map(\.id), original.map(\.id))
+    XCTAssertEqual(job.summaries.map(\.name), original.map(\.name))
+    XCTAssertEqual(job.summaries.map(\.operation), [.isolation, .drilling, .isolation, .cutout])
+    XCTAssertEqual(job.summaries.map(\.toolNumber), [2, 4, 3, 3])
+    XCTAssertEqual(job.summaries[1].toolName, "0.8 mm drill")
+    XCTAssertEqual(job.toolSequence, [2, 4, 3])
+    XCTAssertEqual(job.toolChanges, 2)
+    XCTAssertEqual(job.cuttingMinutes, job.summaries.reduce(0) { $0 + $1.minutes }, accuracy: 1e-9)
+    XCTAssertTrue(job.summaries.allSatisfy { $0.minutes > 0 && $0.pathLength > 0 })
+    // Drilling has no lateral moves: four pecks from 2 mm retract to -0.5/-1/-1.5/-1.7 mm per hole.
+    let holes = try ExcellonParser.parse(drill).drills.count
+    XCTAssertEqual(job.summaries[1].pathLength, Double(holes) * 12.7, accuracy: 1e-6)
+    var steps = original
+    steps[1].enabled = false
+    steps[0].enabled = false
+    let single = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(single.summaries.map(\.id), [steps[2].id, steps[3].id])
+    XCTAssertEqual(single.toolSequence, [3])
+    XCTAssertEqual(single.toolChanges, 0)
+  }
+
   func testJobUsesConfiguredRetractForEveryFile() throws {
     var project = Project()
     let copper = try board()

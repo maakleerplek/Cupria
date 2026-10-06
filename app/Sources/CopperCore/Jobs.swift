@@ -32,6 +32,29 @@ public struct NCFile: Sendable {
   public var name: String
   public var code: String
 }
+/// Per-step estimate for the export legend. `pathLength` is the feed-move distance in mm: lateral
+/// cuts over every depth pass plus plunges.
+public struct StepSummary: Sendable, Identifiable {
+  public var id: UUID
+  public var name: String
+  public var operation: JobOperation
+  public var toolNumber: Int
+  public var toolName: String
+  public var minutes: Double
+  public var pathLength: Double
+  public init(
+    id: UUID, name: String, operation: JobOperation, toolNumber: Int, toolName: String,
+    minutes: Double, pathLength: Double
+  ) {
+    self.id = id
+    self.name = name
+    self.operation = operation
+    self.toolNumber = toolNumber
+    self.toolName = toolName
+    self.minutes = minutes
+    self.pathLength = pathLength
+  }
+}
 public struct JobPackage: Sendable {
   public var machiningBounds: Bounds
   public var sourceFingerprint: String
@@ -39,6 +62,13 @@ public struct JobPackage: Sendable {
   public var paths: [Layer]
   public var instructions: [String]
   public var cuttingMinutes: Double
+  public var summaries: [StepSummary]
+  /// Tool numbers in run order, consecutive repeats collapsed.
+  public var toolSequence: [Int] {
+    summaries.map(\.toolNumber).reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+  }
+  /// Tool swaps after the first tool is fitted.
+  public var toolChanges: Int { max(0, toolSequence.count - 1) }
 }
 public enum JobBuilder {
   public static func build(project: Project, setup: FabricationSetup, steps: [JobStep]) throws
@@ -80,7 +110,7 @@ public enum JobBuilder {
     }
     var files: [NCFile] = []
     var paths: [Layer] = []
-    var minutes = 0.0
+    var summaries: [StepSummary] = []
     var combined = [
       "(Cupria ordered PCB job)", "G21", "G90", "G17", "G94", "G54", "G0 Z\(number(safeZ))", "M5",
     ]
@@ -220,7 +250,12 @@ public enum JobBuilder {
       let plunges = CAM.passDepths(s).reduce(0.0) { $0 + s.safeZ - $1 }
       let passes = Double(passCount(depth: s.depth, stepDown: s.stepDown))
       let starts = Double(path.kind == .drill ? path.drills.count : path.contours.filter { !$0.points.isEmpty }.count)
-      minutes += path.pathLength * passes / s.feed + starts * plunges / s.plunge
+      let lateral = path.pathLength * passes
+      summaries.append(
+        StepSummary(
+          id: step.id, name: step.name, operation: step.operation, toolNumber: tool.number,
+          toolName: tool.name, minutes: lateral / s.feed + starts * plunges / s.plunge,
+          pathLength: lateral + starts * plunges))
     }
     // Every step program already ends with M5.
     combined.append("M2")
@@ -242,7 +277,8 @@ public enum JobBuilder {
     return JobPackage(
       machiningBounds: Geometry.bounds(footprint),
       sourceFingerprint: try JobIntegrity.fingerprint(project: project, setup: setup, steps: steps),
-      files: files, paths: paths, instructions: instructions, cuttingMinutes: minutes)
+      files: files, paths: paths, instructions: instructions,
+      cuttingMinutes: summaries.reduce(0) { $0 + $1.minutes }, summaries: summaries)
   }
   struct CarveraSegment {
     var header: [String]
