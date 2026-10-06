@@ -69,7 +69,7 @@ public enum JobExport {
     }
     lines +=
       ["", "CONTROLLER HANDOFF"]
-      + package.instructions.enumerated().map { "\($0.offset+1). \($0.element)" }
+      + ControllerHandoff.instructions(setup:setup,project:project).enumerated().map { "\($0.offset+1). \($0.element)" }
     lines += [
       "", "REVIEW BEFORE RUNNING",
       "Inspect paths, stock and clamps, set work coordinates, calibrate each tool and verify the controller preview. This package has not been physically machined.",

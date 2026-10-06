@@ -706,6 +706,16 @@ final class CoreTests {
     try Data("altered".utf8).write(to:dir.appendingPathComponent(job.files[0].name))
     XCTAssertThrowsError(try JobIntegrity.verify(dir))
   }
+  func testControllerHandoffExplainsAirChangesAndSingleLevelingMethod() throws {
+    var p=Project();p.fabrication=FabricationSetup()
+    var setup=FabricationSetup();setup.machine = .air;setup.controllerLeveling=true
+    var text=ControllerHandoff.instructions(setup:setup,project:p).joined(separator:"\n")
+    XCTAssertTrue(text.contains("Air pauses"));XCTAssertTrue(text.contains("Enable controller auto-leveling"))
+    setup.controllerLeveling=false;p.heightMap=try HeightMap(xs:[0,1],ys:[0,1],offsets:[0,0,0,0])
+    text=ControllerHandoff.instructions(setup:setup,project:p).joined(separator:"\n")
+    XCTAssertTrue(text.contains("Disable controller auto-leveling"))
+    XCTAssertTrue(text.contains("not an anchor-coordinate command"))
+  }
 
 }
 
@@ -828,7 +838,8 @@ let tests:[(String,() throws->Void)] = [
 ("testHugePeckDrillingIsRejectedBeforeAllocatingNC", { try suite.testHugePeckDrillingIsRejectedBeforeAllocatingNC() }),
 ("testPreflightAggregatesActionableErrors", { try suite.testPreflightAggregatesActionableErrors() }),
 ("testThroughDepthTracksStockWithoutChangingEngravingDepth", { try suite.testThroughDepthTracksStockWithoutChangingEngravingDepth() }),
-("testExportDetectsStaleInputsAndChangedFiles", { try suite.testExportDetectsStaleInputsAndChangedFiles() })]
+("testExportDetectsStaleInputsAndChangedFiles", { try suite.testExportDetectsStaleInputsAndChangedFiles() }),
+("testControllerHandoffExplainsAirChangesAndSingleLevelingMethod", { try suite.testControllerHandoffExplainsAirChangesAndSingleLevelingMethod() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
