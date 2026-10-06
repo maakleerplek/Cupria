@@ -55,11 +55,12 @@ public enum Artwork {
       guard let ctx=CGContext(data:buf.baseAddress,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else{return false}
       ctx.setFillColor(CGColor(gray:1,alpha:1));ctx.fill(CGRect(x:0,y:0,width:w,height:h));ctx.interpolationQuality = .none;ctx.draw(image,in:CGRect(x:0,y:0,width:w,height:h));return true
     };guard ok else{throw CAMError.invalid("Image renderer unavailable.")}
+    // Bitmap row 0 is the top of the image; board coordinates are y-up.
     let mm=widthMM/Double(w);var runs:[Contour]=[]
     for y in 0..<h {
       var x=0
       func dark(_ col:Int)->Bool{let i=(y*w+col)*4;return (Double(pixels[i])+Double(pixels[i+1])+Double(pixels[i+2]))/765 < threshold}
-      while x<w {if !dark(x){x+=1;continue};let start=x;while x<w && dark(x){x+=1};runs.append(Bounds(minX:Double(start)*mm,minY:Double(y)*mm,maxX:Double(x)*mm,maxY:Double(y+1)*mm).polygon)}
+      while x<w {if !dark(x){x+=1;continue};let start=x;while x<w && dark(x){x+=1};runs.append(Bounds(minX:Double(start)*mm,minY:Double(h-1-y)*mm,maxX:Double(x)*mm,maxY:Double(h-y)*mm).polygon)}
     }
     return Layer(name:"Raster artwork",kind:.geometry,contours:try Geometry.boolean(runs),notes:["Threshold vectorization at \(w)×\(h) pixels. Pixel size \(number(mm,4)) mm; review fine details."])
   }

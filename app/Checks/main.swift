@@ -1,5 +1,6 @@
 import CoreGraphics
 import Darwin
+import ImageIO
 import Vision
 import Foundation
 
@@ -962,6 +963,23 @@ final class CoreTests {
     let imported = try Artwork.pdf(pdf)
     XCTAssertFalse(imported.contours.isEmpty)
   }
+  func testRasterImportKeepsImageUpright() throws {
+    // A 10×10 image whose top three rows are black.
+    let ctx = CGContext(
+      data: nil, width: 10, height: 10, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: 10, height: 10))
+    ctx.setFillColor(CGColor(gray: 0, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 7, width: 10, height: 3))
+    let png = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(png, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, ctx.makeImage()!, nil)
+    XCTAssertTrue(CGImageDestinationFinalize(destination))
+    let raster = try Artwork.raster(png as Data, widthMM: 10)
+    XCTAssertEqual(raster.bounds.minY, 7, accuracy: 1e-9)
+    XCTAssertEqual(raster.bounds.maxY, 10, accuracy: 1e-9)
+  }
   func testQRFilmIsMachineReadable() throws {
     let q = try Artwork.qr("Cupria PCB", width: 30)
     let data = try Artwork.filmPDF(q)
@@ -1733,6 +1751,7 @@ let tests:[(String,() throws->Void)] = [
 ("testPadExtractionAndMarkers", { try suite.testPadExtractionAndMarkers() }),
 ("testThievingClearance", { try suite.testThievingClearance() }),
 ("testQRAndPhysicalFilmExport", { try suite.testQRAndPhysicalFilmExport() }),
+("testRasterImportKeepsImageUpright", { try suite.testRasterImportKeepsImageUpright() }),
 ("testQRFilmIsMachineReadable", { try suite.testQRFilmIsMachineReadable() }),
 ("testJobExportSnapshotAndOverwriteProtection", { try suite.testJobExportSnapshotAndOverwriteProtection() }),
 ("testCompleteMakeraJobSequenceAndMappedExport", { try suite.testCompleteMakeraJobSequenceAndMappedExport() }),
