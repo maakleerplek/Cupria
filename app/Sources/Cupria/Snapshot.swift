@@ -48,12 +48,23 @@ import SwiftUI
     try await Task.sleep(for: .milliseconds(1200))  // let SwiftUI lay out and draw
     window.alphaValue = 1.0
     try await Task.sleep(for: .milliseconds(150))
-    guard
+    // Draw the view hierarchy directly; this also works while the screen is locked, when the
+    // window server returns blank captures. CUPRIA_SNAPSHOT_MODE=window captures the composited
+    // window instead (needs an unlocked session).
+    let rep: NSBitmapImageRep
+    if ProcessInfo.processInfo.environment["CUPRIA_SNAPSHOT_MODE"] == "window",
       let image = CGWindowListCreateImage(
         .null, .optionIncludingWindow, CGWindowID(window.windowNumber),
         [.boundsIgnoreFraming, .bestResolution])
-    else { throw CAMError.invalid("Cannot capture snapshot window.") }
-    let rep = NSBitmapImageRep(cgImage: image)
+    {
+      rep = NSBitmapImageRep(cgImage: image)
+    } else {
+      guard let cached = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+        throw CAMError.invalid("Cannot allocate snapshot bitmap.")
+      }
+      host.cacheDisplay(in: host.bounds, to: cached)
+      rep = cached
+    }
     guard let png = rep.representation(using: .png, properties: [:]) else {
       throw CAMError.invalid("Cannot encode snapshot.")
     }
