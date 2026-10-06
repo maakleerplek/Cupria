@@ -27,6 +27,8 @@ Open **Fabrication → Start with Carvera Air PCB setup**, verify PCB roles and 
 
 ## Workflow
 
+**Machine controller (source build):** open **Controller** or ⇧⌘M for a rotatable 3D CNC/stock/toolpath view, saved stock placement, and read-only Carvera status over TCP or USB. Both Smoothie text and Makera framed status are supported; reported inches are normalized to millimetres. Live positions require explicit bed registration. See [community-controller research and instructions](docs/COMMUNITY-CONTROLLER-NL.md). This schematic view does not implement collision or material-removal simulation; the v0.3 download predates this feature.
+
 1. Open a Gerber, Excellon, supported SVG/DXF file, or use the example board.
 2. Select a layer and choose **Prepare → Isolation routing → Create toolpaths**.
 3. Open **Machine**, check tool diameter, cut depth, safe Z, feeds and spindle speed.
@@ -40,7 +42,7 @@ For the new multi-tool flow, open **Fabrication** (⇧⌘P): **Setup → Tools �
 ## Evidence and limits
 
 - 24 baseline operations exercised through the native GUI on representative fixtures. The new Fabrication screens compile, but GUI acceptance is pending: the native automation connection currently fails before interaction.
-- 114 core check functions passed locally; 113 test behavior and one optionally exports reference fixtures. The new combined job test covers isolation, drilling, tabbed cutout, height compensation and Air/Carvera/GRBL output.
+- 128 local check functions cover CAM plus controller parsing, TCP/USB simulation and machine-view coordinates; one optionally exports reference fixtures. The combined job test covers isolation, drilling, tabbed cutout, height compensation and Air/Carvera/GRBL output. Controller transport tests use loopback TCP and a pseudo-terminal, not physical hardware.
 - FlatCAM ran in an Ubuntu Docker GUI. Core workflows were exercised, 19 additional plugin panels and nine preference categories inspected.
 - 262 Python modules inventoried, with user stories for all 34 plugin modules. Static extraction is not a full manual review or exhaustive GUI test.
 - A two-pass isolation overwrite defect in the reference Tcl route was reproduced. The separately tested [patch](audit/proposed-isolation-fix.patch) retains both passes. This does not establish the same defect in FlatCAM's separate GUI isolation plugin.

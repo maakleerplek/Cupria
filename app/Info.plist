@@ -35,6 +35,8 @@
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect to your Carvera controller to display machine status and position.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Cupria contributors. Inspired by FlatCAM and FlatCAM Evo; see bundled credits.</string>
 	<key>NSPrincipalClass</key>

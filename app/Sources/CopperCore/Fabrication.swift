@@ -115,11 +115,13 @@ public struct FabricationSetup: Codable, Equatable, Sendable {
   public var thickness: Double = 1.6
   public var origin = Point(0, 0)
   public var preferHoleMilling: Bool?
+  public var machineScene: MachineSceneSetup?
   public var controllerLeveling = false
   public var notes = ""
   public init() {}
   public func validate() throws {
     try machine.validate()
+    try machineScene?.validate()
     guard [stockWidth, stockHeight, thickness, origin.x, origin.y].allSatisfy(\.isFinite),
       stockWidth > 0, stockHeight > 0, thickness > 0, thickness <= 100, tools.count <= 100,
       Set(tools.map(\.id)).count == tools.count, Set(tools.map(\.number)).count == tools.count

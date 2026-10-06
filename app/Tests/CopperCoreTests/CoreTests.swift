@@ -1,4 +1,5 @@
 import CoreGraphics
+import Darwin
 import Vision
 import XCTest
 
@@ -16,6 +17,185 @@ final class CoreTests: XCTestCase {
   let drill =
     "M48\n;FILE_FORMAT=3:3\nMETRIC,LZ\nT01C0.8\n%\nT01\nX005000Y005000\nX015000Y005000\nM30"
   func board() throws -> Layer { try GerberParser.parse(gerber) }
+  func testCarveraStatusUnitsAndExtraAxes() throws {
+    let status = try XCTUnwrap(
+      CarveraStatus.parse(
+        "<Run|MPos:-2,1,0.5,30,0|WPos:1,2,3,0,0|C:2,0,1,1|S:12000,12000,100|T:3,8,3,0|R:90>"))
+    XCTAssertEqual(status.machine.x, -50.8, accuracy: 0.0001)
+    XCTAssertEqual(status.work?.y, 50.8)
+    XCTAssertEqual(status.tool, 3)
+    XCTAssertEqual(status.rotation, 90)
+    XCTAssertTrue(status.unitsKnown)
+    let unknown = try XCTUnwrap(CarveraStatus.parse("<Idle|MPos:1,2,3>"))
+    XCTAssertFalse(unknown.unitsKnown)
+  }
+  func testCarveraRejectsMalformedStatus() {
+    for line in [
+      "<Idle|MPos:NaN,0,0>", "<Idle|MPos:1,2>", "<Run|MPos:0,0,0|MPos:1,1,1>",
+      "<Idle|MPos:0,0,0|WPos:0,,0>", "<Idle|MPos:inf,0,0>", "garbage<Idle|MPos:0,0,0>",
+    ] {
+      XCTAssertTrue(CarveraStatus.parse(line) == nil)
+    }
+  }
+  func testCarveraStatusQueryMatchesCommunityFrame() {
+    XCTAssertEqual(
+      CarveraProtocol.statusQuery(.makera),
+      Data([0x86, 0x68, 0, 4, 0xa1, 0x3f, 0x35, 0x33, 0x55, 0xaa]))
+    XCTAssertEqual(CarveraProtocol.statusQuery(.smoothie), Data([0x3f]))
+    XCTAssertEqual(CarveraProtocol.crc16(Data("123456789".utf8)), 0x31c3)
+  }
+  func testCarveraFragmentedAndCorruptFrames() {
+    let frame = CarveraProtocol.frame(type: 0x81, payload: Data("<Idle|MPos:1,2,3|C:2,0,0,1>".utf8))
+    var decoder = CarveraDecoder()
+    var messages: [CarveraMessage] = []
+    for b in frame { messages += decoder.feed(Data([b])) }
+    XCTAssertEqual(messages.count, 1)
+    if case .status(let s, .makera) = messages.first {
+      XCTAssertEqual(s.machine, Position3(1, 2, 3))
+    } else {
+      XCTAssertTrue(false)
+    }
+    var broken = frame
+    broken[6] ^= 1
+    XCTAssertTrue(decoder.feed(broken).isEmpty)
+    XCTAssertEqual(decoder.feed(frame + frame).count, 2)
+    XCTAssertTrue(
+      decoder.feed(CarveraProtocol.frame(type: 0xb3, payload: Data("<Idle|MPos:0,0,0>".utf8)))
+        .isEmpty)
+  }
+  func testCarveraTextFragmentationAndBounds() {
+    var decoder = CarveraDecoder()
+    XCTAssertTrue(decoder.feed(Data("ec".utf8)).isEmpty)
+    XCTAssertEqual(decoder.feed(Data("ho\r\n<Idle|MPos:1,".utf8)).count, 1)
+    XCTAssertEqual(decoder.feed(Data("2,3>\n".utf8)).count, 1)
+    _ = decoder.feed(Data(repeating: 65, count: 100_000))
+    XCTAssertTrue(decoder.bufferedCount <= 16_400)
+    _ = decoder.feed(Data([10]))
+    XCTAssertEqual(decoder.feed(Data("<Idle|MPos:0,0,0>".utf8)).count, 1)
+  }
+  func testControllerEndpointValidation() throws {
+    try ControllerEndpoint.network(host: "carvera.local", port: 2222).validate()
+    try ControllerEndpoint.network(host: "::1", port: 2222).validate()
+    try ControllerEndpoint.usb(path: "/dev/cu.usbserial-123").validate()
+    XCTAssertThrowsError(
+      try ControllerEndpoint.network(host: "http://machine", port: 2222).validate())
+    XCTAssertThrowsError(try ControllerEndpoint.network(host: "", port: 2222).validate())
+    XCTAssertThrowsError(try ControllerEndpoint.usb(path: "/tmp/device").validate())
+    XCTAssertThrowsError(try ControllerEndpoint.usb(path: "/dev/cu.x/../file").validate())
+  }
+  func testMachineRegistrationAndNCOffsetSeparation() throws {
+    var setup = FabricationSetup()
+    setup.machine = .air
+    var scene = MachineSceneSetup.preset(for: .air)
+    scene.bedOrigin = Position3(-300, -200, -130)
+    XCTAssertEqual(
+      scene.bedPosition(machinePosition: Position3(-290, -180, -100)), Position3(10, 20, 30))
+    // Already-offset NC position gets only stock placement, never a second artwork offset.
+    setup.origin = Point(3, 3)
+    XCTAssertEqual(scene.workToBed(Point(3, 3), z: -0.1, thickness: 1.6), Position3(23, 23, 11.5))
+    XCTAssertTrue(scene.fitsStock(setup))
+    scene.stockX = 250
+    XCTAssertFalse(scene.fitsStock(setup))
+    XCTAssertFalse(scene.contains(Position3(301, 50, 30), machine: .air))
+    scene.stockX = .nan
+    XCTAssertThrowsError(try scene.validate())
+  }
+  func testMachineSceneRoundTripAndOldProjects() throws {
+    var p = Project()
+    p.fabrication = FabricationSetup()
+    let legacy = try Project.decode(p.encoded())
+    XCTAssertTrue(legacy.fabrication?.machineScene == nil)
+    var scene = MachineSceneSetup.preset(for: .air)
+    scene.stockX = 35
+    scene.registeredMachineID = "carvera-air"
+    p.fabrication?.machineScene = scene
+    let restored = try Project.decode(p.encoded())
+    XCTAssertEqual(restored.fabrication?.machineScene, scene)
+  }
+  func testMachineAlignmentUsesReportedWorkZero() throws {
+    let status = try XCTUnwrap(
+      CarveraStatus.parse("<Idle|MPos:-260,-150,-80|WPos:10,20,5|C:2,0,0,1|R:0>"))
+    var scene = MachineSceneSetup.preset(for: .air)
+    scene.bedOrigin = Position3(-300, -200, -100)
+    let aligned = try scene.alignedToWorkZero(status, thickness: 1.6)
+    XCTAssertEqual(aligned.stockX, 30)
+    XCTAssertEqual(aligned.stockY, 30)
+    XCTAssertEqual(aligned.stockBaseZ, 13.4, accuracy: 0.00001)
+    let rotated = try XCTUnwrap(CarveraStatus.parse("<Idle|MPos:0,0,0|WPos:0,0,0|C:2,0,0,1|R:90>"))
+    XCTAssertThrowsError(try scene.alignedToWorkZero(rotated, thickness: 1.6))
+  }
+  func testCarveraNetworkTextMonitor() throws {
+    try exerciseControllerMonitor(framed: false, usb: false)
+  }
+  func testCarveraNetworkFramedMonitor() throws {
+    try exerciseControllerMonitor(framed: true, usb: false)
+  }
+  func testCarveraUSBMonitor() throws { try exerciseControllerMonitor(framed: false, usb: true) }
+  func testCarveraUSBImmediateReconnect() throws {
+    let peer = try ControllerTestPeer(usb: true, framed: false, replies: 2)
+    defer { peer.stop.signal() }
+    let received = DispatchSemaphore(value: 0)
+    let monitor = ControllerMonitor { event in
+      if case .status = event { received.signal() }
+    }
+    monitor.connect(peer.endpoint)
+    XCTAssertEqual(received.wait(timeout: .now() + 3), .success)
+    monitor.connect(peer.endpoint)
+    XCTAssertEqual(received.wait(timeout: .now() + 3), .success)
+    monitor.disconnect()
+    peer.stop.signal()
+    XCTAssertEqual(peer.finished.wait(timeout: .now() + 2), .success)
+    XCTAssertTrue(peer.onlyQueries)
+  }
+  func testCarveraReconnectResetsProtocolAndReportsClosure() throws {
+    let received = DispatchSemaphore(value: 0)
+    let disconnected = DispatchSemaphore(value: 0)
+    let failed = DispatchSemaphore(value: 0)
+    let result = ControllerTestResult()
+    let monitor = ControllerMonitor { event in
+      if case .status(let status, let wire) = event {
+        result.record(status, wire)
+        received.signal()
+      }
+      if case .disconnected = event { disconnected.signal() }
+      if case .failed = event { failed.signal() }
+    }
+    for framed in [true, false] {
+      let peer = try ControllerTestPeer(usb: false, framed: framed)
+      monitor.connect(peer.endpoint)
+      XCTAssertEqual(received.wait(timeout: .now() + 6), .success)
+      XCTAssertEqual(result.snapshot().1, framed ? .makera : .smoothie)
+      peer.stop.signal()
+      XCTAssertEqual(failed.wait(timeout: .now() + 2), .success)
+      monitor.disconnect()
+      XCTAssertEqual(disconnected.wait(timeout: .now() + 2), .success)
+      XCTAssertEqual(peer.finished.wait(timeout: .now() + 2), .success)
+    }
+  }
+  func exerciseControllerMonitor(framed: Bool, usb: Bool) throws {
+    let peer = try ControllerTestPeer(usb: usb, framed: framed)
+    defer { peer.stop.signal() }
+    let received = DispatchSemaphore(value: 0)
+    let disconnected = DispatchSemaphore(value: 0)
+    let result = ControllerTestResult()
+    let monitor = ControllerMonitor { event in
+      if case .status(let status, let wire) = event {
+        result.record(status, wire)
+        received.signal()
+      }
+      if case .disconnected = event { disconnected.signal() }
+    }
+    monitor.connect(peer.endpoint)
+    XCTAssertEqual(received.wait(timeout: .now() + 6), .success)
+    let snapshot = result.snapshot()
+    XCTAssertEqual(snapshot.0?.machine, Position3(10, 20, 30))
+    XCTAssertEqual(snapshot.1, framed ? .makera : .smoothie)
+    monitor.disconnect()
+    XCTAssertEqual(disconnected.wait(timeout: .now() + 2), .success)
+    peer.stop.signal()
+    XCTAssertEqual(peer.finished.wait(timeout: .now() + 2), .success)
+    XCTAssertTrue(peer.onlyQueries)
+  }
   func testGerberDimensions() throws {
     let l = try board()
     XCTAssertEqual(l.bounds.width, 20.5, accuracy: 0.001)
@@ -1150,4 +1330,120 @@ final class CoreTests: XCTestCase {
     XCTAssertTrue(result.read())
   }
 
+}
+
+private final class ControllerTestResult: @unchecked Sendable {
+  private let lock = NSLock()
+  private var status: CarveraStatus?
+  private var wire: CarveraWire?
+  func record(_ status: CarveraStatus, _ wire: CarveraWire) {
+    lock.lock()
+    self.status = status
+    self.wire = wire
+    lock.unlock()
+  }
+  func snapshot() -> (CarveraStatus?, CarveraWire?) {
+    lock.lock()
+    defer { lock.unlock() }
+    return (status, wire)
+  }
+}
+
+/// Loopback TCP / PTY fixtures exercise the real transport without CNC hardware.
+private final class ControllerTestPeer: @unchecked Sendable {
+  let endpoint: ControllerEndpoint
+  let stop = DispatchSemaphore(value: 0)
+  let finished = DispatchSemaphore(value: 0)
+  private(set) var onlyQueries = true
+  init(usb: Bool, framed: Bool, replies: Int = 1) throws {
+    var fd: Int32 = -1
+    var slave: Int32 = -1
+    if usb {
+      var name = [CChar](repeating: 0, count: 256)
+      guard openpty(&fd, &slave, &name, nil, nil) == 0 else {
+        throw CAMError.invalid("openpty failed")
+      }
+      endpoint = .usb(path: String(cString: name))
+    } else {
+      fd = socket(AF_INET, SOCK_STREAM, 0)
+      guard fd >= 0 else { throw CAMError.invalid("socket failed") }
+      var addr = sockaddr_in()
+      addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+      addr.sin_family = sa_family_t(AF_INET)
+      addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+      let bound = withUnsafePointer(to: &addr) { ptr in
+        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+          Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        }
+      }
+      guard bound == 0, listen(fd, 1) == 0 else {
+        Darwin.close(fd)
+        throw CAMError.invalid("loopback bind failed")
+      }
+      var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+      _ = withUnsafeMutablePointer(to: &addr) { ptr in
+        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
+      }
+      endpoint = .network(host: "127.0.0.1", port: UInt16(bigEndian: addr.sin_port))
+    }
+    let server = fd
+    let slaveFD = slave
+    DispatchQueue.global().async { [self] in
+      let client: Int32
+      if usb {
+        client = server
+      } else {
+        var ready = pollfd(fd: server, events: Int16(POLLIN), revents: 0)
+        guard poll(&ready, 1, 6000) > 0 else {
+          Darwin.close(server)
+          finished.signal()
+          return
+        }
+        client = accept(server, nil, nil)
+      }
+      defer {
+        if client >= 0 { Darwin.close(client) }
+        if !usb { Darwin.close(server) }
+        if slaveFD >= 0 { Darwin.close(slaveFD) }
+        finished.signal()
+      }
+      var bytes: [UInt8] = []
+      var remaining = replies
+      let until = Date().addingTimeInterval(5)
+      let query = Array(CarveraProtocol.statusQuery(framed ? .makera : .smoothie))
+      while Date() < until {
+        var ready = pollfd(fd: client, events: Int16(POLLIN), revents: 0)
+        guard poll(&ready, 1, 200) > 0 else { continue }
+        var chunk = [UInt8](repeating: 0, count: 1024)
+        let count = Darwin.read(client, &chunk, chunk.count)
+        guard count > 0 else { break }
+        bytes += chunk.prefix(count)
+        if bytes.suffix(query.count).elementsEqual(query) {
+          let probe = Array(CarveraProtocol.probe)
+          var prefix = Array(bytes.dropLast(query.count))
+          while prefix.starts(with: probe) { prefix.removeFirst(probe.count) }
+          onlyQueries = onlyQueries && prefix.isEmpty
+          if !prefix.isEmpty { print("Unexpected controller fixture bytes: \(prefix)") }
+          let payload = Data("<Idle|MPos:10,20,30,0,0|WPos:1,2,3|C:2,0,0,1|T:2>\n".utf8)
+          let response = framed ? CarveraProtocol.frame(type: 0x81, payload: payload) : payload
+          for fragment in [Data(response.prefix(3)), Data(response.dropFirst(3))] {
+            _ = fragment.withUnsafeBytes { Darwin.write(client, $0.baseAddress, $0.count) }
+            usleep(10_000)
+          }
+          remaining -= 1
+          if remaining > 0 {
+            bytes = []
+            continue
+          }
+          _ = stop.wait(timeout: .now() + 2)
+          return
+        }
+        if !framed, bytes.suffix(CarveraProtocol.probe.count).elementsEqual(CarveraProtocol.probe) {
+          let echo = Data("echo\n".utf8)
+          _ = echo.withUnsafeBytes { Darwin.write(client, $0.baseAddress, $0.count) }
+        }
+      }
+      onlyQueries = false
+    }
+  }
 }
