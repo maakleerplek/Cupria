@@ -5,7 +5,8 @@ public enum ExcellonParser {
     var unit = 1.0
     var dec = 3
     var total = 6
-    var trailing = false
+    // LZ keeps leading zeros and omits trailing ones, so short coordinates are padded right.
+    var leadingZeros = false
     var unitsKnown = false
     var formatKnown = false
     var absolute = true
@@ -19,7 +20,7 @@ public enum ExcellonParser {
       guard let v = s.captures(letter + "([+-]?[0-9.]+)").last?[1] else { return nil }
       if v.contains(".") { return Double(v).map { $0 * unit } }
       var digits = v.trimmingCharacters(in: CharacterSet(charactersIn: "+-"))
-      if trailing && digits.count < total {
+      if leadingZeros && digits.count < total {
         digits += String(repeating: "0", count: total - digits.count)
       }
       return Double(digits).map { $0 / pow(10, Double(dec)) * unit * (v.first == "-" ? -1 : 1) }
@@ -40,7 +41,7 @@ public enum ExcellonParser {
           dec = unit == 1 ? 3 : 4
           total = 6
         }
-        trailing = c.contains("TZ")
+        leadingZeros = c.contains("LZ")
         unitsKnown = true
         if let f = c.captures("(0+)\\.(0+)").first {
           total = f[1].count + f[2].count
