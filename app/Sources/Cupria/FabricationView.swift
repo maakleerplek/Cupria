@@ -184,7 +184,7 @@ struct FabricationView: View {
   {
     HStack {
       Text(label).frame(width: 130, alignment: .leading)
-      TextField(label, value: binding, format: .number).frame(width: 110).textFieldStyle(
+      TextField(label, value: binding, format: .decimal()).frame(width: 110).textFieldStyle(
         .roundedBorder)
       Text(unit).foregroundStyle(.secondary)
     }
@@ -298,7 +298,7 @@ struct FabricationView: View {
               "RPM",
               value: Binding(
                 get: { setup.machine.maxRPM }, set: { v in changeSetup { $0.machine.maxRPM = v } }),
-              format: .number
+              format: .integer
             ).frame(width: 100)
           }
           Picker(
@@ -813,7 +813,7 @@ struct FabricationView: View {
   private func pointPair(_ text: String) throws -> [Point] {
     let rows = text.split(separator: ";")
     let values = rows.map {
-      $0.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+      $0.split(separator: ",").compactMap { NumericInput.parse(String($0)) }
     }
     guard values.count == 2, values.allSatisfy({ $0.count == 2 && $0.allSatisfy(\.isFinite) })
     else { throw CAMError.invalid("Enter two points as x,y;x,y in mm.") }
@@ -829,16 +829,13 @@ struct FabricationView: View {
     } catch { message = error.localizedDescription }
   }
   private func rest() {
-    let values = restDiameters.split(separator: ",").map {
-      Double($0.trimmingCharacters(in: .whitespaces))
-    }
-    guard values.allSatisfy({ $0 != nil }) else {
-      message = "Enter cutter diameters separated by commas."
+    guard let values = NumericInput.list(restDiameters) else {
+      message = "Enter cutter diameters separated by commas, or by semicolons when using decimal commas."
       return
     }
     let s = model.project.machining
     generate { l in
-      let r = try RestMachining.clear(l, diameters: values.compactMap { $0 }, settings: s)
+      let r = try RestMachining.clear(l, diameters: values, settings: s)
       return r.paths + [r.residual]
     }
   }
@@ -1001,36 +998,36 @@ private struct CutterEditor: View {
         }
         HStack {
           Text("T")
-          TextField("Number", value: $tool.number, format: .number).frame(width: 45)
+          TextField("Number", value: $tool.number, format: .integer).frame(width: 45)
           Picker("Type", selection: $tool.kind) {
             ForEach(CutterKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
           }
           Text("Ø / tip")
-          TextField("Diameter", value: $tool.diameter, format: .number).frame(width: 70)
+          TextField("Diameter", value: $tool.diameter, format: .decimal()).frame(width: 70)
           Text("mm")
         }
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
           GridRow {
             Text("XY feed")
-            TextField("XY feed in mm/min", value: $tool.feed, format: .number).frame(width: 100)
+            TextField("XY feed in mm/min", value: $tool.feed, format: .decimal()).frame(width: 100)
             Text("mm/min")
             Text("Plunge")
-            TextField("Plunge in mm/min", value: $tool.plunge, format: .number).frame(width: 100)
+            TextField("Plunge in mm/min", value: $tool.plunge, format: .decimal()).frame(width: 100)
             Text("mm/min")
           }
           GridRow {
             Text("Spindle")
-            TextField("Spindle RPM", value: $tool.rpm, format: .number).frame(width: 100)
+            TextField("Spindle RPM", value: $tool.rpm, format: .integer).frame(width: 100)
             Text("rpm")
             Text("Stepdown")
-            TextField("Stepdown in mm", value: $tool.stepDown, format: .number).frame(width: 100)
+            TextField("Stepdown in mm", value: $tool.stepDown, format: .decimal()).frame(width: 100)
             Text("mm/pass")
           }
         }
         if tool.kind == .vBit {
           HStack {
             Text("Included angle")
-            TextField("Angle", value: $tool.angle, format: .number).frame(width: 70)
+            TextField("Angle", value: $tool.angle, format: .decimal()).frame(width: 70)
             Text(
               "° · width at Z \(number(depth,3)): \((try? tool.effectiveDiameter(depth:depth)).map{number($0,3)} ?? "invalid") mm"
             )

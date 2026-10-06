@@ -376,7 +376,7 @@ struct ControllerView: View {
           set: { value in
             binding.wrappedValue = value
             placement.registeredMachineID = nil
-          }), format: .number.precision(.fractionLength(0...3))
+          }), format: .decimal(3)
       )
       .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 90).accessibilityLabel(title)
     }

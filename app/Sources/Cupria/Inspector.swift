@@ -290,7 +290,7 @@ struct NumericField: View {
     HStack {
       Text(title).font(.system(size: 11))
       Spacer(minLength: 5)
-      TextField(title, value: $value, format: .number.precision(.fractionLength(0...4)))
+      TextField(title, value: $value, format: .decimal(4))
         .labelsHidden().multilineTextAlignment(.trailing).font(
           .system(size: 11, design: .monospaced)
         ).textFieldStyle(.roundedBorder).frame(width: 75)
