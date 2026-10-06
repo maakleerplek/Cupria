@@ -658,5 +658,13 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(ordered.count,drills.count)
     XCTAssertTrue(ordered.allSatisfy{$0.diameter == 0.8})
   }
+  func testHeightMapDecodeCannotCreateInvalidInterpolationGrid() throws {
+    let data=Data("{\"xs\":[],\"ys\":[],\"offsets\":[]}".utf8)
+    XCTAssertThrowsError(try JSONDecoder().decode(HeightMap.self,from:data))
+    let map=try HeightMap.csv("x; y; z\n0;0;0,1\n1;0;0,2\n0;1;0,3\n1;1;0,4")
+    let height=try map.height(at:Point(0.5,0.5))
+    XCTAssertEqual(height,0.25,accuracy:0.00001)
+    XCTAssertThrowsError(try HeightMap.csv("0,,0\n1,0,0\n0,1,0\n1,1,0"))
+  }
 
 }

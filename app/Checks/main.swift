@@ -658,6 +658,14 @@ final class CoreTests {
     XCTAssertEqual(ordered.count,drills.count)
     XCTAssertTrue(ordered.allSatisfy{$0.diameter == 0.8})
   }
+  func testHeightMapDecodeCannotCreateInvalidInterpolationGrid() throws {
+    let data=Data("{\"xs\":[],\"ys\":[],\"offsets\":[]}".utf8)
+    XCTAssertThrowsError(try JSONDecoder().decode(HeightMap.self,from:data))
+    let map=try HeightMap.csv("x; y; z\n0;0;0,1\n1;0;0,2\n0;1;0,3\n1;1;0,4")
+    let height=try map.height(at:Point(0.5,0.5))
+    XCTAssertEqual(height,0.25,accuracy:0.00001)
+    XCTAssertThrowsError(try HeightMap.csv("0,,0\n1,0,0\n0,1,0\n1,1,0"))
+  }
 
 }
 
@@ -775,7 +783,8 @@ let tests:[(String,() throws->Void)] = [
 ("testClearingSweptAreaStaysInsideNonrectangularBoard", { try suite.testClearingSweptAreaStaysInsideNonrectangularBoard() }),
 ("testInternalCutoutsPrecedeOuterRelease", { try suite.testInternalCutoutsPrecedeOuterRelease() }),
 ("testOrderingUsesNearestClosedVertexAndNeverWorsensTravel", { try suite.testOrderingUsesNearestClosedVertexAndNeverWorsensTravel() }),
-("testDrillRoutingRetainsDuplicateHolesAndReducesTravel", { try suite.testDrillRoutingRetainsDuplicateHolesAndReducesTravel() })]
+("testDrillRoutingRetainsDuplicateHolesAndReducesTravel", { try suite.testDrillRoutingRetainsDuplicateHolesAndReducesTravel() }),
+("testHeightMapDecodeCannotCreateInvalidInterpolationGrid", { try suite.testHeightMapDecodeCannotCreateInvalidInterpolationGrid() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}

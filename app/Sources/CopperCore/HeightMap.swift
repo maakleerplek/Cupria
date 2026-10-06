@@ -2,10 +2,15 @@ import Foundation
 
 /// Rectangular grid of surface Z offsets in mm, relative to the same work zero as the job.
 public struct HeightMap: Codable, Equatable, Sendable {
-  public var xs:[Double]
-  public var ys:[Double]
-  public var offsets:[Double] // row major, bottom to top
+  public private(set) var xs:[Double]
+  public private(set) var ys:[Double]
+  public private(set) var offsets:[Double] // row major, bottom to top
   public init(xs:[Double],ys:[Double],offsets:[Double]) throws { self.xs=xs;self.ys=ys;self.offsets=offsets;try validate() }
+  private enum CodingKeys: String, CodingKey { case xs,ys,offsets }
+  public init(from decoder: Decoder) throws {
+    let c=try decoder.container(keyedBy:CodingKeys.self)
+    try self.init(xs:c.decode([Double].self,forKey:.xs),ys:c.decode([Double].self,forKey:.ys),offsets:c.decode([Double].self,forKey:.offsets))
+  }
   public func validate() throws {
     guard xs.count>=2,ys.count>=2,xs.count<=200,ys.count<=200,offsets.count==xs.count*ys.count,
       (xs+ys+offsets).allSatisfy({$0.isFinite && abs($0)<10000}),zip(xs,xs.dropFirst()).allSatisfy({$1>$0}),zip(ys,ys.dropFirst()).allSatisfy({$1>$0}) else { throw CAMError.invalid("Height map must be a complete, increasing rectangular grid (2–200 points per axis).") }
@@ -23,8 +28,11 @@ public struct HeightMap: Codable, Equatable, Sendable {
     var samples:[Point:Double]=[:]
     for (i,line) in text.components(separatedBy:.newlines).enumerated() {
       let s=line.trimmingCharacters(in:.whitespaces)
-      if s.isEmpty || s.hasPrefix("#") || s.lowercased()=="x,y,z" { continue }
-      let parts=s.split(separator:",").map{Double($0.trimmingCharacters(in:.whitespaces))}
+      if s.isEmpty || s.hasPrefix("#") || s.lowercased().replacingOccurrences(of:" ",with:"").replacingOccurrences(of:";",with:",")=="x,y,z" { continue }
+      let separator: Character = s.contains(";") ? ";" : ","
+      let parts=s.split(separator:separator,omittingEmptySubsequences:false).map {
+        Double($0.trimmingCharacters(in:.whitespaces).replacingOccurrences(of: separator == ";" ? "," : "\u{0000}",with:"."))
+      }
       guard parts.count==3,parts.allSatisfy({$0 != nil && $0!.isFinite}) else { throw CAMError.invalid("Height-map CSV line \(i+1): expected x,y,z in mm.") }
       let p=Point(parts[0]!,parts[1]!);guard samples[p]==nil else { throw CAMError.invalid("Duplicate height-map coordinate.") };samples[p]=parts[2]!
       guard samples.count<=40000 else { throw CAMError.invalid("Height map exceeds 40,000 samples.") }
