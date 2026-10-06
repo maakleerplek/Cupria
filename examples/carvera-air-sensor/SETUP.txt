@@ -9,7 +9,8 @@ Controller leveling: YES
 Baked height map: NO
 Cutting-time estimate: 14.1 min (excludes acceleration, travel, probing and tool changes)
 
-Run 00_complete_job.nc OR the individual step files, never both. The combined file includes M6 tool changes.
+NC files: 00_complete_job.nc
+Run 00_complete_job.nc. It contains every operation below with M6 tool changes.
 
 ORDERED OPERATIONS
 1. Isolate Top copper · isolation · T2 30° V-bit · 0.2 mm tip · depth -0.100 mm
@@ -32,7 +33,7 @@ CONTROLLER HANDOFF
 4. In Carvera Controller, select the job and complete the wired/wireless probe and Z-detection setup appropriate to your model.
 5. Enable controller auto-leveling across the complete cutting envelope. Choose grid density for the measured board; Cupria does not bake a second map.
 6. Air pauses for each M6 tool change. Fit the prompted tool, then follow the controller's calibration and resume procedure.
-7. Load 00_complete_job.nc for the complete sequence. Individual step files are alternatives, not additional runs.
+7. Load 00_complete_job.nc; it runs every operation with its tool changes.
 
 REVIEW BEFORE RUNNING
 Inspect paths, stock and clamps, set work coordinates, calibrate each tool and verify the controller preview. This package has not been physically machined.

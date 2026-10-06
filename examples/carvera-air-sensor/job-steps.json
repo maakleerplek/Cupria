@@ -2,16 +2,16 @@
   {
     "depth" : -0.1,
     "enabled" : true,
-    "id" : "FEEB1FFE-88C2-4B05-A4B2-B1A7CC78F1B4",
+    "id" : "ACC5B9FF-694E-4B95-977B-E8023EE4DF0C",
     "layerID" : "FD1441D7-2A82-4201-8C57-369C81C31398",
     "name" : "Isolate Top copper",
     "operation" : "isolation",
-    "toolID" : "4DFB47E5-9EBE-4B96-B500-0671DF7085DB"
+    "toolID" : "5F2EA302-7D9B-4896-82E2-18C2FABA2888"
   },
   {
     "depth" : -0.1,
     "enabled" : true,
-    "id" : "7B1F666F-220B-472A-AF90-BE0047367CFA",
+    "id" : "C683C29A-44D3-4D15-87AC-F9AB8522471D",
     "layerID" : "FD1441D7-2A82-4201-8C57-369C81C31398",
     "name" : "Clear copper inside board",
     "operation" : "clearing",
@@ -23,26 +23,26 @@
       "tabWidth" : 2,
       "tabs" : 4
     },
-    "toolID" : "51029245-8CCF-4949-9B91-F1D5FEC72CBC"
+    "toolID" : "0551091E-78B5-4D9B-A2EF-291549BA066E"
   },
   {
     "depth" : -1.7000000000000002,
     "enabled" : true,
-    "id" : "E92D42F7-5A46-4BF5-93BD-12C144257976",
-    "layerID" : "906283F9-E7CD-456F-B18D-B5A9B411DFEA",
+    "id" : "B5C9F357-ADBE-434B-916A-1196E3ED63A0",
+    "layerID" : "A1959AEF-3E55-40C6-81C6-34B26CFFB7DD",
     "name" : "Mill Ø0.800 mm",
     "operation" : "holeMilling",
     "throughAllowance" : 0.1,
-    "toolID" : "51029245-8CCF-4949-9B91-F1D5FEC72CBC"
+    "toolID" : "0551091E-78B5-4D9B-A2EF-291549BA066E"
   },
   {
     "depth" : -1.7000000000000002,
     "enabled" : true,
-    "id" : "7747D7D9-9D38-4FC1-ADFB-A7240968806C",
+    "id" : "E7211A6B-C4E2-4045-8125-56D15B6576C9",
     "layerID" : "88C16487-F583-4EB5-B67C-5960CC6E2F05",
     "name" : "Cut board outline",
     "operation" : "cutout",
     "throughAllowance" : 0.1,
-    "toolID" : "51029245-8CCF-4949-9B91-F1D5FEC72CBC"
+    "toolID" : "0551091E-78B5-4D9B-A2EF-291549BA066E"
   }
 ]

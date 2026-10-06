@@ -18,6 +18,9 @@ public enum JobPreflight {
       ]
     }
     do { try setup.validate() } catch { issue("setup", error.localizedDescription, 0) }
+    if setup.resolvedOutput == .combined && setup.machine.change == .separateFiles {
+      issue("output", "This machine has no M6 tool changes; export one file per step.", 5)
+    }
     if !p.machining.safeZ.isFinite || p.machining.safeZ <= 0 {
       issue("safeZ", "Enter a positive retract height above the fixture.", 0)
     }

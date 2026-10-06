@@ -1376,8 +1376,12 @@ final class CoreTests: XCTestCase {
     project.fabrication = setup
     project.jobSteps = steps
     let linux = try JobBuilder.build(project: project, setup: setup, steps: steps)
-    XCTAssertEqual(linux.files.count, 3)
-    for file in linux.files {
+    XCTAssertEqual(linux.files.count, 1)
+    var split = setup
+    split.output = .perStep
+    let steps2 = try JobBuilder.build(project: project, setup: split, steps: steps)
+    XCTAssertEqual(steps2.files.count, 2)
+    for file in linux.files + steps2.files {
       let lines = file.code.components(separatedBy: "\n")
       let changes = lines.indices.filter { lines[$0].hasPrefix("M6 T") }
       XCTAssertGreaterThan(changes.count, 0)
@@ -1391,8 +1395,11 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(combined.filter { $0.hasPrefix("M6 T") }.count, 2)
     for target in [MachineProfile.generic, .carvera, .air] {
       setup.machine = target
-      let other = try JobBuilder.build(project: project, setup: setup, steps: steps)
-      XCTAssertTrue(other.files.allSatisfy { !$0.code.contains("G43") })
+      for output in NCOutputMode.allCases where output == .perStep || target.change != .separateFiles {
+        setup.output = output
+        let other = try JobBuilder.build(project: project, setup: setup, steps: steps)
+        XCTAssertTrue(other.files.allSatisfy { !$0.code.contains("G43") })
+      }
     }
   }
   func testCompleteMakeraJobSequenceAndMappedExport() throws {
@@ -1421,7 +1428,7 @@ final class CoreTests: XCTestCase {
     project.jobSteps = steps
     project.heightMap = try HeightMap(xs: [0, 40], ys: [0, 40], offsets: [0, 0.1, 0, 0.1])
     let package = try JobBuilder.build(project: project, setup: setup, steps: steps)
-    XCTAssertEqual(package.files.count, 4)
+    XCTAssertEqual(package.files.count, 1)
     XCTAssertEqual(package.paths.count, 3)
     let lines = package.files[0].code.components(separatedBy: "\n")
     XCTAssertEqual(lines.filter { $0.hasPrefix("M6 ") }, ["M6 T2", "M6 T4", "M6 T3"])
@@ -1506,7 +1513,11 @@ final class CoreTests: XCTestCase {
     let parsed = try GCodeParser.parse(package.files[0].code)
     let holes = try ExcellonParser.parse(drill)
     XCTAssertEqual(parsed.drills.count, holes.drills.count)
-    for file in package.files.dropFirst() {
+    var split = setup
+    split.output = .perStep
+    let perStep = try JobBuilder.build(project: project, setup: split, steps: steps)
+    XCTAssertEqual(perStep.files.count, 4)
+    for file in perStep.files {
       let step = file.code.components(separatedBy: "\n").filter { !$0.isEmpty }
       XCTAssertEqual(step.filter { $0.hasPrefix("(Cupria") }.count, 1)
       XCTAssertEqual(step.filter { $0.hasPrefix("M6 ") }.count, 1)
@@ -1541,10 +1552,96 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(Array(lines.suffix(2)), ["M5", "M2"])
     XCTAssertTrue(lines[lines.count - 3].hasPrefix("G0 Z"))
     XCTAssertFalse(package.files[0].code.contains("M30"))
-    for file in package.files.dropFirst() {
+    setup.output = .perStep
+    let perStep = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(perStep.files.count, 4)
+    for file in perStep.files {
       XCTAssertTrue(file.code.hasSuffix("M5\nM2\n"))
       XCTAssertTrue(file.code.contains("(Cupria - LinuxCNC)"))
     }
+  }
+
+  func exportedNames(_ package: JobPackage, _ project: Project, _ setup: FabricationSetup,
+    _ steps: [JobStep]) throws -> ([String], [String], String)
+  {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try JobExport.write(package, project: project, setup: setup, steps: steps, to: dir)
+    let names = try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted()
+    let manifest = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent("manifest.json")))
+        as? [String: Any])
+    let entries = try XCTUnwrap(manifest["files"] as? [[String: Any]])
+    let sheet = try String(contentsOf: dir.appendingPathComponent("SETUP.txt"), encoding: .utf8)
+    return (names, entries.compactMap { $0["name"] as? String }.sorted(), sheet)
+  }
+  func testOutputModeWritesOnlyTheChosenFiles() throws {
+    var (project, setup, steps) = try carveraJob()
+    let extra = ["SETUP.txt", "job-steps.json", "machine-and-tools.json", "project.cupria"]
+    XCTAssertEqual(setup.resolvedOutput, .combined)
+    let combined = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    let (names, listed, sheet) = try exportedNames(combined, project, setup, steps)
+    XCTAssertEqual(names, (["00_complete_job.nc", "manifest.json"] + extra).sorted())
+    XCTAssertEqual(listed, (["00_complete_job.nc"] + extra).sorted())
+    XCTAssertTrue(sheet.contains("NC files: 00_complete_job.nc\n"))
+    XCTAssertTrue(sheet.contains("Run 00_complete_job.nc."))
+    XCTAssertFalse(sheet.contains("never both"))
+    XCTAssertFalse(sheet.contains("_T2.nc"))
+    XCTAssertFalse(sheet.contains("alternatives"))
+
+    setup.output = .perStep
+    steps[1].enabled = false
+    project.fabrication = setup
+    project.jobSteps = steps
+    let split = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    let files = ["01_T2.nc", "02_T3.nc", "03_T3.nc"]
+    XCTAssertEqual(split.files.map(\.name), files)
+    let (splitNames, splitListed, splitSheet) = try exportedNames(split, project, setup, steps)
+    XCTAssertEqual(splitNames, (files + ["manifest.json"] + extra).sorted())
+    XCTAssertEqual(splitListed, (files + extra).sorted())
+    XCTAssertTrue(splitSheet.contains("NC files: 01_T2.nc, 02_T3.nc, 03_T3.nc\n"))
+    XCTAssertTrue(splitSheet.contains("Each file starts with its own M6 tool change."))
+    XCTAssertFalse(splitSheet.contains("00_complete_job"))
+    XCTAssertFalse(split.files.contains { $0.code.contains("M6 T4") })
+
+    // Disabled steps are left out of the combined program too.
+    setup.output = .combined
+    let partial = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertFalse(partial.files[0].code.contains("M6 T4"))
+    XCTAssertFalse(partial.files[0].code.contains("Drilling"))
+  }
+  func testCombinedOutputNeedsToolChanges() throws {
+    let (original, base, steps) = try carveraJob()
+    var project = original
+    var setup = base
+    setup.machine = .generic
+    XCTAssertEqual(setup.resolvedOutput, .perStep)
+    let generic = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(generic.files.count, 4)
+    setup.output = .combined
+    project.fabrication = setup
+    var message = ""
+    do { _ = try JobBuilder.build(project: project, setup: setup, steps: steps) } catch {
+      message = error.localizedDescription
+    }
+    XCTAssertEqual(message, "This machine has no M6 tool changes; export one file per step.")
+    XCTAssertTrue(JobPreflight.evaluate(project).contains { $0.id == "output" && $0.blocking })
+    // A stale choice must not make the project unreadable.
+    let reopened = try Project.decode(project.encoded())
+    XCTAssertEqual(reopened.fabrication?.output, .combined)
+  }
+  func testOlderSetupsDecodeWithoutOutputMode() throws {
+    var setup = FabricationSetup()
+    setup.machine = .air
+    let data = try JSONEncoder().encode(setup)
+    let json = String(decoding: data, as: UTF8.self)
+    XCTAssertFalse(json.contains("\"output\""))
+    let decoded = try JSONDecoder().decode(FabricationSetup.self, from: data)
+    XCTAssertTrue(decoded.output == nil)
+    XCTAssertEqual(decoded.resolvedOutput, .combined)
+    setup.output = .perStep
+    let again = try JSONDecoder().decode(FabricationSetup.self, from: JSONEncoder().encode(setup))
+    XCTAssertEqual(again.resolvedOutput, .perStep)
   }
 
   func testJobUsesConfiguredRetractForEveryFile() throws {
@@ -1960,8 +2057,12 @@ final class CoreTests: XCTestCase {
     let steps = planned.jobSteps!
     let package = try JobBuilder.build(project: planned, setup: setup, steps: steps)
     XCTAssertEqual(steps.map(\.operation), [.isolation, .clearing, .holeMilling, .cutout])
-    XCTAssertEqual(package.files.count, 5)
-    for file in package.files.dropFirst() {
+    XCTAssertEqual(package.files.map(\.name), ["00_complete_job.nc"])
+    var split = setup
+    split.output = .perStep
+    let perStep = try JobBuilder.build(project: planned, setup: split, steps: steps)
+    XCTAssertEqual(perStep.files.count, 4)
+    for file in perStep.files {
       XCTAssertEqual(
         file.code.components(separatedBy: "\n").filter { $0.hasPrefix("M6 ") }.count, 1)
     }

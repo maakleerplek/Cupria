@@ -74,6 +74,10 @@ public enum JobBuilder {
     guard !setup.controllerLeveling || setup.machine.controllerLeveling else {
       throw CAMError.invalid("This profile does not declare controller leveling support.")
     }
+    let output = setup.resolvedOutput
+    guard output == .perStep || setup.machine.change != .separateFiles else {
+      throw CAMError.invalid("This machine has no M6 tool changes; export one file per step.")
+    }
     var files: [NCFile] = []
     var paths: [Layer] = []
     var minutes = 0.0
@@ -220,16 +224,19 @@ public enum JobBuilder {
     }
     // Every step program already ends with M5.
     combined.append("M2")
-    if setup.machine.change != .separateFiles {
-      files.insert(
+    if output == .combined {
+      files = [
         NCFile(
           name: "00_complete_job.nc",
           code: carvera
             ? carveraProgram(setup.machine, safeZ: safeZ, segments, toolChanges: true)
-            : combined.joined(separator: "\n") + "\n"), at: 0)
+            : combined.joined(separator: "\n") + "\n")
+      ]
     } else {
       instructions.append(
-        "Run the numbered files in order. Change and re-zero/calibrate the tool between files; GRBL receives no unsupported M6 commands."
+        setup.machine.change == .separateFiles
+          ? "Run the numbered files in order. Change and re-zero/calibrate the tool between files; GRBL receives no unsupported M6 commands."
+          : "Run the numbered files in order. Each file starts with its own M6 tool change."
       )
     }
     return JobPackage(

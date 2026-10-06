@@ -29,7 +29,7 @@ See the current [Air quickstart](CARVERA-AIR-QUICKSTART-NL.md) for the one-click
 4. Build isolation/clearing/drilling/outline steps. Mixed drill diameters must first be split, and slots use a smaller end mill. Cutout is last so the workpiece remains held.
 5. Inspect geometric findings, witness positions and residual material. These checks are not netlist/electrical DRC.
 6. For Makera, normally choose controller leveling. Fit the proper probe, establish XY/Z and map the complete machining area in Carvera Controller. Alternatively import a measured complete CSV map into Cupria. Using both compensation methods is rejected.
-7. Export a fresh job folder containing a combined M6 file, individual step files, `SETUP.txt`, tools, ordered steps and the project snapshot.
+7. Export a fresh job folder containing either one program with M6 tool changes (`00_complete_job.nc`, the default on M6 machines) or one numbered file per step, plus `SETUP.txt`, tools, ordered steps and the project snapshot. Only enabled steps are exported, and only the chosen output is written.
 8. In Carvera Controller, upload and inspect the NC, configure work zero and detection, verify workholding/dust collection, and follow the machine's tool-change and calibration prompts. Only the operator starts execution.
 
 A baked map is in work coordinates, so changing placement may move the paths outside its measured area; generation then stops. Safe Z must exceed the highest mapped surface. Compensation subdivides XY cuts and interpolates Z, rather than only correcting endpoints.

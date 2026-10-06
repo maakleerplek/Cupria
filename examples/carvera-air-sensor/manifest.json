@@ -6,47 +6,27 @@
       "sha256" : "1712d25ee93cb39a500ba51978a24a52c52278f3cd14f15415987023c081515d"
     },
     {
-      "bytes" : 257429,
-      "name" : "01_T2.nc",
-      "sha256" : "d7c12199eee08bdaa2ab2c65372df551da65e5cc1e794304f6abae433097f878"
-    },
-    {
-      "bytes" : 267176,
-      "name" : "02_T3.nc",
-      "sha256" : "7c60d58ea0c90cf3b6261943772bf590493942fd291c9d6dc9a99d7fe8974d9b"
-    },
-    {
-      "bytes" : 5675,
-      "name" : "03_T3.nc",
-      "sha256" : "932894ff0aece50bdc1a90f0ebf774cf6ee8f259e5f662f97a5d5c77392dbfe6"
-    },
-    {
-      "bytes" : 6873,
-      "name" : "04_T3.nc",
-      "sha256" : "66a412a4ed5af7de089e19cc9e83298988477841b48581aa76de3be2c97fc1cf"
-    },
-    {
-      "bytes" : 2418,
+      "bytes" : 2378,
       "name" : "SETUP.txt",
-      "sha256" : "e0eeefefbf5b74e7c45867c36ca5e39eb8fc492ac8548946834f2fad7405d664"
+      "sha256" : "e18351b8d4096823a17e32848efabec25b792236b17c3d5d958967774f901cd8"
     },
     {
       "bytes" : 1405,
       "name" : "job-steps.json",
-      "sha256" : "1fd6085a2c522fc5db2aad397e94d1f15106ee815019a182d568ed00271da17a"
+      "sha256" : "a4d33884158fc316a1073af303aac8a8af84ebd2ca4447f988b4e977f9b99c4a"
     },
     {
       "bytes" : 1910,
       "name" : "machine-and-tools.json",
-      "sha256" : "8704ca0c49330945121cd1c3874640aacf33cffaed9c2b2d1fd2608f41fc1794"
+      "sha256" : "bf9a35eb55945404c69c29e3a75435b9617e79d8a4dfabc9c6647dde3f26155a"
     },
     {
       "bytes" : 314832,
       "name" : "project.cupria",
-      "sha256" : "b79ad5ba5cbe8453377942a7fc46cc9c8359e7456c6c55fcb411a8bc886dd75f"
+      "sha256" : "fa6d0ffbeb4babb60c499ec09e5cefa2dbe6c9584ce8f9a401c928ce60b936b3"
     }
   ],
   "format" : 1,
   "generator" : "Cupria",
-  "sourceFingerprint" : "0448e71494b41a275d8ff189c1e988d8208d22c483bbb62cf58840d483e88692"
+  "sourceFingerprint" : "b552f5f7b06afedafc2191a6e30ee1e04e6f9cec144c0e36dd8f1fbc185c934f"
 }

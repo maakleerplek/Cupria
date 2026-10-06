@@ -35,9 +35,11 @@ public enum ControllerHandoff {
         "Each M6 is followed by G43 Hn, so the tool length offset comes from the LinuxCNC tool table.")
     }
     instructions.append(
-      setup.machine.change == .separateFiles
-        ? "Load the numbered files one at a time in order; change and calibrate each cutter between files."
-        : "Load 00_complete_job.nc for the complete sequence. Individual step files are alternatives, not additional runs."
+      setup.resolvedOutput == .combined
+        ? "Load 00_complete_job.nc; it runs every operation with its tool changes."
+        : setup.machine.change == .separateFiles
+          ? "Load the numbered files one at a time in order; change and calibrate each cutter between files."
+          : "Load the numbered files one at a time in order; each file starts with its own tool change."
     )
     return instructions
   }
