@@ -1668,6 +1668,56 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(single.toolChanges, 0)
   }
 
+  func kicadGerber(_ function: String, comment: Bool = false) -> String {
+    let attributes = [
+      "TF.GenerationSoftware,KiCad,Pcbnew,8.0.4", "TF.CreationDate,2026-10-01T12:00:00+02:00",
+      "TF.ProjectId,sensor,73656e73-6f72-0000-0000-000000000000,rev1",
+      "TF.SameCoordinates,Original", "TF.FileFunction,\(function)", "TF.FilePolarity,Positive",
+    ].map { comment ? "G04 #@! \($0)*" : "%\($0)*%" }
+    return (attributes + ["G04 Gerber Fmt 2.4, Leading zero omitted, Abs format (unit mm)*", gerber])
+      .joined(separator: "\n")
+  }
+  func testPCBRolesFromGerberX2FileFunction() throws {
+    let cases: [(String, String, PCBRole)] = [
+      ("Copper,L1,Top", "bottom.gbr", .topCopper),
+      ("Copper,L2,Bot", "sensor.gbr", .bottomCopper),
+      ("Copper,L4,Bot,Signal", "F_Cu.gbr", .bottomCopper),
+      ("Copper,L2,Inr", "sensor.gbr", .auxiliary),
+      ("Profile,NP", "sensor.gbr", .outline),
+      ("Soldermask,Top", "sensor-F_Cu.gbr", .auxiliary),
+      ("Legend,Bot", "copper.gbr", .auxiliary),
+      ("Paste,Top", "sensor.gbr", .auxiliary),
+      ("Glue,Bot", "sensor.gbr", .auxiliary),
+      ("Other,Comment", "sensor.gbr", .auxiliary),
+      ("Plated,1,2,PTH", "sensor-PTH.gbr", .drills),
+      ("NonPlated,1,2,NPTH", "sensor.gbr", .drills),
+    ]
+    for (function, name, role) in cases {
+      for comment in [false, true] {
+        let layer = try GerberParser.parse(kicadGerber(function, comment: comment), name: name)
+        XCTAssertEqual(PCBRole.detectedFromX2(layer), role)
+        XCTAssertEqual(PCBRole.inferred(for: layer), role)
+      }
+    }
+    var explicit = try GerberParser.parse(kicadGerber("Copper,L1,Top"), name: "top.gbr")
+    explicit.pcbRole = .auxiliary
+    XCTAssertEqual(PCBRole.inferred(for: explicit), .auxiliary)
+    XCTAssertEqual(PCBRole.detectedFromX2(explicit), .topCopper)
+    let plain = try GerberParser.parse(gerber, name: "board-B_Cu.gbl")
+    XCTAssertTrue(PCBRole.detectedFromX2(plain) == nil)
+    XCTAssertEqual(PCBRole.inferred(for: plain), .bottomCopper)
+    let excellon = try ExcellonParser.parse(
+      "M48\n; DRILL file {KiCad 8.0.4} date 2026-10-01T12:00:00+0200\n"
+        + "; FORMAT={-:-/ absolute / metric / decimal}\n"
+        + "; #@! TF.CreationDate,2026-10-01T12:00:00+02:00\n"
+        + "; #@! TF.GenerationSoftware,Kicad,Pcbnew,8.0.4\n"
+        + "; #@! TF.FileFunction,NonPlated,1,2,NPTH\nFMAT,2\nMETRIC\nT1C3.200\n%\nG90\nG05\n"
+        + "T1\nX5.0Y5.0\nT0\nM30\n", name: "sensor-NPTH.drl")
+    XCTAssertEqual(PCBRole.detectedFromX2(excellon), .drills)
+    XCTAssertEqual(PCBRole.inferred(for: excellon), .drills)
+    XCTAssertEqual(excellon.drills.count, 1)
+  }
+
   func testJobUsesConfiguredRetractForEveryFile() throws {
     var project = Project()
     let copper = try board()
