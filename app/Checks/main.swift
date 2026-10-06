@@ -563,6 +563,18 @@ final class CoreTests {
     p.heightMap = try HeightMap(xs:[0,1],ys:[0,1],offsets:[0,0,0,0])
     XCTAssertFalse(AirRecipe.apply(to:p).fabrication!.controllerLeveling)
   }
+  func testRefreshingPresetsPreservesJobsAndCustomTools() throws {
+    var setup = FabricationSetup(); let ids = setup.tools.map(\.id)
+    setup.tools[0].feed = 1
+    let custom = Cutter(name:"Custom",number:6,diameter:2)
+    setup.tools.append(custom)
+    let refreshed = try ToolLibrary.applyingMakeraPCB(to: setup)
+    XCTAssertEqual(Array(refreshed.tools.prefix(4)).map(\.id), ids)
+    XCTAssertEqual(refreshed.tools[0].feed, 500)
+    XCTAssertEqual(refreshed.tools.last, custom)
+    let repeated = try ToolLibrary.applyingMakeraPCB(to:refreshed)
+    XCTAssertEqual(repeated, refreshed)
+  }
 
 }
 
@@ -671,7 +683,8 @@ let tests:[(String,() throws->Void)] = [
 ("testJobUsesConfiguredRetractForEveryFile", { try suite.testJobUsesConfiguredRetractForEveryFile() }),
 ("testJobRejectsDrillUsedForLateralMilling", { try suite.testJobRejectsDrillUsedForLateralMilling() }),
 ("testJobRejectsVBitForCutoutAndHoleMilling", { try suite.testJobRejectsVBitForCutoutAndHoleMilling() }),
-("testAirRecipeIsUsableWithoutHiddenOriginAssumptions", { try suite.testAirRecipeIsUsableWithoutHiddenOriginAssumptions() })]
+("testAirRecipeIsUsableWithoutHiddenOriginAssumptions", { try suite.testAirRecipeIsUsableWithoutHiddenOriginAssumptions() }),
+("testRefreshingPresetsPreservesJobsAndCustomTools", { try suite.testRefreshingPresetsPreservesJobsAndCustomTools() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}

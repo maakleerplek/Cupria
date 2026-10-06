@@ -284,7 +284,11 @@ struct FabricationView: View {
       )
       HStack {
         Button("Load Makera PCB tools") {
-          changeSetup { $0.tools = Cutter.makeraPCB }
+          do {
+            let refreshed = try ToolLibrary.applyingMakeraPCB(to: setup)
+            changeSetup { $0 = refreshed }
+            message = "Makera feeds refreshed. Tool IDs, assignments and custom cutters retained."
+          } catch { message = error.localizedDescription }
           selectedTool = setup.tools.first?.id
         }
         Button("Add tool") {

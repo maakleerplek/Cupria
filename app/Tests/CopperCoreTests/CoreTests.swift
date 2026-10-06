@@ -563,5 +563,17 @@ final class CoreTests: XCTestCase {
     p.heightMap = try HeightMap(xs:[0,1],ys:[0,1],offsets:[0,0,0,0])
     XCTAssertFalse(AirRecipe.apply(to:p).fabrication!.controllerLeveling)
   }
+  func testRefreshingPresetsPreservesJobsAndCustomTools() throws {
+    var setup = FabricationSetup(); let ids = setup.tools.map(\.id)
+    setup.tools[0].feed = 1
+    let custom = Cutter(name:"Custom",number:6,diameter:2)
+    setup.tools.append(custom)
+    let refreshed = try ToolLibrary.applyingMakeraPCB(to: setup)
+    XCTAssertEqual(Array(refreshed.tools.prefix(4)).map(\.id), ids)
+    XCTAssertEqual(refreshed.tools[0].feed, 500)
+    XCTAssertEqual(refreshed.tools.last, custom)
+    let repeated = try ToolLibrary.applyingMakeraPCB(to:refreshed)
+    XCTAssertEqual(repeated, refreshed)
+  }
 
 }
