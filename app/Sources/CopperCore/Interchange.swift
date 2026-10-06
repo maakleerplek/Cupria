@@ -210,10 +210,12 @@ private final class SVGDelegate: NSObject, XMLParserDelegate {
     case "line":
       paths.append(Contour([Point(n("x1"), n("y1")), Point(n("x2"), n("y2"))], closed: false))
     case "polygon", "polyline":
-      let values = (a["points"] ?? "").split { $0.isWhitespace || $0 == "," }.compactMap {
-        Double($0)
-      }
-      guard values.count % 2 == 0 else {
+      // SVG numbers need no separator before a sign or a second decimal point ("10-5", "1.5.5").
+      let number = "[+-]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+      let points = a["points"] ?? ""
+      let values = points.captures(number).compactMap { Double($0[0]) }
+      let rest = points.replacingOccurrences(of: number, with: "", options: .regularExpression)
+      guard values.count % 2 == 0, rest.allSatisfy({ $0.isWhitespace || $0 == "," }) else {
         fail(parser, "Ongeldige SVG-puntenlijst.")
         return
       }
