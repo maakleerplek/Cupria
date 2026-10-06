@@ -510,6 +510,22 @@ final class CoreTests {
     XCTAssertEqual(Geometry.bounds([result.contours[3]]).width, 0.6, accuracy: 0.001)
   }
 
+  func testExcellonZeroSuppression() throws {
+    func first(_ header: String, _ hit: String) throws -> Point {
+      try ExcellonParser.parse("M48\n;FILE_FORMAT=3:3\n\(header)\nT1C0.8\n%\nT1\n\(hit)\nM30")
+        .drills[0].position
+    }
+    let tz = try first("METRIC,TZ", "X12500Y500")
+    let lz = try first("METRIC,LZ", "X0125Y005")
+    let negative = try first("METRIC,LZ", "X-0125Y005")
+    XCTAssertEqual(tz, Point(12.5, 0.5))
+    XCTAssertEqual(lz, Point(12.5, 5))
+    XCTAssertEqual(negative, Point(-12.5, 5))
+    let inch = try ExcellonParser.parse("M48\nINCH,TZ\nT1C0.03\n%\nT1\nX5650Y10000\nM30")
+    XCTAssertEqual(inch.drills[0].position.x, 14.351, accuracy: 1e-9)
+    XCTAssertEqual(inch.drills[0].position.y, 25.4, accuracy: 1e-9)
+  }
+
   func testExcellonExplicitFormatSurvivesUnits() throws {
     let l = try ExcellonParser.parse(
       "M48\n;FILE_FORMAT=2:4\nMETRIC,LZ\nT1C0.8\n%\nT1\nX010000Y020000\nM30")
@@ -1600,6 +1616,7 @@ let tests:[(String,() throws->Void)] = [
 ("testRotationPreservesArea", { try suite.testRotationPreservesArea() }),
 ("testArcRadiusMismatch", { suite.testArcRadiusMismatch() }),
 ("testMillDrills", { try suite.testMillDrills() }),
+("testExcellonZeroSuppression", { try suite.testExcellonZeroSuppression() }),
 ("testExcellonExplicitFormatSurvivesUnits", { try suite.testExcellonExplicitFormatSurvivesUnits() }),
 ("testSlotBounds", { try suite.testSlotBounds() }),
 ("testChangedCutterRejected", { try suite.testChangedCutterRejected() }),
