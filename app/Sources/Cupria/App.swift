@@ -69,6 +69,7 @@ import SwiftUI
             .disabled(model.redoStack.isEmpty || model.busy)
         }
         CommandMenu("Board") {
+          Button("Fabrication Workspace…") {model.openFabrication()}.keyboardShortcut("p",modifiers:[.command,.shift])
           Button("Fit All Layers") { model.fit() }.keyboardShortcut("0")
           Toggle("Show Grid", isOn: $model.grid).keyboardShortcut("g")
           Toggle("Snap to Grid", isOn: $model.snap)

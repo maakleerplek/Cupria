@@ -449,4 +449,50 @@ final class CoreTests: XCTestCase {
     ctx.setFillColor(CGColor(gray:1,alpha:1));ctx.fill(CGRect(x:0,y:0,width:512,height:512));ctx.scaleBy(x:512/box.width,y:512/box.height);ctx.drawPDFPage(page)
     let req=VNDetectBarcodesRequest();try VNImageRequestHandler(cgImage:ctx.makeImage()!,options:[:]).perform([req]);XCTAssertTrue(req.results?.contains{$0.payloadStringValue=="Cupria PCB"} ?? false)
   }
+  func testJobExportSnapshotAndOverwriteProtection() throws {var p=Project();let l=try board();p.layers=[l];var setup=FabricationSetup();setup.origin=Point(5,5);let steps=[JobStep(name:"isolate",layerID:l.id,toolID:setup.tools[0].id,operation:.isolation,depth:-0.08)];p.fabrication=setup;p.jobSteps=steps;let job=try JobBuilder.build(project:p,setup:setup,steps:steps);let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString);defer{try? FileManager.default.removeItem(at:url)};try JobExport.write(job,project:p,setup:setup,steps:steps,to:url);let saved=try Project.decode(Data(contentsOf:url.appendingPathComponent("project.cupria")));XCTAssertEqual(saved,p);XCTAssertTrue(FileManager.default.fileExists(atPath:url.appendingPathComponent("SETUP.txt").path));XCTAssertThrowsError(try JobExport.write(job,project:p,setup:setup,steps:steps,to:url))}
+  func testCompleteMakeraJobSequenceAndMappedExport() throws {
+    var project = Project()
+    let copper = try board()
+    let holes = try ExcellonParser.parse(drill)
+    let outline = Layer(name: "Board outline", kind: .geometry,
+      contours: [Bounds(minX: -1, minY: -1, maxX: 21, maxY: 11).polygon])
+    project.layers = [copper, holes, outline]
+    var setup = FabricationSetup()
+    setup.machine = .air
+    setup.origin = Point(5, 5)
+    let steps = [
+      JobStep(name: "Isolation", layerID: copper.id, toolID: setup.tools[0].id,
+        operation: .isolation, depth: -0.08),
+      JobStep(name: "Drilling", layerID: holes.id, toolID: setup.tools[2].id,
+        operation: .drilling, depth: -1.7),
+      JobStep(name: "Outline", layerID: outline.id, toolID: setup.tools[1].id,
+        operation: .cutout, depth: -1.7)
+    ]
+    project.fabrication = setup
+    project.jobSteps = steps
+    project.heightMap = try HeightMap(xs: [0, 40], ys: [0, 40], offsets: [0, 0.1, 0, 0.1])
+    let package = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(package.files.count, 4)
+    XCTAssertEqual(package.paths.count, 3)
+    let lines = package.files[0].code.components(separatedBy: "\n")
+    XCTAssertEqual(lines.filter { $0.hasPrefix("M6 ") }, ["M6 T2", "M6 T4", "M6 T3"])
+    XCTAssertEqual(lines.filter { $0 == "M2" }.count, 1)
+    for i in lines.indices where lines[i].hasPrefix("M6 ") {
+      XCTAssertEqual(lines[i-1], "M5")
+      XCTAssertTrue(lines[i-2].hasPrefix("G0 Z"))
+    }
+    let parsed = try GCodeParser.parse(package.files[0].code)
+    XCTAssertTrue(parsed.pathLength > 0)
+    XCTAssertTrue(package.paths[2].contours.allSatisfy { !$0.closed })
+    XCTAssertTrue(JobExport.setupSheet(package, project: project, setup: setup, steps: steps)
+      .contains("Baked height map: YES"))
+    setup.machine = .carvera
+    let atc = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertTrue(atc.instructions.contains { $0.contains("magazine slot") })
+    setup.machine = .generic
+    let generic = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(generic.files.count, 3)
+    XCTAssertTrue(generic.files.allSatisfy { !$0.code.contains("M6") })
+  }
+
 }

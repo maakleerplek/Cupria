@@ -116,6 +116,11 @@ struct Activity: Identifiable {
   @Published var showCode = false
   @Published var showActivity = false
   @Published var showCatalogue = false
+  @Published var showFabrication = false
+  func openFabrication() {
+    if project.fabrication == nil {checkpoint();project.fabrication=FabricationSetup()}
+    showFabrication=true
+  }
   @Published var busy = false
   @Published var errorMessage: String?
   @Published var toast = "Ready"
