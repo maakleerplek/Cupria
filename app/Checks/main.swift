@@ -433,6 +433,11 @@ final class CoreTests {
   func testActualCutoutTabsPreserveLength() throws {let l=Layer(name:"triangle",kind:.geometry,contours:[Contour([Point(0,0),Point(20,0),Point(10,20)])]);var s=Machining();s.diameter=1;s.margin=0;s.tabWidth=2;let full=try BoardOutline.cutout(l,settings:s,tabs:0);let tabbed=try BoardOutline.cutout(l,settings:s,tabs:4);XCTAssertEqual(tabbed.contours.count,4);XCTAssertEqual(full.pathLength-tabbed.pathLength,12,accuracy:0.02);XCTAssertTrue(full.bounds.width<22) }
   func testRestMachiningReportsResidualAndToolDiameters() throws {let l=Layer(name:"pocket",kind:.geometry,contours:[Bounds(minX:0,minY:0,maxX:10,maxY:10).polygon]);let r=try RestMachining.clear(l,diameters:[2,0.5],settings:Machining());XCTAssertTrue(r.removedArea>90);XCTAssertTrue(r.residual.area<l.area);XCTAssertEqual(r.paths[0].toolDiameter,2);for path in r.paths {let swept=try RestMachining.swept(path.contours,diameter:path.toolDiameter!);let outside=try Geometry.boolean(swept,l.contours,operation:3);XCTAssertTrue(abs(outside.reduce(0){$0+$1.signedArea})<0.1)} }
   func testRestMachiningRejectsDuplicateAndReportsNoFit() throws {let l=Layer(name:"tiny",kind:.geometry,contours:[Bounds(minX:0,minY:0,maxX:0.1,maxY:0.1).polygon]);XCTAssertThrowsError(try RestMachining.clear(l,diameters:[1,1],settings:Machining()));let r=try RestMachining.clear(l,diameters:[1],settings:Machining());XCTAssertTrue(r.paths.isEmpty);XCTAssertEqual(r.residual.area,l.area,accuracy:0.0001)}
+  func testGerberMacroVariablesAndClearExposure() throws {let l=try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%AMRING*$2=$1/2*1,1,$1,0,0*1,0,$2,0,0*%%ADD10RING,4*%D10*X0Y0D03*M02*");XCTAssertFalse(Geometry.contains(Point(0,0),in:l.contours));XCTAssertTrue(Geometry.contains(Point(1.5,0),in:l.contours));XCTAssertEqual(l.bounds.width,4,accuracy:0.01)}
+  func testGerberApertureRotationScaleMirror() throws {let l=try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%ADD10R,2X1*%%LR90*%%LS2*%%LMX*%D10*X30000Y40000D03*M02*");XCTAssertEqual(l.bounds.width,2,accuracy:0.001);XCTAssertEqual(l.bounds.height,4,accuracy:0.001);XCTAssertEqual(l.bounds.center.x,3,accuracy:0.001)}
+  func testGerberSingleQuadrantArc() throws {let l=try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%ADD10C,0.1*%D10*G74*X10000Y0D02*G03X0Y10000I10000J0D01*M02*");XCTAssertTrue(l.follow[0].length>1.5);XCTAssertTrue(l.follow[0].length<1.6)}
+  func testGerberMacroThermalAndOutline() throws {let t=try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%AMT*7,0,0,4,2,0.2,0*%%ADD10T*%D10*X0Y0D03*M02*");XCTAssertFalse(Geometry.contains(Point(1.5,0),in:t.contours));XCTAssertTrue(Geometry.contains(Point(1,1),in:t.contours));let p=try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%AMP*4,1,3,0,0,2,0,0,2,0,0,0*%%ADD10P*%D10*X0Y0D03*M02*");XCTAssertEqual(p.area,2,accuracy:0.001)}
+  func testGerberMacroInvalidExpression() {XCTAssertThrowsError(try GerberParser.parse("%FSLAX24Y24*%%MOMM*%%AMB*1,1,1/0,0,0*%%ADD10B*%D10*X0Y0D03*M02*"))}
 }
 
 
@@ -525,7 +530,12 @@ let tests:[(String,() throws->Void)] = [
 ("testStitchedOutlineAndOpenFailure", { try suite.testStitchedOutlineAndOpenFailure() }),
 ("testActualCutoutTabsPreserveLength", { try suite.testActualCutoutTabsPreserveLength() }),
 ("testRestMachiningReportsResidualAndToolDiameters", { try suite.testRestMachiningReportsResidualAndToolDiameters() }),
-("testRestMachiningRejectsDuplicateAndReportsNoFit", { try suite.testRestMachiningRejectsDuplicateAndReportsNoFit() })]
+("testRestMachiningRejectsDuplicateAndReportsNoFit", { try suite.testRestMachiningRejectsDuplicateAndReportsNoFit() }),
+("testGerberMacroVariablesAndClearExposure", { try suite.testGerberMacroVariablesAndClearExposure() }),
+("testGerberApertureRotationScaleMirror", { try suite.testGerberApertureRotationScaleMirror() }),
+("testGerberSingleQuadrantArc", { try suite.testGerberSingleQuadrantArc() }),
+("testGerberMacroThermalAndOutline", { try suite.testGerberMacroThermalAndOutline() }),
+("testGerberMacroInvalidExpression", { try suite.testGerberMacroInvalidExpression() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
