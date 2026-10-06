@@ -441,6 +441,20 @@ final class CoreTests {
     XCTAssertEqual(p.contours.count, 4)
     XCTAssertEqual(p.bounds.width, 8, accuracy: 0.01)
   }
+  func testPocketClearsCentreStripWithoutGouging() throws {
+    let r = Bounds(minX: 0, minY: 0, maxX: 10, maxY: 2.3)
+    let l = Layer(name: "strip", kind: .geometry, contours: [r.polygon])
+    var s = Machining()
+    s.diameter = 1
+    s.overlap = 0.3
+    let p = try CAM.pocket(l, settings: s, clearCopper: false)
+    let swept = try RestMachining.swept(p.contours, diameter: 1)
+    let uncut = try Geometry.boolean(l.contours, swept, operation: 3)
+    let area = abs(uncut.reduce(0) { $0 + $1.signedArea })
+    XCTAssertTrue(area < 0.3)
+    let safe = [r.expanded(-0.5 + 0.000001).polygon]
+    for q in p.contours.flatMap(\.points) { XCTAssertTrue(Geometry.contains(q, in: safe)) }
+  }
   func testPanelSpacing() throws {
     let l = try board()
     let p = try CAM.panel(l, columns: 3, rows: 2, gap: 2)
@@ -2112,6 +2126,7 @@ let tests:[(String,() throws->Void)] = [
 ("testIsolation", { try suite.testIsolation() }),
 ("testTabs", { try suite.testTabs() }),
 ("testPocketTermination", { try suite.testPocketTermination() }),
+("testPocketClearsCentreStripWithoutGouging", { try suite.testPocketClearsCentreStripWithoutGouging() }),
 ("testPanelSpacing", { try suite.testPanelSpacing() }),
 ("testSeparatelyPanelisedLayersStayInRegister", { try suite.testSeparatelyPanelisedLayersStayInRegister() }),
 ("testPanelRejectNegative", { suite.testPanelRejectNegative() }),
