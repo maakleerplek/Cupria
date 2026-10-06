@@ -67,12 +67,14 @@ public enum CAM {
         [layer.bounds.expanded(settings.margin).polygon], layer.contours, operation: 3)
       : try Geometry.boolean(layer.contours)
     var inset = settings.diameter / 2
-    var paths: [Contour] = []
+    var rings: [[Contour]] = []
     let step = settings.diameter * (1 - settings.overlap)
     for _ in 0..<2000 {
       try CalculationBudget.check()
       let next = try Geometry.offset(base, by: -inset)
       if next.isEmpty {
+        let paths =
+          try rings.flatMap { $0 } + gapRings(rings, step: step, diameter: settings.diameter)
         return toolpath(
           Layer(
             name: layer.name + (clearCopper ? " · Copper clearing" : " · Pocket"), kind: .toolpath,
@@ -81,11 +83,33 @@ public enum CAM {
               "Concentrische banen. Smalle restgebieden kleiner dan de frees kunnen achterblijven."
             ]), diameter: settings.diameter)
       }
-      paths += next
+      rings.append(next)
       inset += step
     }
     throw CAMError.invalid(
       "Meer dan 2.000 pocketgangen. Kies een grotere diameter of minder overlap.")
+  }
+  /// Rings miss material deeper than inset + D/2 where the next ring no longer reaches (narrow ends,
+  /// arms, the last strip). Each ring region eroded by half a step covers it (step/2 + D/2 ≥ step);
+  /// only the part near material the cutter can reach but missed is added. Erosions of ring regions
+  /// stay inside the region inset by D/2, so these passes cannot gouge.
+  private static func gapRings(_ rings: [[Contour]], step: Double, diameter d: Double) throws
+    -> [Contour]
+  {
+    guard let first = rings.first else { return [] }
+    let tol = min(0.01, d / 20)
+    let reach = try Geometry.offset(first, by: d / 2)
+    let swept = try RestMachining.swept(rings.flatMap { $0 }, diameter: d)
+    let missed = try Geometry.offset(
+      Geometry.offset(Geometry.boolean(reach, swept, operation: 3), by: -tol), by: tol)
+    if missed.isEmpty { return [] }
+    let near = try Geometry.offset(missed, by: d / 2 + step / 2 + tol)
+    var out: [Contour] = []
+    for r in rings {
+      try CalculationBudget.check()
+      out += try Geometry.offset(Geometry.boolean(r, near, operation: 1), by: -step / 2)
+    }
+    return out
   }
   /// Panelises one layer. Pass the shared board `boundary` so separately panelised layers use the
   /// same pitch and stay in register; without it the layer's own bounds set the pitch.
