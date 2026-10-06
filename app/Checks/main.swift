@@ -667,6 +667,27 @@ final class CoreTests {
     let cut = try BoardOutline.cutout(l, settings: Machining(), tabs: 0)
     XCTAssertGreaterThan(cut.contours.count, 0)
   }
+  func testMalformedNumbersThrowInsteadOfTrapping() {
+    let huge = "99999999999999999999"
+    for text in [
+      "M48\nMETRIC\nT\(huge)C0.8\n%\nT1\nX1.0Y1.0\nM30",
+      "M48\nMETRIC\nT1C0.8\n%\nT\(huge)\nX1.0Y1.0\nM30",
+    ] {
+      XCTAssertThrowsError(try ExcellonParser.parse(text))
+    }
+    let head = "%FSLAX24Y24*%%MOMM*%%ADD10C,1*%"
+    for text in [
+      head + "D\(huge)*X0Y0D03*M02*",
+      head + "%SRX\(huge)Y1*%D10*X0Y0D03*%SR*%M02*",
+      "%FSLAX24Y24*%%MOMM*%%ADD10P,1Xnan*%D10*X0Y0D03*M02*",
+    ] {
+      XCTAssertThrowsError(try GerberParser.parse(text))
+    }
+    XCTAssertThrowsError(
+      try DXFParser.parse(
+        "0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n70\nnan\n10\n0\n20\n0\n10\n5\n20\n0\n0\nENDSEC\n0\nEOF"
+      ))
+  }
   func testGerberPolygonAndObround() throws {
     let l = try GerberParser.parse(
       "%FSLAX24Y24*%%MOMM*%%ADD10O,4X2*%%ADD11P,2X6X30*%D10*X0Y0D03*D11*X100000Y0D03*M02*")
@@ -1672,6 +1693,7 @@ let tests:[(String,() throws->Void)] = [
 ("testDXFRejectsBulges", { suite.testDXFRejectsBulges() }),
 ("testGerberRegionOrientationIsIgnored", { try suite.testGerberRegionOrientationIsIgnored() }),
 ("testGerberZeroWidthOutline", { try suite.testGerberZeroWidthOutline() }),
+("testMalformedNumbersThrowInsteadOfTrapping", { suite.testMalformedNumbersThrowInsteadOfTrapping() }),
 ("testGerberPolygonAndObround", { try suite.testGerberPolygonAndObround() }),
 ("testSVGExportRoundtrip", { try suite.testSVGExportRoundtrip() }),
 ("testGCodeExportRoundtrip", { try suite.testGCodeExportRoundtrip() }),

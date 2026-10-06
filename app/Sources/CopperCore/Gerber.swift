@@ -14,6 +14,13 @@ extension String {
     captures(letter + "([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))").last.flatMap { Double($0[1]) }
   }
 }
+extension Double {
+  /// The value as an Int when it is a whole number in a sane range; never traps on NaN or overflow.
+  var parsedInteger: Int? {
+    guard isFinite, abs(self) < 1e9, rounded() == self else { return nil }
+    return Int(self)
+  }
+}
 public enum GerberParser {
   struct Aperture {
     var type: String
@@ -125,10 +132,9 @@ public enum GerberParser {
               + Contour.circle(center: b, radius: r).points)
         }
       case "P":
-        guard v.count >= 2, Int(v[1]) >= 3, Int(v[1]) <= 100 else {
+        guard v.count >= 2, let n = v[1].parsedInteger, n >= 3, n <= 100 else {
           throw CAMError.invalid("Ongeldige polygonale aperture.")
         }
-        let n = Int(v[1])
         let angle = v.count > 2 ? v[2] * Double.pi / 180 : 0
         out = Contour(
           (0..<n).map {
@@ -214,8 +220,10 @@ public enum GerberParser {
           repeatI = 0
           repeatJ = 0
         } else {
-          repeatX = Int(c.field("X") ?? 1)
-          repeatY = Int(c.field("Y") ?? 1)
+          guard let x = (c.field("X") ?? 1).parsedInteger, let y = (c.field("Y") ?? 1).parsedInteger
+          else { throw CAMError.invalid("Ongeldige step-repeat.") }
+          repeatX = x
+          repeatY = y
           repeatI = (c.field("I") ?? 0) * unit
           repeatJ = (c.field("J") ?? 0) * unit
           guard repeatX > 0, repeatY > 0, repeatX <= 1000, repeatY <= 1000 else {
@@ -265,7 +273,10 @@ public enum GerberParser {
         )
       }
       for g in c.captures("G0?([123])(?=[^0-9]|$)") { mode = Int(g[1])! }
-      if let d = c.field("D").map(Int.init) {
+      if let raw = c.field("D") {
+        guard let d = raw.parsedInteger, d >= 0 else {
+          throw CAMError.invalid("Ongeldig D-nummer: \(c.prefix(80))")
+        }
         if d >= 10 {
           selected = d
           if !c.contains("X") && !c.contains("Y") { continue }
