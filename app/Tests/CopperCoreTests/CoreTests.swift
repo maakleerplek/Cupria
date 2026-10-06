@@ -495,4 +495,60 @@ final class CoreTests: XCTestCase {
     XCTAssertTrue(generic.files.allSatisfy { !$0.code.contains("M6") })
   }
 
+  func testJobUsesConfiguredRetractForEveryFile() throws {
+    var project = Project()
+    let copper = try board()
+    project.layers = [copper]
+    project.machining.safeZ = 5
+    project.heightMap = try HeightMap(xs: [0, 40], ys: [0, 40], offsets: [3, 3, 3, 3])
+    var setup = FabricationSetup()
+    setup.machine = .air
+    setup.origin = Point(5, 5)
+    let step = JobStep(name: "Isolation", layerID: copper.id, toolID: setup.tools[0].id,
+      operation: .isolation, depth: -0.08)
+    let package = try JobBuilder.build(project: project, setup: setup, steps: [step])
+    for file in package.files {
+      let retracts = file.code.components(separatedBy: "\n").filter { $0.hasPrefix("G0 Z") }
+      XCTAssertFalse(retracts.isEmpty)
+      XCTAssertTrue(retracts.allSatisfy { Double($0.dropFirst(4)) == 5 })
+    }
+    project.machining.safeZ = 2
+    XCTAssertThrowsError(try JobBuilder.build(project: project, setup: setup, steps: [step]))
+    project.machining.safeZ = .nan
+    XCTAssertThrowsError(try JobBuilder.build(project: project, setup: setup, steps: [step]))
+  }
+  func testJobRejectsDrillUsedForLateralMilling() throws {
+    var project = Project()
+    let copper = try board()
+    let geometry = Layer(name: "Path", kind: .geometry,
+      contours: [Bounds(minX: 0, minY: 0, maxX: 20, maxY: 10).polygon])
+    project.layers = [copper, geometry]
+    var setup = FabricationSetup()
+    setup.origin = Point(5, 5)
+    for operation in [JobOperation.isolation, .clearing, .preparedPaths, .cutout] {
+      let layer = operation == .preparedPaths || operation == .cutout ? geometry : copper
+      let step = JobStep(name: "Invalid drill use", layerID: layer.id, toolID: setup.tools[2].id,
+        operation: operation, depth: -0.08)
+      XCTAssertThrowsError(try JobBuilder.build(project: project, setup: setup, steps: [step]))
+    }
+    let invalidDrilling = JobStep(name: "Geometry is not drill holes", layerID: geometry.id,
+      toolID: setup.tools[2].id, operation: .drilling, depth: -0.08)
+    XCTAssertThrowsError(try JobBuilder.build(project: project, setup: setup, steps: [invalidDrilling]))
+  }
+  func testJobRejectsVBitForCutoutAndHoleMilling() throws {
+    var project = Project()
+    let holes = try ExcellonParser.parse(drill)
+    let outline = Layer(name: "Outline", kind: .geometry,
+      contours: [Bounds(minX: 0, minY: 0, maxX: 20, maxY: 10).polygon])
+    project.layers = [holes, outline]
+    var setup = FabricationSetup()
+    setup.origin = Point(5, 5)
+    for operation in [JobOperation.cutout, .holeMilling] {
+      let layer = operation == .cutout ? outline : holes
+      let step = JobStep(name: "Invalid V-bit use", layerID: layer.id, toolID: setup.tools[0].id,
+        operation: operation, depth: -0.08)
+      XCTAssertThrowsError(try JobBuilder.build(project: project, setup: setup, steps: [step]))
+    }
+  }
+
 }

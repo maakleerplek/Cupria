@@ -21,12 +21,16 @@ public struct JobPackage: Sendable {
 public enum JobBuilder {
   public static func build(project: Project, setup: FabricationSetup, steps: [JobStep]) throws -> JobPackage {
     try setup.validate()
+    let safeZ = project.machining.safeZ
+    guard safeZ.isFinite, safeZ > 0, safeZ <= 100 else {
+      throw CAMError.invalid("Set a retract height above the stock and fixtures (maximum 100 mm).")
+    }
     guard !(setup.controllerLeveling && project.heightMap != nil) else { throw CAMError.invalid("Choose controller leveling OR a baked height map, never both.") }
     let active=steps.filter(\.enabled)
     guard !active.isEmpty, active.count<=100 else { throw CAMError.invalid("Add between 1 and 100 enabled job steps.") }
     if let cut=active.firstIndex(where:{$0.operation == .cutout}), cut != active.count-1 { throw CAMError.invalid("Move board cutout to the final step so the board stays held.") }
     guard !setup.controllerLeveling || setup.machine.controllerLeveling else { throw CAMError.invalid("This profile does not declare controller leveling support.") }
-    var files:[NCFile]=[];var paths:[Layer]=[];var minutes=0.0;var combined=["(Cupria ordered PCB job)","G21","G90","G17","G94","G54","G0 Z2.0000","M5"]
+    var files:[NCFile]=[];var paths:[Layer]=[];var minutes=0.0;var combined=["(Cupria ordered PCB job)","G21","G90","G17","G94","G54","G0 Z\(number(safeZ))","M5"]
     var lastTool:Int?
     var instructions=["Check stock thickness, fixture clearance, tool assignments and work origin in the controller."]
     if setup.machine.id.hasPrefix("carvera") {
@@ -34,7 +38,25 @@ public enum JobBuilder {
     }
     for (index,step) in active.enumerated() {
       guard let layer=project.layers.first(where:{$0.id==step.layerID}),let tool=setup.tools.first(where:{$0.id==step.toolID}) else { throw CAMError.invalid("A job references a missing layer or tool. Reassign it in Job.") }
-      var s=try tool.settings(depth:step.depth);s.post=setup.machine.id == "linuxcnc" ? .linuxCNC : .grbl
+      switch step.operation {
+      case .drilling:
+        guard layer.kind == .drill, tool.kind == .drill else {
+          throw CAMError.invalid("Drilling requires a drill layer and a matching drill tool.")
+        }
+      case .cutout, .holeMilling:
+        guard tool.kind == .endMill else {
+          throw CAMError.invalid("Board cutouts and milled holes/slots require an end mill.")
+        }
+      case .isolation, .clearing:
+        guard tool.kind == .endMill || tool.kind == .vBit else {
+          throw CAMError.invalid("Copper routing requires an end mill or engraving V-bit.")
+        }
+      case .preparedPaths:
+        guard tool.kind != .drill else {
+          throw CAMError.invalid("A drill cannot follow lateral milling paths. Choose a milling cutter.")
+        }
+      }
+      var s=try tool.settings(depth:step.depth,safeZ:safeZ);s.post=setup.machine.id == "linuxcnc" ? .linuxCNC : .grbl
       guard tool.rpm<=setup.machine.maxRPM,tool.feed<=setup.machine.maxFeed,tool.plunge<=setup.machine.maxFeed else { throw CAMError.invalid("\(tool.name) exceeds configured spindle/feed limits.") }
       var path:Layer
       switch step.operation {

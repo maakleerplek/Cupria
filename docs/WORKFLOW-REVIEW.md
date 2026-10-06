@@ -24,9 +24,11 @@ The ten improvements and their acceptance criteria are listed in [IMPLEMENTATION
 - Export refuses an existing directory and saves the project snapshot with the NC files.
 - Double leveling, unmatched drill sizes, out-of-bounds paths, missing assignments and premature board cutout stop generation with an explanation.
 
+- Follow-up PR 12 carries the configured retract height into every NC file, including the combined header, and exposes it in Setup and the setup sheet. Regression cases reject invalid tool/operation pairs and a drill applied to lateral geometry.
+
 ## Local validation
 
-`audit/workflow-core-tests.json`: 89 passing test functions, including one optional reference-export function. The complete-job regression builds isolation → drilling → tabbed outline with a height map, checks tool order T2/T4/T3, spindle stop and retract before M6, one final M2, Carvera instructions and GRBL files without M6. Export round-trip and overwrite protection are checked separately. QR film is decoded by Vision from its generated PDF.
+`audit/workflow-core-tests.json`: 92 passing test functions, including one optional reference-export function. The complete-job regression builds isolation → drilling → tabbed outline with a height map, checks tool order T2/T4/T3, spindle stop and retract before M6, one final M2, Carvera instructions and GRBL files without M6. Export round-trip and overwrite protection are checked separately. QR film is decoded by Vision from its generated PDF.
 
 The native SwiftUI/AppKit application builds locally. XCTest requires full Xcode and was not rerun on this Command Line Tools-only host; the generated assertion runner executes the same test functions. GitHub Actions is disabled and no hosted CI is used for this final integration.
 
