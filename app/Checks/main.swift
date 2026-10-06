@@ -526,6 +526,12 @@ final class CoreTests {
     XCTAssertEqual(inch.drills[0].position.y, 25.4, accuracy: 1e-9)
   }
 
+  func testExcellonToolParametersBeforeDiameter() throws {
+    let l = try ExcellonParser.parse(
+      "M48\nMETRIC\nT01F00S00C0.8\nT2F200S55C1.2\n%\nT01\nX1.0Y1.0\nT2\nX2.0Y1.0\nM30")
+    XCTAssertEqual(l.drills.map(\.diameter), [0.8, 1.2])
+  }
+
   func testExcellonExplicitFormatSurvivesUnits() throws {
     let l = try ExcellonParser.parse(
       "M48\n;FILE_FORMAT=2:4\nMETRIC,LZ\nT1C0.8\n%\nT1\nX010000Y020000\nM30")
@@ -1646,6 +1652,7 @@ let tests:[(String,() throws->Void)] = [
 ("testArcRadiusMismatch", { suite.testArcRadiusMismatch() }),
 ("testMillDrills", { try suite.testMillDrills() }),
 ("testExcellonZeroSuppression", { try suite.testExcellonZeroSuppression() }),
+("testExcellonToolParametersBeforeDiameter", { try suite.testExcellonToolParametersBeforeDiameter() }),
 ("testExcellonExplicitFormatSurvivesUnits", { try suite.testExcellonExplicitFormatSurvivesUnits() }),
 ("testSlotBounds", { try suite.testSlotBounds() }),
 ("testChangedCutterRejected", { try suite.testChangedCutterRejected() }),

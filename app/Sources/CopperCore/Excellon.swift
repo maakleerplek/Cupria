@@ -61,7 +61,7 @@ public enum ExcellonParser {
         unitsKnown = true
         continue
       }
-      if let m = c.captures("^T([0-9]+)C([0-9.]+)").first {
+      if let m = c.captures("^T([0-9]+)(?:[A-BD-Z][+-]?[0-9.]*)*C([0-9.]+)").first {
         guard let d = Double(m[2]), d > 0 else { throw CAMError.invalid("Ongeldige boordiameter.") }
         tools[Int(m[1])!] = d * unit
         continue
