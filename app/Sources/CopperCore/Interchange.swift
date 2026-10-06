@@ -367,7 +367,8 @@ public enum GCodeParser {
       let nz = c.field("Z").map { $0 * unit }
       let q = absolute ? Point(nx ?? p.x, ny ?? p.y) : p + Point(nx ?? 0, ny ?? 0)
       let nextZ = absolute ? nz ?? z : z + (nz ?? 0)
-      if nx != nil || ny != nil {
+      let circle = (mode == 2 || mode == 3) && ["I", "J", "R"].contains { c.field($0) != nil }
+      if nx != nil || ny != nil || circle {  // G2/G3 without X/Y but with I/J: full circle
         if mode == 0 || nextZ > 0 {
           flush()
         } else {
