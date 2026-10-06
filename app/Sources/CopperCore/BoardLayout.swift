@@ -5,7 +5,7 @@ public enum BoardLayout {
     guard !layers.isEmpty,columns>0,rows>0,columns<=100,rows<=100,columns*rows<=1000,gap.isFinite,gap>=0,boundary.width.isFinite,boundary.height.isFinite,boundary.width>0,boundary.height>0 else {throw CAMError.invalid("Invalid shared board boundary or panel dimensions.")}
     guard layers.reduce(0,{$0+$1.contours.reduce(0,{$0+$1.points.count})+$1.follow.reduce(0,{$0+$1.points.count})+$1.drills.count*96}) * columns * rows <= 2_000_000 else {throw CAMError.invalid("Panel exceeds the geometry limit.")}
     return try layers.map { layer in
-      var out=layer;out.id=UUID();out.name += " · \(columns)×\(rows) panel";out.contours=[];out.follow=[];out.drills=[];out.gcode=nil;out.pads=[];if out.kind == .cnc {out.kind = .toolpath}
+      var out=layer;out.id=UUID();out.name += " · \(columns)×\(rows) panel";out.contours=[];out.follow=[];out.drills=[];out.gcode=nil;out.pads=[];if out.kind == .cnc {out.kind = layer.editedKind;if out.kind == .drill {out.toolDiameter=nil}}
       for y in 0..<rows {for x in 0..<columns {
         let c=layer.transformed{Point($0.x+Double(x)*(boundary.width+gap),$0.y+Double(y)*(boundary.height+gap))}
         out.contours += c.contours;out.follow += c.follow;out.drills += c.drills;out.pads! += c.pads ?? []

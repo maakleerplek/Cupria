@@ -92,8 +92,8 @@ public enum CAM {
       gap >= 0
     else { throw CAMError.invalid("Paneel: 1–1.000 exemplaren en een positieve tussenruimte.") }
     var out = Layer(
-      name: layer.name + " · \(columns)×\(rows)", kind: layer.kind == .cnc ? .toolpath : layer.kind)
-    out.toolDiameter = layer.toolDiameter
+      name: layer.name + " · \(columns)×\(rows)", kind: layer.editedKind)
+    out.toolDiameter = out.kind == .drill ? nil : layer.toolDiameter
     let b = layer.bounds
     for y in 0..<rows {
       for x in 0..<columns {
@@ -264,6 +264,7 @@ public enum CAM {
     }
     code += ["G0 Z\(n(s.safeZ))", "M5", "M2"]
     var result = Layer(name: layer.name + " · CNC", kind: .cnc, contours: preview)
+    if layer.kind == .drill { result.drills = layer.drills }
     result.toolDiameter = s.diameter
     result.gcode = code.joined(separator: "\n") + "\n"
     return result
