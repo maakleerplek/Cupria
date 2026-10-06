@@ -170,6 +170,11 @@ struct FabricationView: View {
         "One setup for the whole board",
         "Choose a machine profile, then enter measured stock dimensions. Limits remain editable for other CNCs."
       )
+      Button("Start with Carvera Air PCB setup") {
+        model.checkpoint()
+        model.project = AirRecipe.apply(to: model.project)
+        message = "Air setup: 150 × 100 mm stock, 5 mm retract, controller leveling, 0.1 mm engraving. Verify stock thickness and loaded cutters."
+      }.buttonStyle(.borderedProminent)
       Picker(
         "Machine profile",
         selection: Binding(
