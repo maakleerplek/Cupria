@@ -625,6 +625,32 @@ final class CoreTests {
     }
     XCTAssertThrowsError(try GCodeParser.parse("G21 G90\nG0 X10 Y0\nG1 Z-0.1\nG2 R10"))
   }
+  func testGCodeDrillingProgram() throws {
+    let p = try GCodeParser.parse(
+      "G21 G90\nG0 Z2\nG0 X3 Y4\nG1 Z-1.5 F60\nG0 Z2\nG0 X7 Y4\nG1 Z-0.5\nG1 Z-1.5\nG0 Z2\nM2")
+    XCTAssertEqual(p.kind, .drill)
+    XCTAssertEqual(p.drills.map { $0.position }, [Point(3, 4), Point(7, 4)])
+    XCTAssertEqual(p.drills[0].diameter, 0.8, accuracy: 0.0001)
+    XCTAssertTrue(p.notes.contains { $0.contains("aangenomen") })
+    let mixed = try GCodeParser.parse(
+      "G21 G90\nG0 Z2\nG0 X0 Y0\nG1 Z-1\nG1 X10 Y0\nG0 Z2\nG0 X5 Y5\nG1 Z-1\nG0 Z2\nM2")
+    XCTAssertEqual(mixed.contours.count, 1)
+    XCTAssertEqual(mixed.pathLength, 10, accuracy: 0.001)
+    XCTAssertEqual(mixed.drills.map { $0.position }, [Point(5, 5)])
+  }
+  func testGCodeDrillExportRoundtrip() throws {
+    var s = Machining()
+    s.diameter = 0.8
+    s.stepDown = 0.5
+    let src = try ExcellonParser.parse(drill)
+    let nc = try CAM.gcode(src, settings: s)
+    let parsed = try GCodeParser.parse(nc.gcode!)
+    XCTAssertEqual(parsed.kind, .drill)
+    XCTAssertEqual(Set(parsed.drills.map { $0.position }), Set(src.drills.map { $0.position }))
+    XCTAssertEqual(parsed.drills.count, 2)
+    XCTAssertEqual(parsed.drills[0].diameter, 0.8, accuracy: 0.0001)
+    XCTAssertFalse(parsed.notes.contains { $0.contains("aangenomen") })
+  }
   func testGCodeRejectUnknown() { XCTAssertThrowsError(try GCodeParser.parse("G18\nG1 X10")) }
   func testValidationNaN() {
     var s = Machining()
@@ -2009,6 +2035,8 @@ let tests:[(String,() throws->Void)] = [
 ("testGCodePreview", { try suite.testGCodePreview() }),
 ("testGCodeIgnoresHarmlessCodes", { try suite.testGCodeIgnoresHarmlessCodes() }),
 ("testGCodeFullCircleWithoutEndpoint", { try suite.testGCodeFullCircleWithoutEndpoint() }),
+("testGCodeDrillingProgram", { try suite.testGCodeDrillingProgram() }),
+("testGCodeDrillExportRoundtrip", { try suite.testGCodeDrillExportRoundtrip() }),
 ("testGCodeRejectUnknown", { suite.testGCodeRejectUnknown() }),
 ("testValidationNaN", { suite.testValidationNaN() }),
 ("testValidationZeroOverlapStep", { suite.testValidationZeroOverlapStep() }),
