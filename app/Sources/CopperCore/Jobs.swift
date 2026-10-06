@@ -178,7 +178,7 @@ public enum JobBuilder {
       try CalculationBudget.check(estimatedLines: Double(combined.count))
       paths.append(path)
       minutes +=
-        path.pathLength * ceil(abs(s.depth) / s.stepDown) / s.feed + Double(path.drills.count)
+        path.pathLength * Double(passCount(depth: s.depth, stepDown: s.stepDown)) / s.feed + Double(path.drills.count)
         * abs(s.depth) / s.plunge
     }
     combined += ["M5", "M2"]

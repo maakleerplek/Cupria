@@ -216,7 +216,7 @@ public enum CAM {
       s.units == .mm ? "G21" : "G20", "G90", "G17", "G94", "G54", "G0 Z\(n(s.safeZ))",
       "M3 S\(s.spindle)",
     ]
-    let count = Int(ceil(abs(s.depth) / s.stepDown))
+    let count = passCount(depth: s.depth, stepDown: s.stepDown)
     let estimatedLines =
       layer.kind == .drill
       ? Double(layer.drills.count) * (2 + 2 * Double(count))
