@@ -87,14 +87,21 @@ public enum CAM {
     throw CAMError.invalid(
       "Meer dan 2.000 pocketgangen. Kies een grotere diameter of minder overlap.")
   }
-  public static func panel(_ layer: Layer, columns: Int, rows: Int, gap: Double) throws -> Layer {
+  /// Panelises one layer. Pass the shared board `boundary` so separately panelised layers use the
+  /// same pitch and stay in register; without it the layer's own bounds set the pitch.
+  public static func panel(
+    _ layer: Layer, columns: Int, rows: Int, gap: Double, boundary: Bounds? = nil
+  ) throws -> Layer {
     guard columns > 0, rows > 0, columns <= 100, rows <= 100, columns * rows <= 1000, gap.isFinite,
       gap >= 0
     else { throw CAMError.invalid("Paneel: 1–1.000 exemplaren en een positieve tussenruimte.") }
     var out = Layer(
       name: layer.name + " · \(columns)×\(rows)", kind: layer.editedKind)
     out.toolDiameter = out.kind == .drill ? nil : layer.toolDiameter
-    let b = layer.bounds
+    let b = boundary ?? layer.bounds
+    guard b.width.isFinite, b.height.isFinite, b.width >= 0, b.height >= 0 else {
+      throw CAMError.invalid("Ongeldige paneelgrens.")
+    }
     for y in 0..<rows {
       for x in 0..<columns {
         let copy = layer.transformed {

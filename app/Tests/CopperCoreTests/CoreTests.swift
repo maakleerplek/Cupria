@@ -447,6 +447,20 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(p.bounds.width, 65.5, accuracy: 0.001)
     XCTAssertEqual(p.bounds.height, 23, accuracy: 0.001)
   }
+  func testSeparatelyPanelisedLayersStayInRegister() throws {
+    let copper = Layer(
+      name: "copper", kind: .copper, contours: [Bounds(minX: 2, minY: 2, maxX: 8, maxY: 8).polygon])
+    let outline = Layer(
+      name: "outline", kind: .geometry,
+      contours: [Bounds(minX: 0, minY: 0, maxX: 10, maxY: 10).polygon])
+    var p = Project()
+    p.layers = [copper, outline]
+    let board = try XCTUnwrap(p.artworkBounds)
+    let a = try CAM.panel(copper, columns: 2, rows: 1, gap: 2, boundary: board)
+    let b = try CAM.panel(outline, columns: 2, rows: 1, gap: 2, boundary: board)
+    XCTAssertEqual(Geometry.bounds([a.contours[1]]).minX, 14, accuracy: 1e-9)
+    XCTAssertEqual(Geometry.bounds([b.contours[1]]).minX, 12, accuracy: 1e-9)
+  }
   func testPanelRejectNegative() {
     XCTAssertThrowsError(
       try CAM.panel(Layer(name: "x", kind: .geometry), columns: -1, rows: 2, gap: 1))
