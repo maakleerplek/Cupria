@@ -640,6 +640,17 @@ final class CoreTests {
         "0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n90\n2\n10\n0\n20\n0\n42\n1\n10\n10\n20\n0\n0\nENDSEC\n0\nEOF"
       ))
   }
+  func testGerberRegionOrientationIsIgnored() throws {
+    let head = "%FSLAX36Y36*%%MOMM*%%ADD10C,4*%G01*G36*X0Y0D02*"
+    let flash = "G37*D10*X5000000Y5000000D03*M02*"
+    let clockwise = try GerberParser.parse(
+      head + "X0Y10000000D01*X10000000Y10000000D01*X10000000Y0D01*X0Y0D01*" + flash)
+    let counter = try GerberParser.parse(
+      head + "X10000000Y0D01*X10000000Y10000000D01*X0Y10000000D01*X0Y0D01*" + flash)
+    XCTAssertEqual(clockwise.area, 100, accuracy: 1e-6)
+    XCTAssertEqual(counter.area, 100, accuracy: 1e-6)
+    XCTAssertTrue(Geometry.contains(Point(5, 5), in: clockwise.contours))
+  }
   func testGerberPolygonAndObround() throws {
     let l = try GerberParser.parse(
       "%FSLAX24Y24*%%MOMM*%%ADD10O,4X2*%%ADD11P,2X6X30*%D10*X0Y0D03*D11*X100000Y0D03*M02*")
@@ -1642,6 +1653,7 @@ let tests:[(String,() throws->Void)] = [
 ("testLinuxCNCOutput", { try suite.testLinuxCNCOutput() }),
 ("testDXFWindowsLineEndings", { try suite.testDXFWindowsLineEndings() }),
 ("testDXFRejectsBulges", { suite.testDXFRejectsBulges() }),
+("testGerberRegionOrientationIsIgnored", { try suite.testGerberRegionOrientationIsIgnored() }),
 ("testGerberPolygonAndObround", { try suite.testGerberPolygonAndObround() }),
 ("testSVGExportRoundtrip", { try suite.testSVGExportRoundtrip() }),
 ("testGCodeExportRoundtrip", { try suite.testGCodeExportRoundtrip() }),
