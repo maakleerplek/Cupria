@@ -433,7 +433,7 @@ struct FabricationView: View {
         VStack(alignment: .leading, spacing: 10) {
           layerPicker("Source", $selectedLayer)
           Picker("Operation", selection: $chosenOperation) {
-            ForEach(JobOperation.allCases, id: \.self) { Text(operationName($0)).tag($0) }
+            ForEach(JobOperation.allCases, id: \.self) { Text($0.title).tag($0) }
           }
           Picker("Tool", selection: $selectedTool) {
             Text("Choose tool…").tag(nil as UUID?)
@@ -480,7 +480,7 @@ struct FabricationView: View {
           Text("\(i+1)").font(.title3.monospacedDigit()).foregroundStyle(.orange).frame(width: 25)
           VStack(alignment: .leading) {
             TextField("Step name", text: stepValue(step, \.name, coalescing: true)).font(.headline)
-            Text(operationName(step.operation)).font(.caption).foregroundStyle(.secondary)
+            Text(step.operation.title).font(.caption).foregroundStyle(.secondary)
             Picker("Layer", selection: stepValue(step, \.layerID)) {
               ForEach(model.project.layers) { Text($0.name).tag($0.id) }
             }
@@ -805,16 +805,6 @@ struct FabricationView: View {
         model.project.jobSteps?[i].options = options
       })
   }
-  private func operationName(_ operation: JobOperation) -> String {
-    switch operation {
-    case .isolation: "Isolate copper"
-    case .clearing: "Clear unwanted copper"
-    case .drilling: "Drill holes"
-    case .holeMilling: "Mill holes and slots"
-    case .cutout: "Cut board outline"
-    case .preparedPaths: "Use prepared toolpaths"
-    }
-  }
   private func panel() {
     let layers = artworkLayers
     let b = Geometry.bounds(layers.flatMap(\.displayContours))
@@ -1015,7 +1005,7 @@ private struct CutterEditor: View {
           Text("T")
           TextField("Number", value: $tool.number, format: .integer).frame(width: 45)
           Picker("Type", selection: $tool.kind) {
-            ForEach(CutterKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            ForEach(CutterKind.allCases, id: \.self) { Text($0.title).tag($0) }
           }
           Text("Ø / tip")
           TextField("Diameter", value: $tool.diameter, format: .decimal()).frame(width: 70)
