@@ -64,16 +64,26 @@ enum Operation: String, CaseIterable, Identifiable {
   var symbol: String {
     if let job { return job.symbol }
     switch self {
-    case .pocket: return "square.stack.3d.up"
-    case .splitDrills: return "scope"
-    case .panel: return "square.grid.2x2"
+    case .pocket: return "square.dashed.inset.filled"
+    case .follow: return "point.topleft.down.to.point.bottomright.curvepath"
+    case .splitDrills: return "circle.grid.2x2"
+    case .punch: return "circle.dashed.inset.filled"
+    case .buffer: return "square.on.square.dashed"
+    case .etch: return "drop"
+    case .invert: return "circle.lefthalf.filled"
     case .fiducials: return "viewfinder"
+    case .union: return "plus.square.on.square"
+    case .subtract: return "minus.square"
+    case .intersection: return "square.on.square.intersection.dashed"
+    case .simplify: return "scribble"
+    case .convert: return "arrow.triangle.2.circlepath"
+    case .move: return "arrow.up.and.down.and.arrow.left.and.right"
+    case .origin: return "arrow.down.left.square"
     case .rotate: return "rotate.right"
-    case .mirrorX, .mirrorY: return "arrow.left.and.right.righttriangle.left.righttriangle.right"
-    case .move, .origin: return "move.3d"
+    case .mirrorX: return "arrow.left.and.right.righttriangle.left.righttriangle.right"
+    case .mirrorY: return "arrow.up.and.down.righttriangle.up.righttriangle.down"
     case .scale: return "arrow.up.left.and.arrow.down.right"
-    case .union, .subtract, .intersection, .punch: return "square.on.square"
-    default: return "point.topleft.down.to.point.bottomright.curvepath"
+    default: return "square.grid.2x2"
     }
   }
   var description: String {

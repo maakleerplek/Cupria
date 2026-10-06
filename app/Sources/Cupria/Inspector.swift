@@ -47,13 +47,14 @@ struct InspectorView: View {
       set: { v in model.commitSetting { $0[keyPath: key] = v } })
   }
   @ViewBuilder func prepare(_ l: Layer) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-      eyebrow("OPERATION")
-      Picker("Operation", selection: $model.operation) {
-        ForEach(Operation.allCases) { o in Label(o.rawValue, systemImage: o.symbol).tag(o) }
-      }.labelsHidden()
-      Text(model.operation.description).font(.system(size: 11)).foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+    VStack(alignment: .leading, spacing: 12) {
+      OperationGrid(selection: $model.operation)
+      HStack(spacing: 7) {
+        Image(systemName: model.operation.symbol).foregroundStyle(.tint)
+        Text(model.operation.rawValue).font(.system(size: 13, weight: .semibold))
+        Spacer()
+        InfoButton(model.operation.description)
+      }
     }
     section("Source") {
       HStack {
