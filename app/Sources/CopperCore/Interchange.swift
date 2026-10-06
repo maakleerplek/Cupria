@@ -348,8 +348,11 @@ public enum GCodeParser {
       let c = raw.replacingOccurrences(of: "\\([^)]*\\)", with: "", options: .regularExpression)
         .components(separatedBy: ";")[0].uppercased()
       let gs = c.captures("G([0-9]+(?:\\.[0-9]+)?)").compactMap { Double($0[1]) }
+      var skip = false
       for g in gs {
         switch g {
+        case 4, 28, 30: skip = true  // dwell/home: X/Y/Z words are not a feed move
+        case 40, 43, 49, 61, 64, 80, 98, 99: break
         case 0, 1, 2, 3: mode = Int(g)
         case 20: unit = 25.4
         case 21: unit = 1
@@ -361,6 +364,7 @@ public enum GCodeParser {
             "G-code preview ondersteunt G\(g) nog niet; geen gedeeltelijk pad weergegeven.")
         }
       }
+      if skip { continue }
       let nx = c.field("X").map { $0 * unit }
       let ny = c.field("Y").map { $0 * unit }
       let nz = c.field("Z").map { $0 * unit }
