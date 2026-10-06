@@ -172,7 +172,7 @@ public enum Postprocessor: String, Codable, CaseIterable, Sendable {
 /// Number of step-down passes; the epsilon stops 2.1/0.3 = 7.000000000000001 from adding an eighth pass.
 public func passCount(depth: Double, stepDown: Double) -> Int {
   let n = ceil(abs(depth) / stepDown - 1e-9)
-  return n.isFinite ? Int(max(1, min(n, 1_000_000))) : 1
+  return n.isFinite ? Int(max(1, min(n, 1_000_000))) : 1_000_000
 }
 public struct Machining: Codable, Equatable, Sendable {
   public var diameter: Double = 0.2

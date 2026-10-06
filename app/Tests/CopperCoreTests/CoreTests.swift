@@ -483,6 +483,9 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(passCount(depth: -2.1, stepDown: 0.3), 7)
     XCTAssertEqual(passCount(depth: -1, stepDown: 0.4), 3)
     XCTAssertEqual(passCount(depth: -0.08, stepDown: 0.4), 1)
+    var tiny = Machining()
+    tiny.stepDown = 1e-320
+    XCTAssertThrowsError(try tiny.validate())
     let l = Layer(
       name: "square", kind: .toolpath,
       contours: [Contour([Point(0, 0), Point(10, 0), Point(10, 10)], closed: true)])

@@ -222,7 +222,7 @@ public enum CAM {
       ? Double(layer.drills.count) * (2 + 2 * Double(count))
       : paths.reduce(0.0) { $0 + Double($1.points.count + 5) * Double(count) }
     try CalculationBudget.check(estimatedLines: estimatedLines)
-    let depths = (1...count).map { max(s.depth, -Double($0) * s.stepDown) }
+    let depths = (1...count).map { $0 == count ? s.depth : max(s.depth, -Double($0) * s.stepDown) }
     var preview: [Contour] = []
     if layer.kind == .drill {
       for drill in PathOrdering.drills(layer.drills) {
