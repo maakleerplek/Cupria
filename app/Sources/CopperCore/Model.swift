@@ -268,3 +268,16 @@ public func number(_ v: Double, _ digits: Int = 4) -> String {
     format: "%.*f", locale: Locale(identifier: "en_US_POSIX"), digits,
     abs(v) < pow(10, -Double(digits)) / 2 ? 0 : v)
 }
+
+extension Project {
+  /// Bounds of the board artwork (copper, geometry and drill layers, excluding generated job
+  /// layers). Every layer of a board shares this panel pitch.
+  public var artworkBounds: Bounds? {
+    let contours = layers.filter {
+      [.copper, .geometry, .drill].contains($0.kind) && $0.generatedForJob != true
+    }.flatMap(\.displayContours)
+    guard !contours.isEmpty else { return nil }
+    let b = Geometry.bounds(contours)
+    return b.width > 0 && b.height > 0 ? b : nil
+  }
+}

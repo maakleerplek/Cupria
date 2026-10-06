@@ -454,6 +454,7 @@ struct Activity: Identifiable {
     let tol = tolerance
     let tabs = tabs
     let other = project.layers.first { $0.id == otherLayer }
+    let board = project.artworkBounds
     perform {
       switch op {
       case .isolation: return [try CAM.isolation(l, settings: s)]
@@ -461,7 +462,8 @@ struct Activity: Identifiable {
       case .pocket: return [try CAM.pocket(l, settings: s, clearCopper: false)]
       case .clearing: return [try CAM.pocket(l, settings: s, clearCopper: true)]
       case .millDrills: return [try CAM.millDrills(l, settings: s)]
-      case .panel: return [try CAM.panel(l, columns: cols, rows: rows, gap: gap)]
+      case .panel:
+        return [try CAM.panel(l, columns: cols, rows: rows, gap: gap, boundary: board)]
       case .fiducials: return [try CAM.fiducials(l, diameter: s.diameter, margin: s.margin)]
       case .splitDrills:
         guard l.kind == .drill else { throw CAMError.invalid("Selecteer een boorlaag.") }
