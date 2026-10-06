@@ -215,7 +215,7 @@ struct InspectorView: View {
     section("Layer") {
       TextField(
         "Name",
-        text: Binding(get: { model.layer?.name ?? "" }, set: { v in model.update { $0.name = v } })
+        text: Binding(get: { model.layer?.name ?? "" }, set: { v in model.update(coalescing: "layer name") { $0.name = v } })
       ).textFieldStyle(.roundedBorder)
       LabeledContent("Type", value: l.kind.label)
       LabeledContent("Contours", value: "\(l.contours.count)")
