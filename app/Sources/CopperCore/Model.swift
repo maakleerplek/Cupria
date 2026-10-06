@@ -86,6 +86,7 @@ public struct Layer: Identifiable, Codable, Equatable, Sendable {
   public var colorIndex: Int
   public var toolDiameter: Double?
   public var pads: [Drill]?
+  public var generatedForJob: Bool?
   public var pcbRole: PCBRole?
   public var minimumExportMargin: Double?
   public var source: String?

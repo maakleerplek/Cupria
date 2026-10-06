@@ -330,7 +330,7 @@ struct FabricationView: View {
     VStack(alignment: .leading, spacing: 16) {
       section(
         "Build a clear machining sequence",
-        "Each step stores its layer, cutter and depth. Cut the outline last. Drill layers must contain one diameter; split mixed layers first."
+        "Each step stores its layer, cutter and depth. Cut the outline last. The planner splits mixed drill sizes and assigns holes/slots to matching cutters."
       )
       GroupBox("Add operation") {
         VStack(alignment: .leading, spacing: 10) {
@@ -364,7 +364,7 @@ struct FabricationView: View {
                 message = "One layer per diameter added. Assign each its matching drill."
               }
             }
-            Button("Suggest example sequence") { suggestJob() }
+            Button("Plan complete PCB job") { suggestJob() }
           }
         }.padding(10)
       }
@@ -690,39 +690,11 @@ struct FabricationView: View {
     } catch { message = error.localizedDescription }
   }
   private func suggestJob() {
-    var suggested: [JobStep] = []
-    if let copper = model.project.layers.first(where: { $0.kind == .copper }),
-      let tool = setup.tools.first(where: { $0.kind == .vBit })
-    {
-      suggested.append(
-        JobStep(
-          name: "Isolate copper", layerID: copper.id, toolID: tool.id, operation: .isolation,
-          depth: -0.08))
-    }
-    for l in model.project.layers where l.kind == .drill {
-      if let dia = l.drills.first?.diameter,
-        l.drills.allSatisfy({ abs($0.diameter - dia) < 0.0001 && $0.end == nil }),
-        let tool = setup.tools.first(where: { $0.kind == .drill && abs($0.diameter - dia) < 0.0001 }
-        )
-      {
-        suggested.append(
-          JobStep(
-            name: l.name, layerID: l.id, toolID: tool.id, operation: .drilling,
-            depth: -(setup.thickness + 0.1)))
-      }
-    }
-    if let outline = model.project.layers.first(where: {
-      $0.kind == .geometry && $0.name.lowercased().contains("outline")
-    }), let tool = setup.tools.first(where: { $0.kind == .endMill }) {
-      suggested.append(
-        JobStep(
-          name: "Cut board outline", layerID: outline.id, toolID: tool.id, operation: .cutout,
-          depth: -(setup.thickness + 0.1)))
-    }
-    model.checkpoint()
-    model.project.jobSteps = suggested
-    message =
-      "Suggested \(suggested.count) steps. Unmatched drills/slots must be assigned manually. Review placement, depth and order."
+    do {
+      let planned = try PCBPlanner.plan(model.project, copperID:selectedLayer)
+      model.checkpoint(); model.project = planned
+      message = "Complete PCB sequence created. All drill sizes and slots are assigned; outline is last."
+    } catch { message = error.localizedDescription }
   }
   private func build() {
     let p = model.project

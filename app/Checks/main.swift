@@ -585,6 +585,28 @@ final class CoreTests {
     var p = Project(); p.layers = [outline]
     let saved = try Project.decode(p.encoded()); XCTAssertEqual(saved.layers[0].pcbRole, .auxiliary)
   }
+  func testPCBPlannerAssignsMixedHolesAndSlotsWithoutDuplicates() throws {
+    var p = Project(); let copper = try board()
+    let holes = Layer(name:"Drills",kind:.drill,drills:[Drill(Point(5,5),diameter:0.8),Drill(Point(10,5),diameter:1.2,end:Point(12,5))])
+    p.layers = [copper,holes,Layer(name:"outline",kind:.geometry,contours:[Bounds(minX:-1,minY:-1,maxX:22,maxY:12).polygon])]
+    p = AirRecipe.apply(to:p)
+    let planned = try PCBPlanner.plan(p)
+    XCTAssertEqual(planned.jobSteps!.map(\.operation), [.isolation,.drilling,.holeMilling,.cutout])
+    let again = try PCBPlanner.plan(planned)
+    XCTAssertEqual(again.layers.count,planned.layers.count)
+    let job = try JobBuilder.build(project:planned,setup:planned.fabrication!,steps:planned.jobSteps!)
+    XCTAssertEqual(job.paths.count,4)
+    p.layers[1].drills.append(Drill(Point(6,5),diameter:0.3))
+    XCTAssertThrowsError(try PCBPlanner.plan(p))
+  }
+  func testExactSizeEndMillCanPlungeHoleOrSlot() throws {
+    let holes = Layer(name:"holes",kind:.drill,drills:[Drill(Point(2,2),diameter:0.8),Drill(Point(5,2),diameter:0.8,end:Point(7,2))])
+    var s = Machining(); s.diameter = 0.8
+    let paths = try CAM.millDrills(holes,settings:s)
+    XCTAssertEqual(paths.contours[0].points.count,1)
+    let nc = try CAM.gcode(paths,settings:s)
+    XCTAssertTrue(nc.gcode!.contains("X7.0000 Y2.0000"))
+  }
 
 }
 
@@ -695,7 +717,9 @@ let tests:[(String,() throws->Void)] = [
 ("testJobRejectsVBitForCutoutAndHoleMilling", { try suite.testJobRejectsVBitForCutoutAndHoleMilling() }),
 ("testAirRecipeIsUsableWithoutHiddenOriginAssumptions", { try suite.testAirRecipeIsUsableWithoutHiddenOriginAssumptions() }),
 ("testRefreshingPresetsPreservesJobsAndCustomTools", { try suite.testRefreshingPresetsPreservesJobsAndCustomTools() }),
-("testPCBRolesDistinguishOutlineAndIgnoredArtwork", { try suite.testPCBRolesDistinguishOutlineAndIgnoredArtwork() })]
+("testPCBRolesDistinguishOutlineAndIgnoredArtwork", { try suite.testPCBRolesDistinguishOutlineAndIgnoredArtwork() }),
+("testPCBPlannerAssignsMixedHolesAndSlotsWithoutDuplicates", { try suite.testPCBPlannerAssignsMixedHolesAndSlotsWithoutDuplicates() }),
+("testExactSizeEndMillCanPlungeHoleOrSlot", { try suite.testExactSizeEndMillCanPlungeHoleOrSlot() })]
 var report:[[String:Any]]=[]
 for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
