@@ -1,22 +1,19 @@
+(Cupria - Makera Carvera Air)
+G21
+G90
+G17
+G94
+G54
+G0 Z5.0000
 (Step 3: Mill 0.800 mm)
 (T3: 0.8 mm corn bit)
-G21
-G90
-G17
-G94
-G54
 G0 Z5.0000
 M5
+(TOOL CHANGE: T3 0.8 mm corn bit - fit tool, confirm, controller measures length)
 M6 T3
-(Cupria - GRBL)
 (Tool diameter 0.8000 mm)
-G21
-G90
-G17
-G94
-G54
-G0 Z5.0000
 M3 S12000
+G4 S2
 G0 Z5.0000
 G0 X9.0000 Y9.0000
 G1 Z-0.3000 F300.0000
@@ -355,4 +352,4 @@ G1 Z-1.7000 F300.0000
 G0 Z5.0000
 G0 Z5.0000
 M5
-M2
+M30
