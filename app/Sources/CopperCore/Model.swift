@@ -86,6 +86,8 @@ public struct Layer: Identifiable, Codable, Equatable, Sendable {
   public var colorIndex: Int
   public var toolDiameter: Double?
   public var pads: [Drill]?
+  /// The shapes of the flashed pads (standard and macro apertures), for solder-mask openings.
+  public var padShapes: [Contour]?
   public var generatedForJob: Bool?
   public var pcbRole: PCBRole?
   /// Drill layers: true = plated (PTH), false = non-plated (NPTH), nil = unknown.
@@ -151,6 +153,7 @@ public struct Layer: Identifiable, Codable, Equatable, Sendable {
     }
     copy.minimumExportMargin = minimumExportMargin.map { $0 * abs(scaleDiameter) }
     copy.pads = pads?.map { Drill(f($0.position), diameter: $0.diameter * abs(scaleDiameter)) }
+    copy.padShapes = padShapes?.map { $0.map(f) }
     copy.gcode = nil
     copy.toolDiameter = toolDiameter.map { $0 * abs(scaleDiameter) }
     if copy.kind == .cnc && !hits.isEmpty {

@@ -2067,6 +2067,45 @@ final class CoreTests {
     XCTAssertFalse(MaskOpenings.fromPads(mask, options: forced))
     XCTAssertTrue(JobPreflight.evaluate(project).filter(\.blocking).isEmpty)
   }
+  func testMaskFallbackOpensOnlyTheFlashedPadsNeverTracesOrPours() throws {
+    // A 10 x 10 mm pour and one round 1 mm pad flashed beside it.
+    let copper = try GerberParser.parse(
+      "%FSLAX36Y36*%%MOMM*%%ADD10C,1*%G01*G36*X0Y0D02*X10000000Y0D01*X10000000Y10000000D01*X0Y10000000D01*X0Y0D01*G37*D10*X20000000Y5000000D03*M02*",
+      name: "F_Cu.gbr")
+    XCTAssertTrue(MaskOpenings.hasPads(copper))
+    let region = try MaskOpenings.region(copper, options: JobOptions())
+    let area = abs(region.reduce(0) { $0 + $1.signedArea })
+    XCTAssertEqual(area, Double.pi * 0.25, accuracy: 0.02)
+    XCTAssertTrue(Geometry.contains(Point(20, 5), in: region))
+    XCTAssertFalse(Geometry.contains(Point(5, 5), in: region))
+    var grown = JobOptions()
+    grown.maskExpansion = 0.1
+    let wide = try MaskOpenings.region(copper, options: grown)
+    XCTAssertGreaterThan(abs(wide.reduce(0) { $0 + $1.signedArea }), area)
+    // Copper without pad shapes cannot stand in for a mask layer.
+    var plain = copper
+    plain.padShapes = nil
+    XCTAssertFalse(MaskOpenings.hasPads(plain))
+    XCTAssertThrowsError(try MaskOpenings.region(plain, options: JobOptions()))
+  }
+  func testMaskStageWithoutALayerOrPadsIsLeftOutWithAWarning() throws {
+    var project = try kicadProject()
+    project.layers.removeAll { $0.name == "F.Mask" }
+    for i in project.layers.indices { project.layers[i].padShapes = nil }
+    project.fabrication = AirRecipe.apply(to: project).fabrication
+    var options = PlanOptions()
+    options.maskStage = true
+    let result = try PCBPlanner.plan(project, options: options)
+    XCTAssertFalse(result.project.jobSteps?.contains { $0.operation == .maskOpening } ?? true)
+    XCTAssertTrue(result.report.warnings.contains { $0.contains("Mask openings need the solder-mask layer") })
+    // With the flashed pads present the same request plans a mask step.
+    let withPads = try kicadProject()
+    var noMask = withPads
+    noMask.layers.removeAll { $0.name == "F.Mask" }
+    noMask.fabrication = AirRecipe.apply(to: noMask).fabrication
+    let padded = try PCBPlanner.plan(noMask, options: options)
+    XCTAssertTrue(padded.project.jobSteps?.contains { $0.operation == .maskOpening } ?? false)
+  }
   func testNarrowMaskOpeningsAreSkippedAndSaid() throws {
     var layer = Layer(
       name: "F.Mask", kind: .copper,
@@ -4492,6 +4531,8 @@ let tests:[(String,() throws->Void)] = [
 ("testMaskOpeningDefaultsAndToolSupport", { try suite.testMaskOpeningDefaultsAndToolSupport() }),
 ("testMaskOpeningsComeFromTheMaskLayer", { try suite.testMaskOpeningsComeFromTheMaskLayer() }),
 ("testMaskOpeningsFallBackToThePadsOfTheCopper", { try suite.testMaskOpeningsFallBackToThePadsOfTheCopper() }),
+("testMaskFallbackOpensOnlyTheFlashedPadsNeverTracesOrPours", { try suite.testMaskFallbackOpensOnlyTheFlashedPadsNeverTracesOrPours() }),
+("testMaskStageWithoutALayerOrPadsIsLeftOutWithAWarning", { try suite.testMaskStageWithoutALayerOrPadsIsLeftOutWithAWarning() }),
 ("testNarrowMaskOpeningsAreSkippedAndSaid", { try suite.testNarrowMaskOpeningsAreSkippedAndSaid() }),
 ("testMaskOpeningPreflightNeedsAMaskCutter", { try suite.testMaskOpeningPreflightNeedsAMaskCutter() }),
 ("testMaskStageBuildsInEveryOutputMode", { try suite.testMaskStageBuildsInEveryOutputMode() }),
