@@ -2,7 +2,8 @@ import Foundation
 
 public enum ControllerHandoff {
   public static func instructions(setup: FabricationSetup, project: Project) -> [String] {
-    let active = (project.jobSteps ?? []).filter(\.enabled)
+    let active = JobStages.ordered((project.jobSteps ?? []).filter(\.enabled))
+    let stages = JobStages.present(active)
     let ids = Set(active.map(\.toolID))
     let tools = setup.tools.filter { ids.contains($0.id) }.sorted { $0.number < $1.number }
     let names = tools.map { "T\($0.number): \($0.name)" }.joined(separator: "; ")
@@ -34,8 +35,22 @@ public enum ControllerHandoff {
       instructions.append(
         "Each M6 is followed by G43 Hn, so the tool length offset comes from the LinuxCNC tool table.")
     }
+    if stages.count > 1 {
+      for (i, stage) in stages.enumerated() {
+        let numbers = active.filter { $0.resolvedStage == stage }.compactMap { step in
+          setup.tools.first { $0.id == step.toolID }?.number
+        }.reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
+        instructions.append(
+          "Stage \(i+1), \(stage.title): " + numbers.map { "T\($0)" }.joined(separator: ", "))
+      }
+      instructions.append("Between stages: \(JobStages.betweenStages)")
+      instructions += JobStages.runInstructions(
+        output: setup.resolvedOutput, stages: stages,
+        separateFiles: setup.machine.change == .separateFiles)
+      return instructions
+    }
     instructions.append(
-      setup.resolvedOutput == .combined
+      setup.resolvedOutput != .perStep
         ? "Load 00_complete_job.nc; it runs every operation with its tool changes."
         : setup.machine.change == .separateFiles
           ? "Load the numbered files one at a time in order; change and calibrate each cutter between files."

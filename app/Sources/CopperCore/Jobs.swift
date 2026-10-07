@@ -3,6 +3,44 @@ import Foundation
 public enum JobOperation: String, Codable, CaseIterable, Sendable {
   case isolation, clearing, drilling, holeMilling, cutout, preparedPaths
 }
+/// A fixture setup: the board stays on the machine within a stage. The solder mask goes on between
+/// stages.
+public enum JobStage: String, Codable, CaseIterable, Sendable {
+  case machining, afterMask
+  public var title: String { self == .machining ? "Machining" : "After solder mask" }
+  public var shortTitle: String { self == .machining ? "Before mask" : "After mask" }
+  /// Used in per-stage file names.
+  public var fileSlug: String { self == .machining ? "machining" : "after-mask" }
+}
+/// What a step is about, for grouping in the job view.
+public enum JobGroup: String, Codable, CaseIterable, Sendable {
+  case copper, holes, outline, mask, custom
+  public var title: String {
+    switch self {
+    case .copper: "Copper"
+    case .holes: "Holes"
+    case .outline: "Outline"
+    case .mask: "Mask"
+    case .custom: "Custom"
+    }
+  }
+}
+public enum JobOrigin: String, Codable, Sendable { case planned, manual }
+extension JobOperation {
+  public var group: JobGroup {
+    switch self {
+    case .isolation, .clearing: .copper
+    case .drilling, .holeMilling: .holes
+    case .cutout: .outline
+    case .preparedPaths: .custom
+    }
+  }
+  public var defaultStage: JobStage {
+    switch self {
+    case .isolation, .clearing, .drilling, .holeMilling, .cutout, .preparedPaths: .machining
+    }
+  }
+}
 public struct JobStep: Codable, Equatable, Identifiable, Sendable {
   public var id = UUID()
   public var name: String
@@ -20,6 +58,11 @@ public struct JobStep: Codable, Equatable, Identifiable, Sendable {
   }
   public var options: JobOptions?
   public var enabled = true
+  /// nil follows `operation.defaultStage`.
+  public var stage: JobStage?
+  /// nil is a manual step.
+  public var origin: JobOrigin?
+  public var resolvedStage: JobStage { stage ?? operation.defaultStage }
   public init(name: String, layerID: UUID, toolID: UUID, operation: JobOperation, depth: Double) {
     self.name = name
     self.layerID = layerID
@@ -55,6 +98,33 @@ public struct StepSummary: Sendable, Identifiable {
     self.pathLength = pathLength
   }
 }
+/// One stage of the job: its steps, the file(s) that run it and its own tool timeline.
+public struct StageProgram: Sendable, Identifiable {
+  public var id: JobStage
+  public var stage: JobStage
+  /// The single combined file for every stage when the whole job is one program.
+  public var fileNames: [String]
+  public var summaries: [StepSummary]
+  public var toolSequence: [Int]
+  public var toolChanges: Int
+  public var minutes: Double
+  /// True when the combined program pauses here (the tool-change prompt) for the solder mask.
+  public var startsWithPause: Bool
+  public init(
+    stage: JobStage, fileNames: [String], summaries: [StepSummary], startsWithPause: Bool = false
+  ) {
+    id = stage
+    self.stage = stage
+    self.fileNames = fileNames
+    self.summaries = summaries
+    toolSequence = summaries.map(\.toolNumber).reduce(into: []) {
+      if $0.last != $1 { $0.append($1) }
+    }
+    toolChanges = max(0, toolSequence.count - 1)
+    minutes = summaries.reduce(0) { $0 + $1.minutes }
+    self.startsWithPause = startsWithPause
+  }
+}
 public struct JobPackage: Sendable {
   public var machiningBounds: Bounds
   public var sourceFingerprint: String
@@ -63,6 +133,8 @@ public struct JobPackage: Sendable {
   public var instructions: [String]
   public var cuttingMinutes: Double
   public var summaries: [StepSummary]
+  /// Only stages with enabled steps, in stage order.
+  public var stages: [StageProgram] = []
   /// Tool numbers in run order, consecutive repeats collapsed.
   public var toolSequence: [Int] {
     summaries.map(\.toolNumber).reduce(into: []) { if $0.last != $1 { $0.append($1) } }
@@ -94,12 +166,16 @@ public enum JobBuilder {
     guard !(setup.controllerLeveling && project.heightMap != nil) else {
       throw CAMError.invalid("Choose controller leveling OR a baked height map, never both.")
     }
-    let active = steps.filter(\.enabled)
+    let active = JobStages.ordered(steps.filter(\.enabled))
     guard !active.isEmpty, active.count <= 100 else {
       throw CAMError.invalid("Add between 1 and 100 enabled job steps.")
     }
-    if let cut = active.firstIndex(where: { $0.operation == .cutout }), cut != active.count - 1 {
-      throw CAMError.invalid("Move board cutout to the final step so the board stays held.")
+    let stages = JobStages.present(active)
+    for stage in stages {
+      let own = active.filter { $0.resolvedStage == stage }
+      if let cut = own.firstIndex(where: { $0.operation == .cutout }), cut != own.count - 1 {
+        throw CAMError.invalid("Move board cutout to the final step so the board stays held.")
+      }
     }
     guard !setup.controllerLeveling || setup.machine.controllerLeveling else {
       throw CAMError.invalid("This profile does not declare controller leveling support.")
@@ -108,15 +184,29 @@ public enum JobBuilder {
     guard output == .perStep || setup.machine.change != .separateFiles else {
       throw CAMError.invalid("This machine has no M6 tool changes; export one file per step.")
     }
+    let multi = stages.count > 1
+    if multi && output == .combined && setup.machine.change != .separateFiles
+      && JobStages.pauseConflict(active, tools: setup.tools)
+    {
+      throw CAMError.invalid(JobStages.pauseConflictMessage)
+    }
     var files: [NCFile] = []
     var paths: [Layer] = []
     var summaries: [StepSummary] = []
-    var combined = [
+    let preamble = [
       "(Cupria ordered PCB job)", "G21", "G90", "G17", "G94", "G54", "G0 Z\(number(safeZ))", "M5",
     ]
+    // Per stage: G-code body (GRBL/LinuxCNC), Carvera segments, per-step files and summaries.
+    var bodies = [[String]](repeating: [], count: stages.count)
+    var stageSegments = [[CarveraSegment]](repeating: [], count: stages.count)
+    var stageSummaries = [[StepSummary]](repeating: [], count: stages.count)
+    var stageStepFiles = [[String]](repeating: [], count: stages.count)
     var footprint: [Contour] = []
     var lastTool: Int?
-    var segments: [CarveraSegment] = []
+    var lineCount = preamble.count
+    func stepFileName(_ stage: Int, _ index: Int, _ tool: Int) -> String {
+      stepFileNameFormat(multi: multi, stage: stage, index: index, tool: tool)
+    }
     var instructions = [
       "Check stock thickness, fixture clearance, tool assignments and work origin in the controller."
     ]
@@ -136,7 +226,9 @@ public enum JobBuilder {
       ]
     }
     for (index, step) in active.enumerated() {
-      try CalculationBudget.check(estimatedLines: Double(combined.count))
+      let stageIndex = stages.firstIndex(of: step.resolvedStage)!
+      if index == 0 || active[index - 1].resolvedStage != step.resolvedStage { lastTool = nil }
+      try CalculationBudget.check(estimatedLines: Double(lineCount))
       guard let layer = project.layers.first(where: { $0.id == step.layerID }),
         let tool = setup.tools.first(where: { $0.id == step.toolID })
       else {
@@ -214,15 +306,17 @@ public enum JobBuilder {
             "(Step \(index+1): \(safeComment(step.name)))", "(T\(tool.number): \(safeComment(tool.name)))",
           ], tool: tool, diameter: s.diameter, rpm: s.spindle,
           motion: nc.gcode!.components(separatedBy: "\n").filter { !$0.isEmpty })
-        segments.append(segment)
+        stageSegments[stageIndex].append(segment)
+        let name = stepFileName(stageIndex, stageStepFiles[stageIndex].count, tool.number)
+        stageStepFiles[stageIndex].append(name)
         files.append(
           NCFile(
-            name: String(format: "%02d_T%d.nc", index + 1, tool.number),
+            name: name,
             code: carveraProgram(
               setup.machine, safeZ: safeZ, [segment],
               toolChanges: setup.machine.change != .separateFiles)))
-        try CalculationBudget.check(
-          estimatedLines: Double(segments.reduce(0) { $0 + $1.motion.count }))
+        lineCount += segment.motion.count
+        try CalculationBudget.check(estimatedLines: Double(lineCount))
       } else {
         let header =
           "(Step \(index+1): \(safeComment(step.name)))\n(T\(tool.number): \(safeComment(tool.name)))\n"
@@ -232,18 +326,19 @@ public enum JobBuilder {
           setup.machine.change == .separateFiles
           ? ""
           : "G21\nG90\nG17\nG94\nG54\nG0 Z\(number(s.safeZ))\nM5\nM6 T\(tool.number)\(offset)\n"
-        files.append(
-          NCFile(
-            name: String(format: "%02d_T%d.nc", index + 1, tool.number),
-            code: header + singleChange + nc.gcode!))
-        combined.append(header)
+        let name = stepFileName(stageIndex, stageStepFiles[stageIndex].count, tool.number)
+        stageStepFiles[stageIndex].append(name)
+        files.append(NCFile(name: name, code: header + singleChange + nc.gcode!))
+        var body = [header]
         if lastTool != tool.number {
-          combined += ["G0 Z\(number(s.safeZ))", "M5", "M6 T\(tool.number)"]
-          if setup.machine.id == "linuxcnc" { combined.append("G43 H\(tool.number)") }
+          body += ["G0 Z\(number(s.safeZ))", "M5", "M6 T\(tool.number)"]
+          if setup.machine.id == "linuxcnc" { body.append("G43 H\(tool.number)") }
           lastTool = tool.number
         }
-        combined += nc.gcode!.components(separatedBy: "\n").filter { $0 != "M2" && !$0.isEmpty }
-        try CalculationBudget.check(estimatedLines: Double(combined.count))
+        body += nc.gcode!.components(separatedBy: "\n").filter { $0 != "M2" && !$0.isEmpty }
+        bodies[stageIndex] += body
+        lineCount += body.count
+        try CalculationBudget.check(estimatedLines: Double(lineCount))
       }
       paths.append(path)
       // Mirrors CAM.gcode G1 moves: each pass plunges from safe Z at plunge feed (once per hole or path).
@@ -251,22 +346,46 @@ public enum JobBuilder {
       let passes = Double(passCount(depth: s.depth, stepDown: s.stepDown))
       let starts = Double(path.kind == .drill ? path.drills.count : path.contours.filter { !$0.points.isEmpty }.count)
       let lateral = path.pathLength * passes
-      summaries.append(
-        StepSummary(
-          id: step.id, name: step.name, operation: step.operation, toolNumber: tool.number,
-          toolName: tool.name, minutes: lateral / s.feed + starts * plunges / s.plunge,
-          pathLength: lateral + starts * plunges))
+      let summary = StepSummary(
+        id: step.id, name: step.name, operation: step.operation, toolNumber: tool.number,
+        toolName: tool.name, minutes: lateral / s.feed + starts * plunges / s.plunge,
+        pathLength: lateral + starts * plunges)
+      summaries.append(summary)
+      stageSummaries[stageIndex].append(summary)
     }
     // Every step program already ends with M5.
-    combined.append("M2")
-    if output == .combined {
+    func boundary(_ i: Int) -> [String] {
+      guard multi else { return [] }
+      let title = "(==== STAGE \(i + 1): \(stages[i].title) ====)"
+      return i == 0 ? [title] : [title, "G0 Z\(number(safeZ))", "M5", JobStages.pauseComment]
+    }
+    let oneProgram = multi ? output == .combined : output != .perStep
+    if oneProgram {
       files = [
         NCFile(
-          name: "00_complete_job.nc",
+          name: JobStages.combinedName,
           code: carvera
-            ? carveraProgram(setup.machine, safeZ: safeZ, segments, toolChanges: true)
-            : combined.joined(separator: "\n") + "\n")
+            ? carveraProgram(
+              setup.machine, safeZ: safeZ,
+              stageSegments.enumerated().flatMap { i, list in
+                list.enumerated().map { j, segment in
+                  var segment = segment
+                  if j == 0 { segment.banner = boundary(i) }
+                  return segment
+                }
+              }, toolChanges: true)
+            : (preamble + bodies.enumerated().flatMap { boundary($0) + $1 } + ["M2"])
+              .joined(separator: "\n") + "\n")
       ]
+    } else if multi && output == .perStage {
+      files = stages.indices.map { i in
+        NCFile(
+          name: JobStages.stageFileName(i, stages[i]),
+          code: carvera
+            ? carveraProgram(
+              setup.machine, safeZ: safeZ, stageSegments[i], toolChanges: true)
+            : (preamble + bodies[i] + ["M2"]).joined(separator: "\n") + "\n")
+      }
     } else {
       instructions.append(
         setup.machine.change == .separateFiles
@@ -274,11 +393,31 @@ public enum JobBuilder {
           : "Run the numbered files in order. Each file starts with its own M6 tool change."
       )
     }
+    if multi {
+      instructions += JobStages.runInstructions(
+        output: output, stages: stages, separateFiles: setup.machine.change == .separateFiles)
+    }
+    let programs = stages.indices.map { i in
+      StageProgram(
+        stage: stages[i],
+        fileNames: oneProgram
+          ? [JobStages.combinedName]
+          : output == .perStage && multi ? [JobStages.stageFileName(i, stages[i])] : stageStepFiles[i],
+        summaries: stageSummaries[i], startsWithPause: multi && oneProgram && i > 0)
+    }
     return JobPackage(
       machiningBounds: Geometry.bounds(footprint),
       sourceFingerprint: try JobIntegrity.fingerprint(project: project, setup: setup, steps: steps),
       files: files, paths: paths, instructions: instructions,
-      cuttingMinutes: summaries.reduce(0) { $0 + $1.minutes }, summaries: summaries)
+      cuttingMinutes: summaries.reduce(0) { $0 + $1.minutes }, summaries: summaries,
+      stages: programs)
+  }
+  /// Step files: `NN_Tn.nc`, prefixed with the stage number (`S2_01_T5.nc`) when there are several
+  /// stages; the numbering restarts per stage.
+  static func stepFileNameFormat(multi: Bool, stage: Int, index: Int, tool: Int) -> String {
+    multi
+      ? String(format: "S%d_%02d_T%d.nc", stage + 1, index + 1, tool)
+      : String(format: "%02d_T%d.nc", index + 1, tool)
   }
   struct CarveraSegment {
     var header: [String]
@@ -286,6 +425,8 @@ public enum JobBuilder {
     var diameter: Double
     var rpm: Int
     var motion: [String]
+    /// Stage banner and pause comment, written before the step header in the combined program.
+    var banner: [String] = []
   }
   /// Carvera firmware refuses M6 while the spindle runs, ignores M6 for the active tool and probes
   /// the new tool's length after the operator confirms. `G4 S` is seconds in Smoothieware whatever
@@ -298,6 +439,7 @@ public enum JobBuilder {
     var tool: Int?
     var rpm: Int?
     for segment in segments {
+      out += segment.banner
       out += segment.header
       let t = segment.tool
       if toolChanges && t.number != tool {
@@ -326,5 +468,59 @@ public enum JobBuilder {
         $0.value >= 32 && $0.value < 127 && !"();".unicodeScalars.contains($0)
       }
     ).prefix(120).description
+  }
+}
+
+/// Stage ordering and the texts that explain the work between stages.
+public enum JobStages {
+  public static let combinedName = "00_complete_job.nc"
+  public static let betweenStages =
+    "Apply and cure the solder mask, refit the board with the same work zero, re-probe Z on the masked surface."
+  static let pauseComment =
+    "(PAUSE FOR SOLDER MASK: apply and cure the mask, leave the board where it is, then confirm the tool change)"
+  public static let pauseConflictMessage =
+    "Stage 2 starts with the same tool stage 1 ends with, so the controller would not pause for the solder mask. Use a different cutter for stage 2 or export one program per stage."
+  /// Stage first, then the position in the list.
+  public static func ordered(_ steps: [JobStep]) -> [JobStep] {
+    let rank = { (s: JobStep) in JobStage.allCases.firstIndex(of: s.resolvedStage)! }
+    return steps.enumerated().sorted {
+      (rank($0.element), $0.offset) < (rank($1.element), $1.offset)
+    }.map(\.element)
+  }
+  /// Stages that have at least one of these steps, in stage order.
+  public static func present(_ steps: [JobStep]) -> [JobStage] {
+    JobStage.allCases.filter { stage in steps.contains { $0.resolvedStage == stage } }
+  }
+  public static func stageFileName(_ index: Int, _ stage: JobStage) -> String {
+    String(format: "%02d_%@.nc", index + 1, stage.fileSlug)
+  }
+  /// True when one program would run into the next stage without a tool change, so the controller
+  /// would not pause. `steps` are the enabled steps.
+  public static func pauseConflict(_ steps: [JobStep], tools: [Cutter]) -> Bool {
+    let ordered = ordered(steps)
+    func number(_ step: JobStep) -> Int? { tools.first { $0.id == step.toolID }?.number }
+    for (a, b) in zip(ordered, ordered.dropFirst()) where a.resolvedStage != b.resolvedStage {
+      if let x = number(a), x == number(b) { return true }
+    }
+    return false
+  }
+  /// How to run the files of a multi-stage job.
+  public static func runInstructions(output: NCOutputMode, stages: [JobStage], separateFiles: Bool)
+    -> [String]
+  {
+    guard stages.count > 1 else { return [] }
+    switch output {
+    case .combined:
+      return [
+        "Load \(combinedName) and start it once. At the stage boundary the controller asks for the next tool: apply and cure the solder mask now, leave the board where it is (same work zero), then fit the tool and confirm. Z is re-measured on the masked surface when the controller measures the tool."
+      ]
+    case .perStage:
+      let names = stages.enumerated().map { stageFileName($0.offset, $0.element) }
+      return ["Run \(names.joined(separator: ", then ")). Between stages: \(betweenStages)"]
+    case .perStep:
+      return [
+        "Run the numbered files by stage: \(stages.enumerated().map { "S\($0.offset + 1) \($0.element.title)" }.joined(separator: ", then ")). Between stages: \(betweenStages)"
+      ]
+    }
   }
 }
