@@ -1,8 +1,11 @@
 import Foundation
 
 public enum PCBPlanner {
-  /// Replaces the generated job, while preserving the imported artwork and custom layers.
+  /// Replaces the generated job, while preserving the imported artwork and custom layers. A project
+  /// with a board model gets the board-aware plan with default `PlanOptions`; one without keeps the
+  /// flat plan below.
   public static func plan(_ project: Project, copperID: UUID? = nil) throws -> Project {
+    if project.board != nil { return try plan(project, options: PlanOptions(), copperID: copperID).project }
     var p = project
     guard let setup = p.fabrication else { throw CAMError.invalid("Choose a machine setup first.") }
     try setup.validate()
@@ -91,6 +94,216 @@ public enum PCBPlanner {
       return linked
     }
     return p
+  }
+  /// The board-aware plan: two stages, grouped steps, every step `planned` with a `planKey`.
+  ///
+  /// Stage 1 `machining`: isolation of the chosen copper side, clearing inside the outline, one step
+  /// per hole group (diameter × plating; drilled when an exact drill exists, else milled; slots
+  /// milled) and the cut-out with tabs, always last in its stage. Stage 2 `afterMask`: mask openings
+  /// (and the cut-out when `options.cutoutStage` says so). Replaces the generated job; imported
+  /// artwork stays.
+  public static func plan(_ project: Project, options: PlanOptions, copperID: UUID? = nil) throws
+    -> (project: Project, report: PlanReport)
+  {
+    var p = project
+    var report = PlanReport()
+    guard let setup = p.fabrication else { throw CAMError.invalid("Choose a machine setup first.") }
+    try setup.validate()
+    p.layers.removeAll { $0.generatedForJob == true }
+    let copperLayers = p.layers.filter {
+      [.topCopper, .bottomCopper].contains(PCBRole.inferred(for: $0))
+    }
+    func side(_ layer: Layer) -> BoardSide {
+      PCBRole.inferred(for: layer) == .bottomCopper ? .bottom : .top
+    }
+    var copper: Layer?
+    if let copperID {
+      copper = copperLayers.first { $0.id == copperID }
+    } else if let wanted = options.copperSide ?? p.board?.copperSide {
+      let matching = copperLayers.filter { side($0) == wanted }
+      if matching.count > 1 {
+        throw CAMError.invalid(
+          "Several layers have the \(wanted == .top ? "Top" : "Bottom") copper role; keep one in Setup.")
+      }
+      // The board model names a default side; a lone copper layer on the other side still wins over it.
+      copper = matching.first ?? (options.copperSide == nil && copperLayers.count == 1 ? copperLayers.first : nil)
+      if copper == nil {
+        throw CAMError.invalid(
+          "There is no \(wanted == .top ? "top" : "bottom") copper layer to machine. Choose the other side or import it.")
+      }
+    } else if copperLayers.count == 1 {
+      copper = copperLayers.first
+    }
+    guard let layer = copper else {
+      throw CAMError.invalid(
+        "Select the copper side to machine; multiple sides are never cut together automatically.")
+    }
+    let copperSide = side(layer)
+    let sideName = copperSide == .top ? "top" : "bottom"
+    guard
+      let engraver = setup.tools.first(where: { $0.kind == .vBit })
+        ?? setup.tools.first(where: { $0.kind == .endMill })
+    else {
+      throw CAMError.invalid("Add an engraving cutter in Tools.")
+    }
+    let outlines = p.layers.filter { PCBRole.inferred(for: $0) == .outline }
+    guard outlines.count == 1 else {
+      throw CAMError.invalid("Assign exactly one Board outline role in Setup.")
+    }
+    guard
+      let cutter = setup.tools.filter({ $0.kind == .endMill }).max(by: { $0.diameter < $1.diameter })
+    else {
+      throw CAMError.invalid("Add an end mill for the outline in Tools.")
+    }
+    var steps: [JobStep] = []
+    func add(
+      _ name: String, _ key: String, layer: Layer, tool: Cutter, _ operation: JobOperation,
+      depth: Double, stage: JobStage? = nil, options: JobOptions? = nil
+    ) {
+      var step = JobStep(
+        name: name, layerID: layer.id, toolID: tool.id, operation: operation, depth: depth)
+      step.stage = stage ?? operation.defaultStage
+      step.origin = .planned
+      step.planKey = key
+      step.options = options
+      if [.drilling, .holeMilling, .cutout].contains(operation) { step.throughAllowance = 0.1 }
+      steps.append(step)
+    }
+    report.notes.append("Machining \(layer.name) (\(sideName) copper).")
+    add("Isolate \(layer.name)", "isolation:\(sideName)", layer: layer, tool: engraver, .isolation, depth: -0.1)
+    if options.clearing {
+      var clearing = JobOptions()
+      clearing.boundaryLayerID = outlines[0].id
+      add(
+        "Clear copper inside board", "clearing:\(sideName)", layer: layer, tool: cutter, .clearing,
+        depth: -0.1, options: clearing)
+    }
+    // Holes: one step per diameter and plating, over every drill layer, each physical hole once.
+    let (drillSources, dropped) = uniqueHoles(p)
+    if dropped > 0 {
+      report.notes.append(
+        "Skipped \(dropped) duplicate hole(s) that appeared in more than one drill layer.")
+    }
+    struct HoleGroup {
+      var diameter: Double
+      var plated: Bool?
+      var drills: [Drill]
+    }
+    var groups: [HoleGroup] = []
+    for source in drillSources {
+      let plated = PCBRole.inferredPlating(for: source)
+      for drill in source.drills {
+        let diameter = (drill.diameter * 1000).rounded() / 1000
+        if let i = groups.firstIndex(where: { $0.diameter == diameter && $0.plated == plated }) {
+          groups[i].drills.append(drill)
+        } else {
+          groups.append(HoleGroup(diameter: diameter, plated: plated, drills: [drill]))
+        }
+      }
+    }
+    func rank(_ plated: Bool?) -> Int { plated == true ? 0 : plated == false ? 1 : 2 }
+    groups.sort { ($0.diameter, rank($0.plated)) < ($1.diameter, rank($1.plated)) }
+    for group in groups {
+      let diameter = group.diameter
+      let label = size(diameter)
+      let suffix = group.plated.map { $0 ? "PTH" : "NPTH" }
+      let hasSlots = group.drills.contains { $0.end != nil }
+      let drill =
+        !hasSlots
+        ? setup.tools.first { $0.kind == .drill && abs($0.diameter - diameter) < 0.0001 } : nil
+      let mill = setup.tools.filter { $0.kind == .endMill && $0.diameter <= diameter + 0.000001 }
+        .max { $0.diameter < $1.diameter }
+      let milling =
+        options.holes == .mill || (options.holes == .auto && setup.preferHoleMilling == true)
+      let chosen = milling ? (mill ?? drill) : (drill ?? mill)
+      guard let tool = chosen else {
+        throw CAMError.invalid(
+          "\(group.plated == true ? "PTH" : group.plated == false ? "NPTH" : "Holes"): add a Ø\(label) drill, or a smaller end mill for holes/slots. No holes were silently skipped."
+        )
+      }
+      if hasSlots && options.holes == .drill {
+        report.warnings.append("Ø\(label) mm has slots; they are milled, not drilled.")
+      } else if options.holes == .drill && tool.kind != .drill {
+        report.warnings.append(
+          "No Ø\(label) mm drill in Tools; the holes are milled with \(tool.name). Add the drill to drill them.")
+      } else if options.holes == .mill && tool.kind == .drill {
+        report.warnings.append(
+          "No end mill of Ø\(label) mm or smaller in Tools; the holes are drilled. Add a small end mill to mill them.")
+      }
+      var derived = Layer(
+        name: "\(suffix ?? "Holes") · Ø\(label)", kind: .drill, drills: group.drills)
+      derived.generatedForJob = true
+      derived.pcbRole = .auxiliary
+      derived.plated = group.plated
+      p.layers.append(derived)
+      let drilled = tool.kind == .drill
+      add(
+        "\(drilled ? "Drill" : "Mill") Ø\(label) mm" + (suffix.map { " · " + $0 } ?? ""),
+        "holes:\(label)" + (suffix.map { ":" + $0.lowercased() } ?? ""), layer: derived, tool: tool,
+        drilled ? .drilling : .holeMilling, depth: -(setup.thickness + 0.1))
+    }
+    let late = options.cutoutStage
+    if late == .machining {
+      add(
+        "Cut board outline", "cutout", layer: outlines[0], tool: cutter, .cutout,
+        depth: -(setup.thickness + 0.1), stage: .machining,
+        options: tabbed(options.tabs))
+    }
+    // The mask: a layer for the chosen side, else (when asked for) the pads of the copper.
+    let maskRole: PCBRole = copperSide == .top ? .topMask : .bottomMask
+    let maskLayer = p.layers.first { $0.generatedForJob != true && PCBRole.inferred(for: $0) == maskRole }
+    var maskStep: (layer: Layer, tool: Cutter)?
+    if options.maskStage ?? (maskLayer != nil) {
+      let lastTool = steps.last { $0.stage == .machining }
+        .flatMap { last in setup.tools.first { $0.id == last.toolID } }
+      let candidates =
+        setup.tools.filter { $0.kind == .maskRemover }.sorted { $0.diameter < $1.diameter }
+        + setup.tools.filter { $0.kind == .endMill }.sorted { $0.diameter < $1.diameter }
+      // A different cutter than stage 1 ends with, or the combined program would not pause.
+      if let tool = candidates.first(where: { $0.number != lastTool?.number }) ?? candidates.first {
+        maskStep = (maskLayer ?? layer, tool)
+        if tool.kind != .maskRemover {
+          report.warnings.append(
+            "No mask remover in Tools; the mask openings use \(tool.name). Add a mask remover for a shallow, clean cut.")
+        }
+        report.notes.append(
+          maskLayer.map { "Mask openings follow \($0.name)." }
+            ?? "No solder-mask layer: the mask openings follow the copper of \(layer.name).")
+      }
+    }
+    if let (source, tool) = maskStep {
+      add(
+        "Mask openings", "mask:\(sideName)", layer: source, tool: tool, .maskOpening,
+        depth: JobOperation.maskDepth)
+    }
+    if late == .afterMask {
+      add(
+        "Cut board outline", "cutout", layer: outlines[0], tool: cutter, .cutout,
+        depth: -(setup.thickness + 0.1), stage: .afterMask, options: tabbed(options.tabs))
+    }
+    if let thickness = p.board?.thickness, abs(thickness - setup.thickness) > 0.05 {
+      report.warnings.append(
+        "The board is \(number(thickness, 2)) mm thick but the stock is set to \(number(setup.thickness, 2)) mm. Measure the stock and correct it in Setup.")
+    }
+    if JobStages.present(steps).count > 1 && setup.resolvedOutput == .combined
+      && setup.machine.change != .separateFiles
+      && JobStages.pauseConflict(steps, tools: setup.tools)
+    {
+      report.warnings.append(JobStages.pauseConflictMessage)
+    }
+    p.jobSteps = steps
+    return (p, report)
+  }
+  static func tabbed(_ tabs: Int) -> JobOptions {
+    var options = JobOptions()
+    options.tabs = tabs
+    return options
+  }
+  /// 0.8, 3.2, 1.0: the shortest form of a hole size.
+  static func size(_ value: Double) -> String {
+    var text = number((value * 1000).rounded() / 1000, 3)
+    while text.hasSuffix("0") && !text.hasSuffix(".0") { text.removeLast() }
+    return text
   }
   /// Number of holes that appear in more than one drill layer (e.g. a layer plus its split layers).
   public static func duplicateHoleCount(_ project: Project) -> Int { uniqueHoles(project).dropped }

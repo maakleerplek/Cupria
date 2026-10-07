@@ -2192,6 +2192,299 @@ final class CoreTests: XCTestCase {
     project.jobSteps = steps
     XCTAssertTrue(JobPreflight.evaluate(project).contains { $0.id == "stagepause" && $0.blocking })
   }
+  // MARK: Planner v2 (#145)
+  func stepList(_ project: Project) -> [String] {
+    let tools = project.fabrication?.tools ?? []
+    return (project.jobSteps ?? []).map { step in
+      let number = tools.first { $0.id == step.toolID }?.number ?? -1
+      return "\(step.resolvedStage == .machining ? 1 : 2) T\(number) \(step.name)"
+    }
+  }
+  func testPlannerBoardAwareKiCadPlan() throws {
+    let board = try kicadProject()
+    let result = try PCBPlanner.plan(board, options: PlanOptions())
+    let planned = result.project
+    // The Air recipe prefers milling, so the holes are milled with the 0.8 corn bit (T3).
+    XCTAssertEqual(
+      stepList(planned),
+      [
+        "1 T2 Isolate F.Cu", "1 T3 Clear copper inside board", "1 T3 Mill Ø0.8 mm · PTH",
+        "1 T3 Mill Ø1.0 mm · PTH", "1 T3 Mill Ø3.2 mm · NPTH", "1 T3 Cut board outline",
+        "2 T5 Mask openings",
+      ])
+    let steps = try XCTUnwrap(planned.jobSteps)
+    XCTAssertEqual(
+      steps.map { $0.planKey ?? "" },
+      [
+        "isolation:top", "clearing:top", "holes:0.8:pth", "holes:1.0:pth", "holes:3.2:npth",
+        "cutout", "mask:top",
+      ])
+    XCTAssertEqual(
+      steps.map(\.operation),
+      [.isolation, .clearing, .holeMilling, .holeMilling, .holeMilling, .cutout, .maskOpening])
+    XCTAssertTrue(steps.allSatisfy { $0.origin == .planned && $0.stage != nil && $0.enabled })
+    XCTAssertEqual(Set(steps.map(\.planKey)).count, steps.count)
+    XCTAssertEqual(steps.map(\.operation.group), [.copper, .copper, .holes, .holes, .holes, .outline, .mask])
+    XCTAssertEqual(steps[6].depth, JobOperation.maskDepth)
+    XCTAssertEqual(steps[5].options?.tabs, 4)
+    XCTAssertEqual(steps[1].options?.boundaryLayerID, planned.layers.first { $0.name == "Edge.Cuts" }?.id)
+    let mask = try layer(planned, "F.Mask")
+    XCTAssertEqual(steps[6].layerID, mask.id)
+    let copperLayer = try layer(planned, "F.Cu")
+    XCTAssertEqual(steps[0].layerID, copperLayer.id)
+    XCTAssertTrue(result.report.warnings.isEmpty)
+    XCTAssertTrue(result.report.notes.contains("Mask openings follow F.Mask."))
+    // Generated drill layers carry the plating; imported artwork stays.
+    let generated = planned.layers.filter { $0.generatedForJob == true }
+    XCTAssertEqual(generated.map(\.plated), [true, true, false])
+    XCTAssertEqual(generated.map { $0.drills.count }, [2, 2, 1])
+    XCTAssertEqual(planned.layers.count, board.layers.count + 3)
+    let again = try PCBPlanner.plan(planned, options: PlanOptions()).project
+    XCTAssertEqual(again.layers.count, planned.layers.count)
+    XCTAssertEqual(stepList(again), stepList(planned))
+    // Without options a project with a board takes the same route.
+    let plain = try PCBPlanner.plan(board)
+    XCTAssertEqual(stepList(plain), stepList(planned))
+    XCTAssertEqual(plain.jobSteps?.map(\.planKey), steps.map(\.planKey))
+    // Both the combined and the per-stage programs build.
+    var project = planned
+    var setup = try XCTUnwrap(project.fabrication)
+    let combined = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(combined.files.map(\.name), ["00_complete_job.nc"])
+    XCTAssertEqual(combined.stages.map(\.stage), [.machining, .afterMask])
+    XCTAssertEqual(combined.stages[1].toolSequence, [5])
+    XCTAssertEqual(combined.stages.map(\.startsWithPause), [false, true])
+    XCTAssertTrue(JobPreflight.evaluate(project).filter(\.blocking).isEmpty)
+    // The through-cuts skip the holes and the mounting hole under the clearing.
+    let clearing = try XCTUnwrap(combined.summaries.first { $0.operation == .clearing })
+    XCTAssertTrue(clearing.contextNotes.contains { $0.hasPrefix("Skips") })
+    setup.output = .perStage
+    project.fabrication = setup
+    let perStage = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(perStage.files.map(\.name), ["01_machining.nc", "02_after-mask.nc"])
+    setup.output = .perStep
+    project.fabrication = setup
+    let perStep = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(perStep.stages.map(\.stage), [.machining, .afterMask])
+  }
+  func testPlannerDrillsWhenAnExactDrillExistsAndNamesPlating() throws {
+    var board = try kicadProject()
+    board.fabrication?.preferHoleMilling = false
+    let result = try PCBPlanner.plan(board, options: PlanOptions())
+    XCTAssertEqual(
+      stepList(result.project).dropFirst(2).prefix(3),
+      ["1 T4 Drill Ø0.8 mm · PTH", "1 T3 Mill Ø1.0 mm · PTH", "1 T3 Mill Ø3.2 mm · NPTH"])
+    XCTAssertEqual(result.project.jobSteps?[2].operation, .drilling)
+    XCTAssertEqual(result.project.jobSteps?[2].throughAllowance, 0.1)
+    XCTAssertTrue(result.report.warnings.isEmpty)
+    // The slot is milled whatever is asked for, and says so.
+    var options = PlanOptions()
+    options.holes = .drill
+    let drill = try PCBPlanner.plan(board, options: options)
+    XCTAssertTrue(drill.report.warnings.contains { $0.contains("No Ø3.2 mm drill") })
+    XCTAssertTrue(drill.report.warnings.contains { $0.contains("Ø1.0 mm has slots") })
+    XCTAssertEqual(drill.project.jobSteps?[2].operation, .drilling)
+    // Milling everything: the 0.8 drill is not used, no warning because an end mill fits.
+    options.holes = .mill
+    let mill = try PCBPlanner.plan(board, options: options)
+    XCTAssertEqual(
+      mill.project.jobSteps?.map(\.operation).filter { [.drilling, .holeMilling].contains($0) },
+      [.holeMilling, .holeMilling, .holeMilling])
+    XCTAssertTrue(mill.report.warnings.isEmpty)
+    // The builder keeps the drill steps' rules (matching diameter, no slots).
+    var project = result.project
+    XCTAssertTrue(JobPreflight.evaluate(project).filter(\.blocking).isEmpty)
+    _ = try JobBuilder.build(project: project, setup: project.fabrication!, steps: project.jobSteps!)
+    // Auto follows the setup.
+    board.fabrication?.preferHoleMilling = true
+    project = try PCBPlanner.plan(board, options: PlanOptions()).project
+    XCTAssertEqual(project.jobSteps?[2].operation, .holeMilling)
+  }
+  func testPlannerOptionsClearingTabsCutoutAndMaskStage() throws {
+    let board = try kicadProject()
+    var options = PlanOptions()
+    options.clearing = false
+    var result = try PCBPlanner.plan(board, options: options)
+    XCTAssertFalse(result.project.jobSteps!.contains { $0.operation == .clearing })
+    XCTAssertEqual(result.project.jobSteps?.count, 6)
+    options = PlanOptions()
+    options.tabs = 6
+    result = try PCBPlanner.plan(board, options: options)
+    XCTAssertEqual(result.project.jobSteps?.first { $0.operation == .cutout }?.options?.tabs, 6)
+    // Cut-out after the mask: stage 2 is mask openings, then the cut-out last.
+    options = PlanOptions()
+    options.cutoutStage = .afterMask
+    result = try PCBPlanner.plan(board, options: options)
+    XCTAssertEqual(stepList(result.project).suffix(2), ["2 T5 Mask openings", "2 T3 Cut board outline"])
+    XCTAssertEqual(result.project.jobSteps?.filter { $0.resolvedStage == .machining }.count, 5)
+    XCTAssertTrue(JobPreflight.evaluate(result.project).filter(\.blocking).isEmpty)
+    let late = try JobBuilder.build(
+      project: result.project, setup: result.project.fabrication!, steps: result.project.jobSteps!)
+    XCTAssertEqual(late.stages[1].toolSequence, [5, 3])
+    // No mask stage on request, although a mask layer exists.
+    options = PlanOptions()
+    options.maskStage = false
+    result = try PCBPlanner.plan(board, options: options)
+    XCTAssertFalse(result.project.jobSteps!.contains { $0.operation == .maskOpening })
+    XCTAssertEqual(JobStages.present(result.project.jobSteps!), [.machining])
+    // Automatic: no mask layer, no mask stage; true falls back to the pads of the copper.
+    var bare = board
+    bare.layers.removeAll { $0.name == "F.Mask" }
+    result = try PCBPlanner.plan(bare, options: PlanOptions())
+    XCTAssertFalse(result.project.jobSteps!.contains { $0.operation == .maskOpening })
+    options = PlanOptions()
+    options.maskStage = true
+    result = try PCBPlanner.plan(bare, options: options)
+    let step = try XCTUnwrap(result.project.jobSteps?.last)
+    XCTAssertTrue(step.operation == .maskOpening)
+    let bareCopper = try layer(bare, "F.Cu")
+    XCTAssertEqual(step.layerID, bareCopper.id)
+    XCTAssertTrue(result.report.notes.contains { $0.contains("No solder-mask layer") })
+    let job = try JobBuilder.build(
+      project: result.project, setup: result.project.fabrication!, steps: result.project.jobSteps!)
+    XCTAssertEqual(job.stages.map(\.stage), [.machining, .afterMask])
+  }
+  func testPlannerChoosesTheCopperSide() throws {
+    var board = try kicadProject()
+    var back = try layer(board, "F.Cu")
+    back.id = UUID()
+    back.name = "B.Cu"
+    back.pcbRole = .bottomCopper
+    board.layers.append(back)
+    // The board model names the side.
+    board.board?.copperSide = .bottom
+    var result = try PCBPlanner.plan(board, options: PlanOptions())
+    XCTAssertEqual(result.project.jobSteps?[0].name, "Isolate B.Cu")
+    XCTAssertEqual(result.project.jobSteps?[0].planKey, "isolation:bottom")
+    // No B.Mask: automatic means no mask stage.
+    XCTAssertFalse(result.project.jobSteps!.contains { $0.operation == .maskOpening })
+    var options = PlanOptions()
+    options.copperSide = .top
+    result = try PCBPlanner.plan(board, options: options)
+    XCTAssertEqual(result.project.jobSteps?[0].planKey, "isolation:top")
+    XCTAssertEqual(result.project.jobSteps?.last?.planKey, "mask:top")
+    // An explicit layer wins.
+    result = try PCBPlanner.plan(board, options: PlanOptions(), copperID: back.id)
+    XCTAssertEqual(result.project.jobSteps?[0].layerID, back.id)
+    // Without a board model and two sides there is no guess.
+    board.board = nil
+    XCTAssertThrowsError(try PCBPlanner.plan(board, options: PlanOptions()))
+    board.layers.removeAll { $0.name == "B.Cu" }
+    board.board = nil
+    options.copperSide = .bottom
+    XCTAssertThrowsError(try PCBPlanner.plan(board, options: options))
+    let front = try PCBPlanner.plan(board, options: PlanOptions())
+    XCTAssertEqual(front.project.jobSteps?[0].name, "Isolate F.Cu")
+  }
+  func testPlannerWarnsAndNamesTheFix() throws {
+    var board = try kicadProject()
+    // Only the corn bit can open the mask: stage 2 would start with the tool stage 1 ends with.
+    var setup = try XCTUnwrap(board.fabrication)
+    setup.tools.removeAll { $0.kind == .maskRemover }
+    board.fabrication = setup
+    var result = try PCBPlanner.plan(board, options: PlanOptions())
+    XCTAssertTrue(result.report.warnings.contains { $0.contains("No mask remover in Tools") })
+    XCTAssertTrue(result.report.warnings.contains(JobStages.pauseConflictMessage))
+    XCTAssertTrue(JobPreflight.evaluate(result.project).contains { $0.id == "stagepause" })
+    // A second end mill gives the mask a different cutter, so the program pauses.
+    setup.tools.append(Cutter(name: "1.5 mm end mill", number: 6, diameter: 1.5))
+    board.fabrication = setup
+    result = try PCBPlanner.plan(board, options: PlanOptions())
+    XCTAssertFalse(result.report.warnings.contains(JobStages.pauseConflictMessage))
+    XCTAssertEqual(stepList(result.project).last, "2 T3 Mask openings")
+    // Stock thickness against the board.
+    board = try kicadProject()
+    board.fabrication?.thickness = 1.2
+    result = try PCBPlanner.plan(board, options: PlanOptions())
+    XCTAssertTrue(result.report.warnings.contains { $0.contains("1.60 mm thick") && $0.contains("1.20 mm") })
+    // Missing tools name the fix and nothing is skipped silently.
+    board = try kicadProject()
+    board.fabrication?.preferHoleMilling = false
+    var sparse = try XCTUnwrap(board.fabrication)
+    sparse.tools = sparse.tools.filter { $0.kind == .vBit } + [
+      Cutter(name: "1.5 mm end mill", number: 3, diameter: 1.5)
+    ]
+    board.fabrication = sparse
+    var message = ""
+    do { _ = try PCBPlanner.plan(board, options: PlanOptions()) } catch { message = error.localizedDescription }
+    XCTAssertTrue(message.contains("PTH: add a Ø0.8 drill, or a smaller end mill"))
+    XCTAssertTrue(message.contains("No holes were silently skipped"))
+    sparse.tools = [Cutter(name: "0.8 mm drill", number: 4, kind: .drill, diameter: 0.8)]
+    board.fabrication = sparse
+    do { _ = try PCBPlanner.plan(board, options: PlanOptions()) } catch { message = error.localizedDescription }
+    XCTAssertEqual(message, "Add an engraving cutter in Tools.")
+    board.fabrication?.tools = []
+    XCTAssertThrowsError(try PCBPlanner.plan(board, options: PlanOptions()))
+  }
+  func testPlannerExampleBoardWithoutABoardModel() throws {
+    let example = AirRecipe.apply(to: try ExampleBoard.project())
+    XCTAssertTrue(example.board == nil)
+    // The flat plan is what it was.
+    let flat = try PCBPlanner.plan(example)
+    XCTAssertEqual(
+      flat.jobSteps?.map(\.operation),
+      [.isolation, .clearing, .holeMilling, .holeMilling, .holeMilling, .cutout])
+    XCTAssertTrue(flat.jobSteps!.allSatisfy { $0.planKey == nil && $0.stage == nil && $0.origin == nil })
+    XCTAssertEqual(flat.jobSteps?[2].name, "Mill Ø0.800 mm")
+    var result = try PCBPlanner.plan(example, options: PlanOptions())
+    XCTAssertEqual(
+      stepList(result.project),
+      [
+        "1 T2 Isolate Top copper", "1 T3 Clear copper inside board", "1 T3 Mill Ø0.8 mm",
+        "1 T3 Mill Ø1.0 mm", "1 T3 Mill Ø3.2 mm", "1 T3 Cut board outline",
+      ])
+    XCTAssertEqual(
+      result.project.jobSteps?.map { $0.planKey ?? "" },
+      ["isolation:top", "clearing:top", "holes:0.8", "holes:1.0", "holes:3.2", "cutout"])
+    // Unknown plating: no PTH/NPTH suffix.
+    XCTAssertTrue(result.project.layers.filter { $0.generatedForJob == true }.allSatisfy { $0.plated == nil })
+    var package = try JobBuilder.build(
+      project: result.project, setup: result.project.fabrication!, steps: result.project.jobSteps!)
+    XCTAssertEqual(package.stages.map(\.stage), [.machining])
+    XCTAssertEqual(package.files.map(\.name), ["00_complete_job.nc"])
+    // The mount holes are cut through: the clearing says what it saved.
+    XCTAssertTrue(package.summaries[1].contextNotes.contains { $0.contains("4 holes") })
+    // Asking for the mask stage uses the copper; the cut-out can follow it.
+    var options = PlanOptions()
+    options.maskStage = true
+    options.cutoutStage = .afterMask
+    result = try PCBPlanner.plan(example, options: options)
+    XCTAssertEqual(stepList(result.project).suffix(2), ["2 T5 Mask openings", "2 T3 Cut board outline"])
+    for mode in [NCOutputMode.combined, .perStage] {
+      var project = result.project
+      project.fabrication?.output = mode
+      package = try JobBuilder.build(
+        project: project, setup: project.fabrication!, steps: project.jobSteps!)
+      XCTAssertEqual(package.stages.map(\.stage), [.machining, .afterMask])
+      XCTAssertEqual(package.files.count, mode == .combined ? 1 : 2)
+    }
+    // The generic machine drills with the exact 0.8 drill (T4).
+    var generic = try ExampleBoard.project()
+    generic.fabrication = FabricationSetup()
+    generic.machining.safeZ = 5
+    let drilled = try PCBPlanner.plan(generic, options: PlanOptions())
+    XCTAssertEqual(stepList(drilled.project)[2], "1 T4 Drill Ø0.8 mm")
+    XCTAssertEqual(drilled.project.jobSteps?[2].operation, .drilling)
+  }
+  func testOldJobStepsDecodeWithoutPlanKeys() throws {
+    var (project, _, steps) = try twoStageJob()
+    XCTAssertTrue(steps.allSatisfy { $0.planKey == nil })
+    steps[0].planKey = "isolation:top"
+    project.jobSteps = steps
+    let round = try Project.decode(project.encoded())
+    XCTAssertEqual(round.jobSteps?[0].planKey, "isolation:top")
+    XCTAssertTrue(round.jobSteps?[1].planKey == nil)
+    var plain = project
+    plain.jobSteps?[0].planKey = nil
+    let text = String(decoding: try plain.encoded(), as: UTF8.self)
+    XCTAssertFalse(text.contains("planKey"))
+    let options = try JSONDecoder().decode(PlanOptions.self, from: Data("{\"tabs\":2}".utf8))
+    XCTAssertEqual(options.tabs, 2)
+    XCTAssertEqual(options.clearing, true)
+    XCTAssertEqual(options.holes, .auto)
+    XCTAssertEqual(options.cutoutStage, .machining)
+    XCTAssertTrue(options.maskStage == nil && options.copperSide == nil)
+  }
   func testTwoStageProgramPerStageAndPerStepFiles() throws {
     let (project, original, steps) = try twoStageJob()
     var setup = original

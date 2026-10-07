@@ -74,6 +74,9 @@ public struct JobStep: Codable, Equatable, Identifiable, Sendable {
   public var stage: JobStage?
   /// nil is a manual step.
   public var origin: JobOrigin?
+  /// Stable identity of a planned step across re-plans, e.g. `isolation:top`, `holes:0.8:pth`,
+  /// `cutout`, `mask:top` (see `PCBPlanner`). nil for steps made by hand.
+  public var planKey: String?
   public var resolvedStage: JobStage { stage ?? operation.defaultStage }
   public init(name: String, layerID: UUID, toolID: UUID, operation: JobOperation, depth: Double) {
     self.name = name
