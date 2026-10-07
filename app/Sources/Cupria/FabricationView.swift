@@ -10,6 +10,7 @@ struct FabricationView: View {
   @State private var exportedFolder: URL?
   @State private var selectedTool: UUID?
   @State private var expandedSteps: Set<UUID> = []
+  @State private var collapsedGroups: Set<String> = []
   @State private var selectedLayer: UUID?
   @State private var chosenOperation: JobOperation = .isolation
   @State private var cutDepth = -0.08
@@ -501,7 +502,7 @@ struct FabricationView: View {
     VStack(alignment: .leading, spacing: 16) {
       section(
         "Machining sequence",
-        "Each step stores its layer, cutter and depth. Cut the outline last. The planner splits mixed drill sizes and assigns holes/slots to matching cutters."
+        "Each step stores its layer, cutter and depth, in the stage and group where it belongs. The board stays clamped within a stage; the solder mask goes on between stages. Cut the outline last in its stage. The planner splits mixed drill sizes and assigns holes/slots to matching cutters."
       )
       HStack(spacing: 10) {
         Button("Plan complete PCB job", systemImage: "wand.and.stars") { suggestJob() }
@@ -515,15 +516,113 @@ struct FabricationView: View {
         }.help("Add one drill layer per hole diameter of the selected source layer.")
       }
       addStepBar
-      VStack(spacing: 8) {
-        ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in stepRow(i, step) }
-      }
+      stageSection(.machining)
+      if pauseBlocked { pauseHint }
+      stageSection(.afterMask)
       explained(
         "Suggested sequences are editable starting points, not automatic approval to machine."
       ) {
         Button("Validate and build job", systemImage: "hammer") { build() }
           .buttonStyle(.borderedProminent).disabled(working)
       }
+    }
+  }
+  /// The combined program would not pause at the stage boundary: same tool on both sides.
+  private var pauseBlocked: Bool {
+    let enabled = steps.filter(\.enabled)
+    return JobStages.present(enabled).count > 1 && setup.resolvedOutput == .combined
+      && setup.machine.change != .separateFiles
+      && JobStages.pauseConflict(enabled, tools: setup.tools)
+  }
+  private var pauseHint: some View {
+    HStack(spacing: 8) {
+      Label("No tool change at the mask boundary: the controller will not pause", systemImage: StepState.warning.symbol)
+        .foregroundStyle(StepState.warning.tint).font(.callout)
+      InfoButton(JobStages.pauseConflictMessage)
+      Button("One program per stage", systemImage: "square.stack") {
+        changeSetup { $0.output = .perStage }
+      }.controlSize(.small).help("Export one program per stage instead")
+      Spacer(minLength: 0)
+    }.padding(.horizontal, 10).padding(.vertical, 7)
+      .background(StepState.warning.tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+  }
+  private var toolNames: [Int: String] {
+    Dictionary(setup.tools.map { ($0.number, $0.name) }, uniquingKeysWith: { a, _ in a })
+  }
+  /// Adds a step of any operation to a stage.
+  private func addMenu(_ stage: JobStage) -> some View {
+    Menu {
+      ForEach(JobOperation.allCases, id: \.self) { operation in
+        Button(operation.title, systemImage: operation.symbol) { addStep(operation, stage: stage) }
+      }
+    } label: {
+      Image(systemName: "plus")
+    }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+      .help("Add a step to \(stage.title)").accessibilityLabel("Add step to \(stage.title)")
+  }
+  /// One stage: header and a card per group; an empty stage is a slim row that offers a first step.
+  @ViewBuilder private func stageSection(_ stage: JobStage) -> some View {
+    let inStage = steps.filter { $0.resolvedStage == stage }
+    let program = package?.stages.first { $0.stage == stage }
+    let order = Dictionary(
+      uniqueKeysWithValues: JobStages.ordered(steps).enumerated().map { ($1.id, $0 + 1) })
+    if inStage.isEmpty {
+      DashedRow(text: stage == .afterMask ? "After solder mask" : stage.title, tint: stage.tint)
+        .overlay {
+          // The menu covers the whole row so a tap anywhere offers the operations.
+          Menu {
+            ForEach(JobOperation.allCases, id: \.self) { operation in
+              Button(operation.title, systemImage: operation.symbol) { addStep(operation, stage: stage) }
+            }
+          } label: {
+            Rectangle().fill(.clear).frame(maxWidth: .infinity, maxHeight: .infinity)
+              .contentShape(Rectangle())
+          }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+            .accessibilityLabel("Add a step to \(stage.title)")
+        }.help("Add a step to \(stage.title)")
+    } else {
+      VStack(alignment: .leading, spacing: 10) {
+        StageHeader(
+          stage: stage, minutes: program?.minutes,
+          tools: inStage.filter(\.enabled).toolNumbers(setup.tools), names: toolNames
+        ) { addMenu(stage) }
+        ForEach(JobGroup.allCases, id: \.self) { group in
+          let list = inStage.filter { $0.operation.group == group }
+          if !list.isEmpty {
+            let key = "\(stage.rawValue).\(group.rawValue)"
+            let minutes = package.map { p in
+              list.reduce(0) { sum, step in sum + (p.summaries.first { $0.id == step.id }?.minutes ?? 0) }
+            }
+            GroupCard(
+              group: group, count: list.count, tools: list.filter(\.enabled).toolNumbers(setup.tools),
+              names: toolNames, minutes: minutes,
+              expanded: Binding(
+                get: { !collapsedGroups.contains(key) },
+                set: { if $0 { collapsedGroups.remove(key) } else { collapsedGroups.insert(key) } })
+            ) {
+              groupAddButton(group, stage: stage)
+            } content: {
+              ForEach(list) { step in stepRow(order[step.id] ?? 0, step) }
+            }
+          }
+        }
+      }
+    }
+  }
+  @ViewBuilder private func groupAddButton(_ group: JobGroup, stage: JobStage) -> some View {
+    let operations = JobOperation.allCases.filter { $0.group == group }
+    if let first = operations.first {
+      Menu {
+        ForEach(operations, id: \.self) { operation in
+          Button(operation.title, systemImage: operation.symbol) { addStep(operation, stage: stage) }
+        }
+      } label: {
+        Image(systemName: "plus")
+      } primaryAction: {
+        addStep(first, stage: stage)
+      }.menuStyle(.borderlessButton).fixedSize()
+        .help("Add a \(first.title.lowercased()) step to \(group.title)")
+        .accessibilityLabel("Add step to \(group.title)")
     }
   }
   private var addStepBar: some View {
@@ -568,19 +667,76 @@ struct FabricationView: View {
       return
     }
     model.checkpoint()
-    model.project.jobSteps =
-      (model.project.jobSteps ?? []) + [
-        JobStep(name: l.name, layerID: l.id, toolID: tool.id, operation: chosenOperation, depth: cutDepth)
-      ]
+    var step = JobStep(
+      name: l.name, layerID: l.id, toolID: tool.id, operation: chosenOperation, depth: cutDepth)
+    step.origin = .manual
+    model.project.jobSteps = (model.project.jobSteps ?? []) + [step]
+  }
+  /// The layer a new step of this operation starts on.
+  private func defaultLayer(for operation: JobOperation) -> Layer? {
+    let layers = model.project.layers
+    switch operation {
+    case .drilling, .holeMilling: return layers.first { $0.kind == .drill }
+    case .cutout: return layers.first { PCBRole.inferred(for: $0) == .outline }
+    case .isolation, .clearing:
+      return selected.flatMap { $0.kind == .copper ? $0 : nil } ?? layers.first { $0.kind == .copper }
+    case .preparedPaths: return layers.first { $0.kind == .toolpath || $0.kind == .geometry }
+    }
+  }
+  /// A new manual step with the operation's defaults: first supporting cutter, the stage it is added to.
+  private func addStep(_ operation: JobOperation, stage: JobStage) {
+    guard let tool = setup.tools.first(where: { ToolLibrary.supports($0, operation: operation) })
+    else {
+      message = "No cutter supports \(operation.title.lowercased()). Add one on the Tools page."
+      return
+    }
+    guard let layer = defaultLayer(for: operation) ?? model.project.layers.first else {
+      message = "Import a layer for \(operation.title.lowercased()) first."
+      return
+    }
+    let through = [.drilling, .holeMilling, .cutout].contains(operation)
+    var step = JobStep(
+      name: "\(operation.title): \(layer.name)", layerID: layer.id, toolID: tool.id,
+      operation: operation, depth: through ? -(setup.thickness + 0.1) : -0.1)
+    if through { step.throughAllowance = 0.1 }
+    step.stage = stage
+    step.origin = .manual
+    model.checkpoint()
+    model.project.jobSteps = (model.project.jobSteps ?? []) + [step]
+    collapsedGroups.remove("\(stage.rawValue).\(operation.group.rawValue)")
+    expandedSteps.insert(step.id)
+  }
+  /// Moving or editing a planned step makes it the user's, so planning again keeps it.
+  private func markManual(_ i: Int) {
+    if model.project.jobSteps?[i].origin == .planned { model.project.jobSteps?[i].origin = .manual }
+  }
+  private func moveStep(_ id: UUID, to stage: JobStage) {
+    guard let i = steps.firstIndex(where: { $0.id == id }), steps[i].resolvedStage != stage else {
+      return
+    }
+    model.checkpoint()
+    model.project.jobSteps?[i].stage = stage
+    markManual(i)
+  }
+  @ViewBuilder private func stageMenu(_ step: JobStep) -> some View {
+    ForEach(JobStage.allCases, id: \.self) { stage in
+      Button("Move to \(stage.title)", systemImage: stage.symbol) { moveStep(step.id, to: stage) }
+        .disabled(step.resolvedStage == stage)
+    }
   }
   /// One line per step: operation, name and chips for layer, cutter and depth; details expand.
-  private func stepRow(_ i: Int, _ step: JobStep) -> some View {
+  private func stepRow(_ n: Int, _ step: JobStep) -> some View {
     let layer = model.project.layers.first { $0.id == step.layerID }
     let tool = setup.tools.first { $0.id == step.toolID }
     // Planner-generated drill groups are marked auxiliary so they are not re-planned; show them as holes.
     let role = layer.map { $0.kind == .drill ? PCBRole.drills : PCBRole.inferred(for: $0) }
     let expanded = expandedSteps.contains(step.id)
     let depth = (try? step.resolvedDepth(setup)) ?? step.depth
+    let summary = package?.summaries.first { $0.id == step.id }
+    let siblings = steps.filter {
+      $0.resolvedStage == step.resolvedStage && $0.operation.group == step.operation.group
+    }
+    let place = siblings.firstIndex { $0.id == step.id } ?? 0
     return VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 10) {
         ZStack {
@@ -588,7 +744,7 @@ struct FabricationView: View {
           Image(systemName: step.operation.symbol).foregroundStyle(step.operation.tint)
         }.frame(width: 30, height: 30)
           .overlay(alignment: .bottomTrailing) {
-            Text("\(i+1)").font(.system(size: 9, weight: .bold)).padding(2)
+            Text("\(n)").font(.system(size: 9, weight: .bold)).padding(2)
               .background(.background, in: Circle())
           }
           .help(step.operation.title)
@@ -613,8 +769,25 @@ struct FabricationView: View {
               Chip(text: "\(step.options?.tabs ?? 4) tabs", symbol: "pause.rectangle")
             }
           }
+          if let summary, summary.skipped || !summary.contextNotes.isEmpty {
+            HStack(spacing: 6) {
+              if summary.skipped {
+                Chip(text: "Skipped", symbol: "forward.end.fill", tint: .orange)
+                  .help(summary.contextNotes.joined(separator: " "))
+              } else {
+                ForEach(summary.contextNotes, id: \.self) {
+                  Chip(text: $0, symbol: "sparkles", tint: .green).help($0)
+                }
+              }
+            }
+          }
         }
         Spacer()
+        if step.origin == .manual {
+          Image(systemName: "hand.draw").foregroundStyle(.secondary)
+            .help("Added or edited by you — kept when you plan again")
+            .accessibilityLabel("Added or edited by you")
+        }
         Toggle(isOn: stepValue(step, \.enabled)) {
           Image(systemName: step.enabled ? "checkmark.circle.fill" : "circle")
         }.toggleStyle(.button).buttonStyle(.borderless)
@@ -626,16 +799,23 @@ struct FabricationView: View {
         } label: {
           Image(systemName: expanded ? "chevron.up" : "slider.horizontal.3")
         }.buttonStyle(.borderless).help(expanded ? "Hide settings" : "Edit settings")
+        Menu {
+          stageMenu(step)
+        } label: {
+          Image(systemName: "arrow.up.arrow.down")
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+          .help("Move to the other stage (now \(step.resolvedStage.title))")
+          .accessibilityLabel("Move to stage")
         Button {
-          moveStep(i, -1)
+          moveStep(step.id, by: -1)
         } label: {
           Image(systemName: "arrow.up")
-        }.buttonStyle(.borderless).disabled(i == 0).help("Move earlier")
+        }.buttonStyle(.borderless).disabled(place == 0).help("Move earlier")
         Button {
-          moveStep(i, 1)
+          moveStep(step.id, by: 1)
         } label: {
           Image(systemName: "arrow.down")
-        }.buttonStyle(.borderless).disabled(i == steps.count - 1).help("Move later")
+        }.buttonStyle(.borderless).disabled(place == siblings.count - 1).help("Move later")
         Button {
           model.checkpoint()
           model.project.jobSteps?.removeAll { $0.id == step.id }
@@ -645,11 +825,14 @@ struct FabricationView: View {
       }
       if expanded { stepDetails(step).padding(.leading, 40) }
     }
-    .padding(10).opacity(step.enabled ? 1 : 0.55)
+    .padding(10).opacity(step.enabled ? (summary?.skipped == true ? 0.7 : 1) : 0.55)
     .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
     .overlay(alignment: .leading) {
       RoundedRectangle(cornerRadius: 2).fill(step.operation.tint).frame(width: 3).padding(.vertical, 8)
     }
+    .contextMenu { stageMenu(step) }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Step \(n), \(step.name), \(step.resolvedStage.title)")
   }
   @ViewBuilder private func stepDetails(_ step: JobStep) -> some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -974,10 +1157,17 @@ struct FabricationView: View {
     }
     model.perform { try work(l) }
   }
-  private func moveStep(_ i: Int, _ d: Int) {
-    guard steps.indices.contains(i + d) else { return }
+  /// Swaps a step with its neighbour in the same stage and group.
+  private func moveStep(_ id: UUID, by d: Int) {
+    guard let i = steps.firstIndex(where: { $0.id == id }) else { return }
+    let same = steps.indices.filter {
+      steps[$0].resolvedStage == steps[i].resolvedStage
+        && steps[$0].operation.group == steps[i].operation.group
+    }
+    guard let p = same.firstIndex(of: i), same.indices.contains(p + d) else { return }
     model.checkpoint()
-    model.project.jobSteps?.swapAt(i, i + d)
+    model.project.jobSteps?.swapAt(i, same[p + d])
+    markManual(same[p + d])
   }
   private func stepValue<T>(
     _ step: JobStep, _ key: WritableKeyPath<JobStep, T>, coalescing: Bool = false
@@ -990,6 +1180,7 @@ struct FabricationView: View {
         }
         model.checkpoint(coalescing: coalescing ? "step \(step.id) \(key)" : nil)
         model.project.jobSteps?[i][keyPath: key] = value
+        markManual(i)
       })
   }
   private func optionValue<T>(_ step: JobStep, _ key: WritableKeyPath<JobOptions, T>) -> Binding<T>
@@ -1004,6 +1195,7 @@ struct FabricationView: View {
         var options = model.project.jobSteps?[i].options ?? JobOptions()
         options[keyPath: key] = value
         model.project.jobSteps?[i].options = options
+        markManual(i)
       })
   }
   private func panel() {
