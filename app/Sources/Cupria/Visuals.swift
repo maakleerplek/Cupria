@@ -18,6 +18,7 @@ extension JobOperation {
     case .holeMilling: "Hole milling"
     case .cutout: "Board cutout"
     case .preparedPaths: "Prepared toolpaths"
+    case .maskOpening: "Mask openings"
     }
   }
   var symbol: String {
@@ -28,6 +29,7 @@ extension JobOperation {
     case .holeMilling: "scope"
     case .cutout: "scissors"
     case .preparedPaths: "point.topleft.down.to.point.bottomright.curvepath"
+    case .maskOpening: "circle.dashed.inset.filled"
     }
   }
   /// Legend colour; also used for the step's paths in previews.
@@ -39,6 +41,7 @@ extension JobOperation {
     case .holeMilling: Color(red: 0.62, green: 0.55, blue: 0.98)
     case .cutout: Color(red: 0.96, green: 0.45, blue: 0.62)
     case .preparedPaths: Color(red: 0.70, green: 0.72, blue: 0.76)
+    case .maskOpening: Color(red: 0.42, green: 0.80, blue: 0.40)
     }
   }
 }

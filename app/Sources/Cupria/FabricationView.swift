@@ -699,6 +699,8 @@ struct FabricationView: View {
     case .isolation, .clearing:
       return selected.flatMap { $0.kind == .copper ? $0 : nil } ?? layers.first { $0.kind == .copper }
     case .preparedPaths: return layers.first { $0.kind == .toolpath || $0.kind == .geometry }
+    case .maskOpening:
+      return layers.first { MaskOpenings.isMaskLayer($0) } ?? layers.first { $0.kind == .copper }
     }
   }
   /// A new manual step with the operation's defaults: first supporting cutter, the stage it is added to.
@@ -715,7 +717,7 @@ struct FabricationView: View {
     let through = [.drilling, .holeMilling, .cutout].contains(operation)
     var step = JobStep(
       name: "\(operation.title): \(layer.name)", layerID: layer.id, toolID: tool.id,
-      operation: operation, depth: through ? -(setup.thickness + 0.1) : -0.1)
+      operation: operation, depth: operation.defaultDepth(thickness: setup.thickness))
     if through { step.throughAllowance = 0.1 }
     step.stage = stage
     step.origin = .manual

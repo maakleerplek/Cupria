@@ -7,6 +7,7 @@ public enum ToolLibrary {
     case .cutout, .holeMilling: tool.kind == .endMill
     case .isolation, .clearing: tool.kind == .endMill || tool.kind == .vBit
     case .preparedPaths: tool.kind != .drill
+    case .maskOpening: tool.kind == .maskRemover || tool.kind == .endMill
     }
   }
   /// Refresh recognized cutters without breaking job references or removing custom tools.

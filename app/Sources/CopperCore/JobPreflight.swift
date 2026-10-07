@@ -92,6 +92,22 @@ public enum JobPreflight {
       if [.cutout, .holeMilling].contains(step.operation) && tool.kind != .endMill {
         issue(key + "mill", "\(step.name): assign an end mill.", 2)
       }
+      if step.operation == .maskOpening {
+        if !ToolLibrary.supports(tool, operation: .maskOpening) {
+          let spare = setup.tools.contains { ToolLibrary.supports($0, operation: .maskOpening) }
+          issue(
+            key + "mask",
+            spare
+              ? "\(step.name): assign a mask remover or a flat end mill; \(tool.name) cannot open the solder mask."
+              : "\(step.name): add a mask remover (or a flat end mill) in Tools and assign it.", 2)
+        }
+        if abs((try? step.resolvedDepth(setup)) ?? step.depth) > 0.3 {
+          issue(
+            key + "maskdepth",
+            "\(step.name) cuts deeper than 0.3 mm; only the solder mask should go. Z is measured on the masked surface.",
+            2, false)
+        }
+      }
       if [.isolation, .clearing].contains(step.operation)
         && ![CutterKind.endMill, .vBit].contains(tool.kind)
       {
