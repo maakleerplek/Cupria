@@ -139,7 +139,9 @@ struct FabricationView: View {
       .onAppear {
         selectedLayer = model.selected ?? model.project.layers.first?.id
         selectedTool = setup.tools.first?.id
+        showRequestedPage()
       }
+      .onChange(of: model.fabricationPage) { _, _ in showRequestedPage() }
       .onChange(of: chosenOperation) { _, operation in
         if !setup.tools.contains(where: {
           $0.id == selectedTool && ToolLibrary.supports($0, operation: operation)
@@ -231,6 +233,11 @@ struct FabricationView: View {
       .accessibilityValue(page == i ? "Current step" : "")
       .keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: [.command, .option])
   }
+  private func showRequestedPage() {
+    guard let requested = model.fabricationPage else { return }
+    page = requested
+    model.fabricationPage = nil
+  }
   private func invalidateFindings() {
     findings = []
     report = "Selection or rules changed. Run geometry checks again."
@@ -289,12 +296,36 @@ struct FabricationView: View {
     }
   }
 
+  /// The role tiles; they stay editable under the board card.
+  private var layersBlock: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      if model.project.board == nil {
+        HStack(spacing: 8) {
+          Text("PCB layers").font(.headline)
+          InfoButton(Self.rolesHelp)
+        }
+      }
+      LazyVGrid(
+        columns: [GridItem(.adaptive(minimum: 250), spacing: 10)], alignment: .leading,
+        spacing: 10
+      ) {
+        ForEach(artworkLayers) { layer in roleTile(layer) }
+      }
+    }
+  }
+  static let rolesHelp =
+    "Roles decide what the planner makes: isolation for copper, holes for drill layers and the cutout for the outline. Roles are detected from Gerber X2 attributes or file names; choose another role when a guess is wrong."
+
   private var setupPage: some View {
     VStack(alignment: .leading, spacing: 18) {
       section(
         "Board & stock",
         "Choose a machine profile, then enter measured stock dimensions. Limits remain editable for other CNCs."
       )
+      if model.project.board != nil {
+        BoardCard(model: model, rolesHelp: Self.rolesHelp)
+        layersBlock
+      }
       Button("Start with Carvera Air PCB setup", systemImage: "wand.and.stars") {
         model.checkpoint()
         model.project = AirRecipe.apply(to: model.project)
@@ -314,20 +345,7 @@ struct FabricationView: View {
             }
           })
       ) { ForEach(MachineProfile.presets) { p in Text(p.name).tag(p.id) } }
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(spacing: 8) {
-          Text("PCB layers").font(.headline)
-          InfoButton(
-            "Roles decide what the planner makes: isolation for copper, holes for drill layers and the cutout for the outline. Roles are detected from Gerber X2 attributes or file names; choose another role when a guess is wrong."
-          )
-        }
-        LazyVGrid(
-          columns: [GridItem(.adaptive(minimum: 250), spacing: 10)], alignment: .leading,
-          spacing: 10
-        ) {
-          ForEach(artworkLayers) { layer in roleTile(layer) }
-        }
-      }
+      if model.project.board == nil { layersBlock }
       GroupBox("Stock and placement") {
         VStack(alignment: .leading) {
           field("Stock width", setupValue(\.stockWidth), symbol: "arrow.left.and.right")
@@ -1272,15 +1290,7 @@ struct FabricationView: View {
     } catch { message = error.localizedDescription }
   }
   private func suggestJob() {
-    do {
-      let planned = try PCBPlanner.plan(model.project, copperID: selectedLayer)
-      let dups = PCBPlanner.duplicateHoleCount(model.project)
-      model.checkpoint()
-      model.project = planned
-      message =
-        "Complete PCB sequence created. All drill sizes and slots are assigned; outline is last."
-        + (dups > 0 ? " Skipped \(dups) duplicate hole(s) found in more than one drill layer." : "")
-    } catch { message = error.localizedDescription }
+    do { message = try model.planJob(copperID: selectedLayer) } catch { message = error.localizedDescription }
   }
   private func cancelWork() {
     jobTask?.cancel()

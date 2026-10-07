@@ -229,6 +229,11 @@ struct LayerSidebar: View {
           Image(systemName: "plus")
         }.menuStyle(.borderlessButton).frame(width: 22)
       }.padding(18)
+      if model.project.board != nil && !model.boardCardDismissed {
+        BoardCard(model: model, compact: true) {
+          withAnimation { model.boardCardDismissed = true }
+        }.padding(.horizontal, 12).padding(.bottom, 10)
+      }
       ScrollViewReader { proxy in
         List(selection: $model.selected) {
           ForEach(model.project.layers) { l in

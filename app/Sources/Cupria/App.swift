@@ -77,6 +77,8 @@ import SwiftUI
           Button("Machine Controller…") { openWindow(id: "controller") }
             .keyboardShortcut("m", modifiers: [.command, .shift])
           Button("Fabrication Workspace…") {model.openFabrication()}.keyboardShortcut("p",modifiers:[.command,.shift])
+          Button("Board Summary…") { model.boardCardDismissed = false }
+            .disabled(model.project.board == nil)
           Button("Fit All Layers") { model.fit() }.keyboardShortcut("0")
           Toggle("Show Grid", isOn: $model.grid).keyboardShortcut("g")
           Toggle("Snap to Grid", isOn: $model.snap)

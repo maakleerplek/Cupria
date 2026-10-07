@@ -13,6 +13,7 @@ import SwiftUI
     do {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       let model = Workspace()
+      model.project = recognisedBoard(model.project)
       model.project = try PCBPlanner.plan(AirRecipe.apply(to: model.project))
       // Planned steps keep their origin; the second stage gets a placeholder so it renders.
       // Switch it to the real mask-opening operation (stage .afterMask) once #144 lands.
@@ -36,6 +37,7 @@ import SwiftUI
           // Job and Export are long: render them tall enough to show both stages.
           CGSize(width: 1100, height: page == 2 ? 1200 : page == 5 ? 1250 : 820), folder, String(format: "fabrication-%d", page + 1))
       }
+      try await render(boardCards(model), CGSize(width: 560, height: 520), folder, "board-card")
       try await render(ControllerView(model: model), CGSize(width: 1200, height: 820), folder, "controller")
       print("Snapshots written to \(folder.path)")
       exit(0)
@@ -43,6 +45,38 @@ import SwiftUI
       FileHandle.standardError.write(Data("Snapshot failed: \(error.localizedDescription)\n".utf8))
       exit(1)
     }
+  }
+  /// The example as a recognised KiCad board: mounting holes become their own non-plated layer.
+  private static func recognisedBoard(_ project: Project) -> Project {
+    var p = project
+    if let i = p.layers.firstIndex(where: { $0.kind == .drill }) {
+      var mounting = Layer(
+        name: "LED-badge-NPTH.drl", kind: .drill,
+        drills: p.layers[i].drills.filter { abs($0.diameter - 3.2) < 0.001 })
+      mounting.plated = false
+      p.layers[i].drills.removeAll { abs($0.diameter - 3.2) < 0.001 }
+      p.layers[i].name = "LED-badge-PTH.drl"
+      p.layers[i].plated = true
+      p.layers.insert(mounting, at: i + 1)
+    }
+    p.board = BoardInfo(
+      name: "LED badge", producer: "KiCad 8", copperSide: .top, thickness: 1.6,
+      size: Point(50, 40), layerCount: 2,
+      ignoredFiles: ["LED-badge-PTH-drl_map.pdf", "LED-badge-NPTH-drl_map.pdf", "LED-badge-pos.csv"])
+    return p
+  }
+  /// Full and compact card, a card with a mask layer, and the same board with the bottom side.
+  private static func boardCards(_ model: Workspace) -> some View {
+    let masked = Workspace()
+    masked.project = model.project
+    var mask = Layer(name: "LED-badge-F_Mask.gbr", kind: .copper)
+    mask.pcbRole = .topMask
+    masked.project.layers.append(mask)
+    return VStack(alignment: .leading, spacing: 16) {
+      BoardCard(model: model)
+      BoardCard(model: masked, rolesHelp: FabricationView.rolesHelp)
+      BoardCard(model: model, compact: true) {}.frame(width: 250)
+    }.padding(20)
   }
   private static func render<V: View>(_ view: V, _ size: CGSize, _ folder: URL, _ name: String)
     async throws
