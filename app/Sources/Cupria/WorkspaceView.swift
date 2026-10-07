@@ -243,7 +243,7 @@ struct LayerSidebar: View {
                   nsColor: layerColors[
                     ((l.colorIndex % layerColors.count) + layerColors.count) % layerColors.count])
               ).frame(width: 3, height: 28)
-              Image(systemName: l.kind.symbol).foregroundStyle(
+              Image(systemName: l.displaySymbol).foregroundStyle(
                 Color(
                   nsColor: layerColors[
                     ((l.colorIndex % layerColors.count) + layerColors.count) % layerColors.count])
@@ -251,7 +251,7 @@ struct LayerSidebar: View {
               VStack(alignment: .leading, spacing: 4) {
                 Text(l.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
                 HStack(spacing: 6) {
-                  Text(l.kind.label.uppercased()).font(.system(size: 8, weight: .semibold))
+                  Text(l.displayKind.uppercased()).font(.system(size: 8, weight: .semibold))
                     .tracking(0.8).foregroundStyle(.secondary)
                   RoleTag(layer: l)
                 }
@@ -350,6 +350,24 @@ struct MakePCBButton: View {
       .help(
         "Set up the machine, tools and job, then export G-code (⇧⌘P)"
           + (issues.isEmpty ? "" : "\n" + issues.map { "• " + $0.message }.joined(separator: "\n")))
+  }
+}
+extension Layer {
+  /// Gerber layers are all `.copper` internally; show what the file actually is.
+  var displayKind: String {
+    guard kind == .copper else { return kind.label }
+    switch PCBRole.inferred(for: self) {
+    case .outline: return "Outline"
+    case .topMask, .bottomMask: return "Solder mask"
+    case .silkscreen: return "Silkscreen"
+    case .auxiliary: return "Other"
+    default: return kind.label
+    }
+  }
+  var displaySymbol: String {
+    guard kind == .copper else { return kind.symbol }
+    let role = PCBRole.inferred(for: self)
+    return [.topCopper, .bottomCopper, .drills].contains(role) ? kind.symbol : role.symbol
   }
 }
 extension LayerKind {

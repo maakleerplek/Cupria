@@ -218,7 +218,7 @@ struct InspectorView: View {
         "Name",
         text: Binding(get: { model.layer?.name ?? "" }, set: { v in model.update(coalescing: "layer name") { $0.name = v } })
       ).textFieldStyle(.roundedBorder)
-      LabeledContent("Type", value: l.kind.label)
+      LabeledContent("Type", value: l.displayKind)
       LabeledContent("Contours", value: "\(l.contours.count)")
       LabeledContent("Drills", value: "\(l.drills.count)")
       LabeledContent("Area", value: number(l.area, 2) + " mm²")

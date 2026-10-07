@@ -13,7 +13,6 @@ import SwiftUI
     do {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       let model = Workspace()
-      model.project = recognisedBoard(model.project)
       // The example may or may not carry a mask layer; the after-mask stage must show either way.
       var options = PlanOptions()
       let masked = model.project.layers.contains { [.topMask, .bottomMask].contains(PCBRole.inferred(for: $0)) }
@@ -50,25 +49,6 @@ import SwiftUI
       FileHandle.standardError.write(Data("Snapshot failed: \(error.localizedDescription)\n".utf8))
       exit(1)
     }
-  }
-  /// The example as a recognised KiCad board: mounting holes become their own non-plated layer.
-  private static func recognisedBoard(_ project: Project) -> Project {
-    var p = project
-    if let i = p.layers.firstIndex(where: { $0.kind == .drill }) {
-      var mounting = Layer(
-        name: "LED-badge-NPTH.drl", kind: .drill,
-        drills: p.layers[i].drills.filter { abs($0.diameter - 3.2) < 0.001 })
-      mounting.plated = false
-      p.layers[i].drills.removeAll { abs($0.diameter - 3.2) < 0.001 }
-      p.layers[i].name = "LED-badge-PTH.drl"
-      p.layers[i].plated = true
-      p.layers.insert(mounting, at: i + 1)
-    }
-    p.board = BoardInfo(
-      name: "LED badge", producer: "KiCad 8", copperSide: .top, thickness: 1.6,
-      size: Point(50, 40), layerCount: 2,
-      ignoredFiles: ["LED-badge-PTH-drl_map.pdf", "LED-badge-NPTH-drl_map.pdf", "LED-badge-pos.csv"])
-    return p
   }
   /// Full and compact card, a card with a mask layer, and the same board with the bottom side.
   private static func boardCards(_ model: Workspace, _ warned: Workspace) -> some View {
