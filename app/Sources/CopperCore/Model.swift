@@ -221,6 +221,9 @@ public struct Project: Codable, Equatable, Sendable {
   public var heightMap: HeightMap?
   /// The recognised board when a whole file set was imported; nil for loose layers.
   public var board: BoardInfo?
+  /// How the job was planned and what the user took out of it; nil for jobs never planned by
+  /// `PCBPlanner.plan(_:options:)`.
+  public var jobPlan: JobPlanState?
   public init() {}
   public func encoded() throws -> Data {
     let e = JSONEncoder()
