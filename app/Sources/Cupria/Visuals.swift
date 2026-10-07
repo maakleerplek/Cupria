@@ -51,6 +51,9 @@ extension PCBRole {
     case .outline: "Outline"
     case .drills: "Holes"
     case .auxiliary: "Ignored"
+    case .topMask: "Top mask"
+    case .bottomMask: "Bottom mask"
+    case .silkscreen: "Silkscreen"
     }
   }
   var symbol: String {
@@ -60,6 +63,8 @@ extension PCBRole {
     case .outline: "square.dashed"
     case .drills: "circle.dotted"
     case .auxiliary: "eye.slash"
+    case .topMask, .bottomMask: "square.fill.on.square"
+    case .silkscreen: "textformat"
     }
   }
   var tint: Color {
@@ -69,6 +74,8 @@ extension PCBRole {
     case .outline: Color(red: 0.70, green: 0.62, blue: 0.95)
     case .drills: Color(red: 0.42, green: 0.70, blue: 1.00)
     case .auxiliary: .secondary
+    case .topMask, .bottomMask: Color(red: 0.30, green: 0.75, blue: 0.45)
+    case .silkscreen: Color(red: 0.88, green: 0.88, blue: 0.92)
     }
   }
 }
