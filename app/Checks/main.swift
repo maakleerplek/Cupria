@@ -1647,6 +1647,192 @@ final class CoreTests {
     XCTAssertEqual(single.files.map(\.name), ["00_complete_job.nc"])
   }
 
+  func area(_ contours: [Contour]) -> Double { abs(contours.reduce(0) { $0 + $1.signedArea }) }
+  /// The LED badge planned for the Air; clearing is step 1, the mounting holes are milled.
+  func badgeJob() throws -> (Project, FabricationSetup, [JobStep], [Contour]) {
+    let planned = try PCBPlanner.plan(AirRecipe.apply(to: try ExampleBoard.project()))
+    let setup = try XCTUnwrap(planned.fabrication)
+    let steps = try XCTUnwrap(planned.jobSteps)
+    let mounts = planned.layers.filter { $0.generatedForJob == true }.flatMap(\.drills)
+      .filter { abs($0.diameter - 3.2) < 1e-6 }
+    let discs = try mounts.flatMap { try ProcessContext.footprint(of: $0) }
+    return (planned, setup, steps, discs.map { $0.map { $0 + setup.origin } })
+  }
+  func clearedOverlap(_ package: JobPackage, _ step: Int, _ discs: [Contour]) throws -> Double {
+    let path = package.paths[step]
+    let swept = try RestMachining.swept(path.contours, diameter: try XCTUnwrap(path.toolDiameter))
+    return area(try Geometry.boolean(swept, discs, operation: 1))
+  }
+  func testClearingSkipsThroughCutsAndTheToggleRestoresThem() throws {
+    var (project, setup, steps, discs) = try badgeJob()
+    XCTAssertEqual(steps.map(\.operation).prefix(2), [.isolation, .clearing])
+    XCTAssertEqual(discs.count, 4)
+    XCTAssertEqual(area(discs), 4 * Double.pi * 1.6 * 1.6, accuracy: 0.05)
+    let skipping = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    let overlap1 = try clearedOverlap(skipping, 1, discs)
+    XCTAssertEqual(overlap1, 0, accuracy: 0.05)
+    let note = try XCTUnwrap(skipping.summaries[1].contextNotes.first)
+    XCTAssertTrue(note.hasPrefix("Skips 4 holes"))
+    XCTAssertTrue(note.contains(" · −"))
+    XCTAssertTrue(note.hasSuffix(" min"))
+    XCTAssertGreaterThan(skipping.summaries[1].savedMinutes, 0)
+    XCTAssertTrue(skipping.summaries[0].contextNotes.isEmpty)
+    XCTAssertEqual(skipping.summaries[0].savedMinutes, 0)
+    // Off for this step: the old overlap (about 32 mm²) is back, and the step is slower by what was saved.
+    steps[1].options?.skipThroughCuts = false
+    let plain = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    let overlap2 = try clearedOverlap(plain, 1, discs)
+    XCTAssertEqual(overlap2, 32, accuracy: 4)
+    XCTAssertTrue(plain.summaries[1].contextNotes.isEmpty)
+    XCTAssertEqual(plain.summaries[1].savedMinutes, 0)
+    XCTAssertEqual(
+      plain.summaries[1].minutes - skipping.summaries[1].minutes, skipping.summaries[1].savedMinutes,
+      accuracy: 1e-9)
+    XCTAssertGreaterThan(plain.cuttingMinutes, skipping.cuttingMinutes)
+    // Only enabled hole steps count.
+    steps[1].options?.skipThroughCuts = nil
+    for i in steps.indices where steps[i].operation == .holeMilling { steps[i].enabled = false }
+    let without = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    let overlap3 = try clearedOverlap(without, 1, discs)
+    XCTAssertEqual(overlap3, 32, accuracy: 4)
+    XCTAssertTrue(without.summaries[1].contextNotes.isEmpty)
+    // A hole that does not reach through the stock is not a through-cut.
+    for i in steps.indices where steps[i].operation == .holeMilling {
+      steps[i].enabled = true
+      steps[i].throughAllowance = nil
+      steps[i].depth = -0.5
+    }
+    project.jobSteps = steps
+    // What remains is the board's own inner cut-out (the lanyard hole).
+    let features = ProcessContext.throughCutFeatures(project: project, steps: steps, setup: setup)
+    XCTAssertEqual(features.count, 1)
+    XCTAssertTrue(features.allSatisfy { $0.kind == .innerCutout })
+  }
+  func testThroughCutsFootprint() throws {
+    let (project, setup, steps, _) = try badgeJob()
+    let cuts = ProcessContext.throughCuts(project: project, steps: steps, setup: setup)
+    XCTAssertGreaterThan(area(cuts), 40)
+    let holes = project.layers.filter { $0.generatedForJob == true }.flatMap(\.drills)
+    var expected = 0.0
+    for hole in holes {
+      let shape = try ProcessContext.footprint(of: hole)
+      expected += area(shape)
+    }
+    // Holes plus the badge's inner cut-out.
+    let features = ProcessContext.throughCutFeatures(project: project, steps: steps, setup: setup)
+    let inner = features.filter { $0.kind == .innerCutout }
+    XCTAssertEqual(inner.count, 1)
+    XCTAssertEqual(area(cuts), expected + area(inner.flatMap(\.footprint)), accuracy: 0.5)
+    let slot = Drill(Point(0, 0), diameter: 2, end: Point(10, 0))
+    let capsule = area(try ProcessContext.footprint(of: slot))
+    XCTAssertEqual(capsule, 10 * 2 + Double.pi, accuracy: 0.05)
+    var off = steps
+    for i in off.indices { off[i].enabled = false }
+    XCTAssertTrue(ProcessContext.throughCuts(project: project, steps: off, setup: setup).isEmpty)
+  }
+  func testHitInsideLargerMilledHoleOrSlotIsSkipped() throws {
+    var (project, setup, _) = try carveraJob()
+    setup.origin = Point(20, 20)
+    let copper = try XCTUnwrap(project.layers.first { $0.kind == .copper })
+    let outline = try XCTUnwrap(project.layers.first { $0.name == "Board outline" })
+    let slot = Layer(
+      name: "slot", kind: .drill,
+      drills: [
+        Drill(Point(5, 5), diameter: 3, end: Point(15, 5)), Drill(Point(10, 9), diameter: 3.2),
+      ])
+    let small = Layer(
+      name: "small", kind: .drill,
+      drills: [
+        Drill(Point(10, 5), diameter: 0.8), Drill(Point(14, 5.5), diameter: 0.8),
+        Drill(Point(10, 7), diameter: 0.8), Drill(Point(3.2, 5), diameter: 0.8),
+        Drill(Point(10, 9), diameter: 0.8),
+      ])
+    project.layers += [slot, small]
+    let mill = JobStep(
+      name: "Mill", layerID: slot.id, toolID: setup.tools[1].id, operation: .holeMilling,
+      depth: -1.7)
+    var drillStep = JobStep(
+      name: "Drill", layerID: small.id, toolID: setup.tools[2].id, operation: .drilling, depth: -1.7)
+    let cut = JobStep(
+      name: "Outline", layerID: outline.id, toolID: setup.tools[1].id, operation: .cutout,
+      depth: -1.7)
+    var steps = [mill, drillStep, cut]
+    project.fabrication = setup
+    project.jobSteps = steps
+    let package = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    // (10,5) and (14,5.5) are in the slot, (10,9) in the Ø3.2 hole; (10,7) and (3.2,5) are outside.
+    XCTAssertEqual(package.paths[1].drills.map(\.position), [Point(10, 7) + setup.origin, Point(3.2, 5) + setup.origin])
+    let summary = package.summaries[1]
+    XCTAssertEqual(summary.contextNotes.count, 1)
+    XCTAssertTrue(summary.contextNotes[0].hasPrefix("Skips 3 holes inside larger milled holes · −"))
+    XCTAssertGreaterThan(summary.savedMinutes, 0)
+    XCTAssertFalse(summary.skipped)
+    // A hit is only covered by a milled hole that cuts as deep.
+    var shallow = steps
+    shallow[0].depth = -0.5
+    let shallowJob = try JobBuilder.build(project: project, setup: setup, steps: shallow)
+    XCTAssertEqual(shallowJob.paths[1].drills.count, 5)
+    // The toggle works per step.
+    drillStep.options = JobOptions()
+    drillStep.options?.skipThroughCuts = false
+    steps[1] = drillStep
+    let all = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(all.paths[1].drills.count, 5)
+    XCTAssertTrue(all.summaries[1].contextNotes.isEmpty)
+    // Every hit covered: the step is skipped and reported, not an error.
+    var covered = small
+    covered.drills = [Drill(Point(10, 5), diameter: 0.8), Drill(Point(12, 5), diameter: 0.8)]
+    project.layers = project.layers.map { $0.id == small.id ? covered : $0 }
+    steps[1].options = nil
+    let skipped = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(skipped.summaries.count, 3)
+    XCTAssertTrue(skipped.summaries[1].skipped)
+    XCTAssertEqual(skipped.summaries[1].minutes, 0)
+    XCTAssertTrue(skipped.summaries[1].contextNotes[0].hasPrefix("Skipped"))
+    XCTAssertEqual(skipped.paths.count, 2)
+    XCTAssertEqual(skipped.toolSequence, [3])
+    XCTAssertFalse(skipped.files[0].code.contains("M6 T4"))
+    _ = copper
+  }
+  func testClearingWithNothingLeftIsSkippedWithANote() throws {
+    var (project, setup, _) = try carveraJob()
+    setup.origin = Point(20, 20)
+    let copper = try XCTUnwrap(project.layers.first { $0.kind == .copper })
+    let outline = try XCTUnwrap(project.layers.first { $0.name == "Board outline" })
+    // A Ø26 hole swallows the whole 22 × 12 board area.
+    let big = Layer(name: "big", kind: .drill, drills: [Drill(Point(10, 5), diameter: 26)])
+    project.layers.append(big)
+    var clear = JobStep(
+      name: "Clear", layerID: copper.id, toolID: setup.tools[1].id, operation: .clearing,
+      depth: -0.1)
+    var options = JobOptions()
+    options.boundaryLayerID = outline.id
+    clear.options = options
+    let mill = JobStep(
+      name: "Mill", layerID: big.id, toolID: setup.tools[1].id, operation: .holeMilling,
+      depth: -1.7)
+    var steps = [clear, mill]
+    project.fabrication = setup
+    project.jobSteps = steps
+    let package = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertTrue(package.summaries[0].skipped)
+    XCTAssertTrue(package.summaries[0].contextNotes[0].hasPrefix("Skipped"))
+    XCTAssertEqual(package.paths.count, 1)
+    XCTAssertEqual(package.stages[0].summaries.count, 2)
+    // Without the rule the step still clears the area.
+    steps[0].options?.skipThroughCuts = false
+    let plain = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertFalse(plain.summaries[0].skipped)
+    XCTAssertEqual(plain.paths.count, 2)
+    // The primitive itself: an empty remainder is an empty layer, an empty region still throws.
+    let region = try CopperClearing.region(copper: copper, outline: outline)
+    let everything = region.map { $0 }
+    let none = try CopperClearing.paths(
+      copper: copper, outline: outline, settings: Machining(), exclude: everything)
+    XCTAssertTrue(none.contours.isEmpty)
+    XCTAssertFalse(none.notes.isEmpty)
+  }
+
   func testJobExportSnapshotAndOverwriteProtection() throws {
     var p = Project()
     let l = try board()
@@ -2863,6 +3049,10 @@ let tests:[(String,() throws->Void)] = [
 ("testTwoStageProgramPerStageAndPerStepFiles", { try suite.testTwoStageProgramPerStageAndPerStepFiles() }),
 ("testTwoStageSetupSheetHandoffAndManifest", { try suite.testTwoStageSetupSheetHandoffAndManifest() }),
 ("testStagesRunInOrderAndCutoutIsLastWithinItsStage", { try suite.testStagesRunInOrderAndCutoutIsLastWithinItsStage() }),
+("testClearingSkipsThroughCutsAndTheToggleRestoresThem", { try suite.testClearingSkipsThroughCutsAndTheToggleRestoresThem() }),
+("testThroughCutsFootprint", { try suite.testThroughCutsFootprint() }),
+("testHitInsideLargerMilledHoleOrSlotIsSkipped", { try suite.testHitInsideLargerMilledHoleOrSlotIsSkipped() }),
+("testClearingWithNothingLeftIsSkippedWithANote", { try suite.testClearingWithNothingLeftIsSkippedWithANote() }),
 ("testJobExportSnapshotAndOverwriteProtection", { try suite.testJobExportSnapshotAndOverwriteProtection() }),
 ("testLinuxCNCAppliesToolLengthOffsetAfterEveryM6", { try suite.testLinuxCNCAppliesToolLengthOffsetAfterEveryM6() }),
 ("testCompleteMakeraJobSequenceAndMappedExport", { try suite.testCompleteMakeraJobSequenceAndMappedExport() }),
