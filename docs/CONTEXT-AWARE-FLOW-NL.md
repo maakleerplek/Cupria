@@ -137,3 +137,25 @@ Volgorde van uitvoering: #140 → (#141, #142, #143, #144 parallel waar mogelijk
 - Een KiCad-achtige fixture-set in de repo waarmee import → herkenning → plan → twee fase-programma’s end-to-end wordt getest.
 - Off-screen renders (`scripts/render-gui-snapshots.sh`) voor elke GUI-wijziging.
 - Niet gedaan: interactief doorklikken en frezen op een echte machine; de NC-uitvoer en maskerdiepte moeten eerst op afvalmateriaal worden geprobeerd.
+
+## 11. Resultaat (oktober 2026)
+
+Alle onderdelen behalve #151 (dubbelzijdig) en #153 (uploaden vanuit Cupria) zijn gebouwd. Renders van `scripts/render-gui-snapshots.sh` met het voorbeeld “LED badge”, dat nu een echte KiCad-set is (`examples/kicad-led-badge/`):
+
+| Bord herkend en laaglijst | Plan-opties met voorbeeld van wijzigingen |
+|---|---|
+| ![Werkruimte](images/flow-2026-10/workspace.png) | ![Plan-opties](images/flow-2026-10/plan-options.png) |
+
+| Job per fase en groep | Export: één programma met pauze voor het masker |
+|---|---|
+| ![Job](images/flow-2026-10/fabrication-3.png) | ![Export](images/flow-2026-10/fabrication-6.png) |
+
+Wat dit voorbeeld laat zien:
+
+- Cupria herkent de bestanden als één bord (F.Cu, Edge.Cuts, PTH, NPTH, F.Mask) met dikte 1,6 mm uit de `.gbrjob`.
+- **Plan alle toolpaden** maakt zeven stappen in twee fasen: isoleren, clearen, gaten per maat (PTH en NPTH), contour met tabs, en maskeropeningen na het masker.
+- Clearing slaat de vier montagegaten over: “Skips 4 holes · −0,5 min”.
+- Maskeropeningen komen uit F.Mask (alleen de pads): 4,4 minuten. Zonder maskerlaag worden alleen geflashte pads gebruikt; anders blijft de maskerfase weg met een waarschuwing.
+- Eén programma `00_complete_job.nc`, totaal 21,5 minuten, twee wissels (T2 → T3 → ⏸ masker → T5).
+
+Niet getest: interactief doorklikken, en het frezen op een echte Carvera. De pauze op de fasegrens en de diepte van de maskeropeningen moeten eerst op afvalmateriaal worden geprobeerd.

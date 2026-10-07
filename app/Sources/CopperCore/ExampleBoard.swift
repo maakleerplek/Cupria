@@ -45,10 +45,28 @@ public enum ExampleBoard {
   public static func files() throws -> [BoardFile] {
     let parts = try geometry()
     let date = "2026-10-01T12:00:00+02:00"
-    func gerber(_ suffix: String, _ contours: [Contour], function: String, polarity: String) throws
-      -> BoardFile
-    {
-      let body = try Export.gerber(Layer(name: suffix, kind: .copper, contours: contours))
+    /// KiCad draws Edge.Cuts as a 0.1 mm stroked line, not as a filled region.
+    func stroked(_ contours: [Contour]) -> String {
+      var lines = [
+        "G04 Cupria outline export*", "%FSLAX46Y46*%", "%MOMM*%", "%LPD*%", "%ADD10C,0.100*%",
+        "D10*", "G01*",
+      ]
+      for c in contours {
+        guard let first = c.points.first else { continue }
+        for (i, q) in (c.points + [first]).enumerated() {
+          lines.append(
+            "X\(Int((q.x * 1e6).rounded()))Y\(Int((q.y * 1e6).rounded()))D\(i == 0 ? "02" : "01")*")
+        }
+      }
+      lines.append("M02*")
+      return lines.joined(separator: "\n")
+    }
+    func gerber(
+      _ suffix: String, _ contours: [Contour], function: String, polarity: String,
+      stroke: Bool = false
+    ) throws -> BoardFile {
+      let body =
+        stroke ? stroked(contours) : try Export.gerber(Layer(name: suffix, kind: .copper, contours: contours))
       let header = [
         "G04 Created by KiCad (PCBNEW 8.0.4) date \(date)*",
         "%TF.GenerationSoftware,\(creator)*%", "%TF.CreationDate,\(date)*%",
@@ -70,7 +88,8 @@ public enum ExampleBoard {
       return BoardFile(name: "\(stem)-\(suffix).drl", text: lines.joined(separator: "\n") + "\n")
     }
     let copper = try gerber("F_Cu", parts.copper, function: "Copper,L1,Top", polarity: "Positive")
-    let edge = try gerber("Edge_Cuts", parts.outline, function: "Profile,NP", polarity: "Positive")
+    let edge = try gerber(
+      "Edge_Cuts", parts.outline, function: "Profile,NP", polarity: "Positive", stroke: true)
     let mask = try gerber(
       "F_Mask", parts.openings, function: "Soldermask,Top", polarity: "Negative")
     let pth = try drill(
