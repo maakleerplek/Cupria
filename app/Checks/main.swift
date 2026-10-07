@@ -611,6 +611,178 @@ final class CoreTests {
     XCTAssertEqual(round.board, p.board)
     XCTAssertEqual(round.layers[0].plated, false)
   }
+  func kicadFixtureFolder() throws -> URL {
+    var directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    for _ in 0..<5 {
+      let candidate = directory.appendingPathComponent("Fixtures/kicad-board")
+      if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+      directory = directory.deletingLastPathComponent()
+    }
+    throw AssertionFailureMessage.missingFixture
+  }
+  enum AssertionFailureMessage: Error { case missingFixture, zipFailed }
+  func scratchFolder() throws -> URL {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cupria-test-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+  }
+  func copyKiCadFixture(to folder: URL) throws {
+    let source = try kicadFixtureFolder()
+    for name in try FileManager.default.contentsOfDirectory(atPath: source.path) {
+      try FileManager.default.copyItem(at: source.appendingPathComponent(name), to: folder.appendingPathComponent(name))
+    }
+  }
+  func unpackedBoardFolders() -> Set<String> {
+    Set(((try? FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())) ?? []).filter { $0.hasPrefix("cupria-board-") })
+  }
+  func expectKiCadFixtureBoard(_ set: BoardImport, name: String = "kicad-board") throws {
+    XCTAssertEqual(set.layers.map(\.name), ["F.Cu", "Edge.Cuts", "PTH", "NPTH", "F.Mask", "F.Silkscreen"])
+    XCTAssertEqual(
+      set.layers.map { PCBRole.inferred(for: $0) },
+      [.topCopper, .outline, .drills, .drills, .topMask, .silkscreen])
+    XCTAssertEqual(set.layers.map(\.plated), [nil, nil, true, false, nil, nil])
+    XCTAssertEqual(set.layers[2].drills.count, 4)
+    XCTAssertEqual(set.layers[2].drills.filter { $0.end != nil }.count, 1)
+    XCTAssertEqual(set.board.name, name)
+    XCTAssertEqual(set.board.producer, "KiCad 8")
+    XCTAssertEqual(set.board.thickness, 1.6)
+    XCTAssertEqual(set.board.size, Point(20.05, 15.05))
+    XCTAssertEqual(set.board.layerCount, 2)
+    XCTAssertEqual(set.board.copperSide, .top)
+    XCTAssertEqual(Set(set.board.ignoredFiles), ["kicad-board-PTH-drl_map.gbr", "kicad-board-top.pos"])
+  }
+  func testBoardImportFromKiCadFolder() throws {
+    let set = try BoardSetImporter.load([try kicadFixtureFolder()])
+    try expectKiCadFixtureBoard(set)
+    var project = Project()
+    project.layers = set.layers
+    project.board = set.board
+    let summary = try XCTUnwrap(BoardSummary.make(project))
+    XCTAssertTrue(summary.hasMask)
+    XCTAssertEqual(summary.holes.map(\.diameter), [0.8, 1.0, 3.2])
+    XCTAssertEqual(summary.holes.map(\.plated), [true, true, false])
+    XCTAssertEqual(summary.holes.map(\.count), [2, 1, 1])
+    XCTAssertEqual(summary.holes.map(\.slots), [0, 1, 0])
+    XCTAssertEqual(summary.layers.map(\.source), ["Gerber X2", "Gerber X2", "Gerber X2", "Gerber X2", "Gerber X2", "Gerber X2"])
+    let isSet = BoardSetImporter.isBoardSet([try kicadFixtureFolder()])
+    XCTAssertTrue(isSet)
+  }
+  func testBoardImportFromZipUnpacksAndCleansUp() throws {
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let folder = scratch.appendingPathComponent("fab")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try copyKiCadFixture(to: folder)
+    // Resource forks and a stray link, as macOS zips carry them, must not matter.
+    try FileManager.default.createDirectory(at: folder.appendingPathComponent("__MACOSX"), withIntermediateDirectories: true)
+    try "x".write(to: folder.appendingPathComponent("__MACOSX/._kicad-board-F_Cu.gbr"), atomically: true, encoding: .utf8)
+    let zip = scratch.appendingPathComponent("my-fab.zip")
+    let ditto = Process()
+    ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+    ditto.arguments = ["-c", "-k", folder.path, zip.path]
+    try ditto.run()
+    ditto.waitUntilExit()
+    XCTAssertEqual(ditto.terminationStatus, 0)
+    let before = unpackedBoardFolders()
+    let set = try BoardSetImporter.load([zip])
+    try expectKiCadFixtureBoard(set)
+    XCTAssertEqual(unpackedBoardFolders(), before)
+    XCTAssertTrue(BoardSetImporter.isBoardSet([zip]))
+  }
+  func testBoardImportRejectsZipEntriesOutsideTheirFolder() throws {
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    // A minimal stored zip with one empty entry named "../evil.gbr".
+    func le(_ v: Int, _ bytes: Int) -> [UInt8] { (0..<bytes).map { UInt8((v >> (8 * $0)) & 0xff) } }
+    let name: [UInt8] = Array("../evil.gbr".utf8)
+    let signature: [UInt8] = [0x50, 0x4b]
+    var zip: [UInt8] = signature + [0x03, 0x04]
+    for (value, bytes) in [(20, 2), (0, 2), (0, 2), (0, 2), (0x21, 2), (0, 4), (0, 4), (0, 4), (name.count, 2), (0, 2)] {
+      zip += le(value, bytes)
+    }
+    zip += name
+    let central = zip.count
+    zip += signature + [0x01, 0x02]
+    for (value, bytes) in [
+      (20, 2), (20, 2), (0, 2), (0, 2), (0, 2), (0x21, 2), (0, 4), (0, 4), (0, 4), (name.count, 2),
+      (0, 2), (0, 2), (0, 2), (0, 2), (0, 4), (0, 4),
+    ] {
+      zip += le(value, bytes)
+    }
+    zip += name
+    let size = zip.count - central
+    zip += signature + [0x05, 0x06]
+    for (value, bytes) in [(0, 2), (0, 2), (1, 2), (1, 2), (size, 4), (central, 4), (0, 2)] {
+      zip += le(value, bytes)
+    }
+    let url = scratch.appendingPathComponent("evil.zip")
+    try Data(zip).write(to: url)
+    let before = unpackedBoardFolders()
+    var message = ""
+    do { _ = try BoardSetImporter.load([url]) } catch { message = error.localizedDescription }
+    XCTAssertTrue(message.contains("outside its folder"))
+    XCTAssertEqual(unpackedBoardFolders(), before)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.deletingLastPathComponent().appendingPathComponent("evil.gbr").path))
+    let notAZip = scratch.appendingPathComponent("broken.zip")
+    try Data("not a zip".utf8).write(to: notAZip)
+    XCTAssertThrowsError(try BoardSetImporter.load([notAZip]))
+    let empty = scratch.appendingPathComponent("empty")
+    try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+    XCTAssertThrowsError(try BoardSetImporter.load([empty]))
+  }
+  func testBoardImportFromSeveralFiles() throws {
+    let folder = try kicadFixtureFolder()
+    let urls = ["F_Cu.gbr", "Edge_Cuts.gbr", "PTH.drl", "NPTH.drl", "job.gbrjob"].map {
+      folder.appendingPathComponent("kicad-board-" + $0)
+    }
+    XCTAssertTrue(BoardSetImporter.isBoardSet(urls))
+    let set = try BoardSetImporter.load(urls)
+    XCTAssertEqual(set.layers.map(\.name), ["F.Cu", "Edge.Cuts", "PTH", "NPTH"])
+    XCTAssertEqual(set.board.thickness, 1.6)
+    XCTAssertEqual(set.board.name, "kicad-board")
+    XCTAssertTrue(set.board.ignoredFiles.isEmpty)
+    // Two unrelated Gerbers, a lone file or other formats are not a board.
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let a = scratch.appendingPathComponent("a.gbr")
+    let b = scratch.appendingPathComponent("b.gbr")
+    try gerber.write(to: a, atomically: true, encoding: .utf8)
+    try gerber.write(to: b, atomically: true, encoding: .utf8)
+    XCTAssertFalse(BoardSetImporter.isBoardSet([a, b]))
+    XCTAssertFalse(BoardSetImporter.isBoardSet([urls[0]]))
+    XCTAssertFalse(BoardSetImporter.isBoardSet([urls[0], scratch.appendingPathComponent("art.svg")]))
+  }
+  func testBoardImportSkipsAnUnsupportedSilkscreenButNotCopper() throws {
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    try copyKiCadFixture(to: scratch)
+    let unsupported = kicadGerber("Legend,Top", comment: true)
+      .replacingOccurrences(of: "%ADD10C,0.500*%", with: "%ADD10T,0.500*%")
+      .replacingOccurrences(of: "%ADD11C,2.000*%", with: "")
+    let silk = scratch.appendingPathComponent("kicad-board-F_Silkscreen.gbr")
+    try unsupported.write(to: silk, atomically: true, encoding: .utf8)
+    XCTAssertThrowsError(try Importer.load(silk))
+    let set = try BoardSetImporter.load([scratch])
+    XCTAssertEqual(set.layers.map(\.name), ["F.Cu", "Edge.Cuts", "PTH", "NPTH", "F.Mask"])
+    XCTAssertEqual(set.board.ignoredFiles.filter { $0.hasPrefix("kicad-board-F_Silkscreen.gbr (not imported") }.count, 1)
+    XCTAssertTrue(set.board.ignoredFiles.contains("kicad-board-top.pos"))
+    // A failing copper layer is a real error.
+    try "%FSLAX46Y46*%\nnot a gerber".write(
+      to: scratch.appendingPathComponent("kicad-board-F_Cu.gbr"), atomically: true, encoding: .utf8)
+    XCTAssertThrowsError(try BoardSetImporter.load([scratch]))
+  }
+  func testSingleFileImportIsUnchanged() throws {
+    let url = try kicadFixtureFolder().appendingPathComponent("kicad-board-F_Cu.gbr")
+    XCTAssertFalse(BoardSetImporter.isBoardSet([url]))
+    let layer = try Importer.load(url)
+    XCTAssertEqual(layer.name, "kicad-board-F_Cu.gbr")
+    XCTAssertEqual(PCBRole.inferred(for: layer), .topCopper)
+    XCTAssertTrue(layer.plated == nil)
+    XCTAssertGreaterThan(layer.contours.count, 0)
+    let drill = try Importer.load(try kicadFixtureFolder().appendingPathComponent("kicad-board-NPTH.drl"))
+    XCTAssertEqual(drill.name, "kicad-board-NPTH.drl")
+    XCTAssertEqual(drill.plated, false)
+  }
   func testExcellonCoordinates() throws {
     let l = try ExcellonParser.parse(drill)
     XCTAssertEqual(l.drills.count, 2)
@@ -2686,6 +2858,12 @@ let tests:[(String,() throws->Void)] = [
 ("testBoardGbrjobIsToleratedWhenMalformed", { suite.testBoardGbrjobIsToleratedWhenMalformed() }),
 ("testBoardSummaryGroupsHolesAndListsLayers", { try suite.testBoardSummaryGroupsHolesAndListsLayers() }),
 ("testOldProjectsDecodeWithoutBoardInfo", { try suite.testOldProjectsDecodeWithoutBoardInfo() }),
+("testBoardImportFromKiCadFolder", { try suite.testBoardImportFromKiCadFolder() }),
+("testBoardImportFromZipUnpacksAndCleansUp", { try suite.testBoardImportFromZipUnpacksAndCleansUp() }),
+("testBoardImportRejectsZipEntriesOutsideTheirFolder", { try suite.testBoardImportRejectsZipEntriesOutsideTheirFolder() }),
+("testBoardImportFromSeveralFiles", { try suite.testBoardImportFromSeveralFiles() }),
+("testBoardImportSkipsAnUnsupportedSilkscreenButNotCopper", { try suite.testBoardImportSkipsAnUnsupportedSilkscreenButNotCopper() }),
+("testSingleFileImportIsUnchanged", { try suite.testSingleFileImportIsUnchanged() }),
 ("testExcellonCoordinates", { try suite.testExcellonCoordinates() }),
 ("testExcellonSlots", { try suite.testExcellonSlots() }),
 ("testExcellonInchDecimals", { try suite.testExcellonInchDecimals() }),
