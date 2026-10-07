@@ -5,7 +5,9 @@ public enum PCBPlanner {
   /// with a board model gets the board-aware plan with default `PlanOptions`; one without keeps the
   /// flat plan below.
   public static func plan(_ project: Project, copperID: UUID? = nil) throws -> Project {
-    if project.board != nil { return try plan(project, options: PlanOptions(), copperID: copperID).project }
+    if project.board != nil {
+      return try plan(project, options: project.jobPlan?.options ?? PlanOptions(), copperID: copperID).project
+    }
     var p = project
     guard let setup = p.fabrication else { throw CAMError.invalid("Choose a machine setup first.") }
     try setup.validate()
@@ -95,7 +97,8 @@ public enum PCBPlanner {
     }
     return p
   }
-  /// The board-aware plan: two stages, grouped steps, every step `planned` with a `planKey`.
+  /// The board-aware plan: two stages, grouped steps, every step `planned` with a `planKey`. Planning
+  /// again keeps the steps the user made or edited (see `JobPlanState`).
   ///
   /// Stage 1 `machining`: isolation of the chosen copper side, clearing inside the outline, one step
   /// per hole group (diameter × plating; drilled when an exact drill exists, else milled; slots
@@ -105,10 +108,26 @@ public enum PCBPlanner {
   public static func plan(_ project: Project, options: PlanOptions, copperID: UUID? = nil) throws
     -> (project: Project, report: PlanReport)
   {
+    let result = try replan(project, options: options, copperID: copperID)
+    return (result.project, result.report)
+  }
+  /// What planning with `options` would add, remove, keep and change, without applying it.
+  public static func preview(_ project: Project, options: PlanOptions, copperID: UUID? = nil) throws
+    -> PlanChange
+  {
+    try replan(project, options: options, copperID: copperID).change
+  }
+  /// The standard plan for `options`, as a fresh job; `replan` merges it with the user's steps.
+  static func build(_ project: Project, options: PlanOptions, copperID: UUID?) throws
+    -> (project: Project, report: PlanReport)
+  {
     var p = project
     var report = PlanReport()
     guard let setup = p.fabrication else { throw CAMError.invalid("Choose a machine setup first.") }
     try setup.validate()
+    // A re-plan gives the same hole group the same layer, so steps that point at it stay valid.
+    let previous = Dictionary(
+      p.layers.filter { $0.generatedForJob == true }.map { ($0.name, $0.id) }, uniquingKeysWith: { a, _ in a })
     p.layers.removeAll { $0.generatedForJob == true }
     let copperLayers = p.layers.filter {
       [.topCopper, .bottomCopper].contains(PCBRole.inferred(for: $0))
@@ -235,6 +254,7 @@ public enum PCBPlanner {
       derived.generatedForJob = true
       derived.pcbRole = .auxiliary
       derived.plated = group.plated
+      if let id = previous[derived.name] { derived.id = id }
       p.layers.append(derived)
       let drilled = tool.kind == .drill
       add(
@@ -285,6 +305,75 @@ public enum PCBPlanner {
       report.warnings.append(
         "The board is \(number(thickness, 2)) mm thick but the stock is set to \(number(setup.thickness, 2)) mm. Measure the stock and correct it in Setup.")
     }
+    p.jobSteps = steps
+    return (p, report)
+  }
+  /// Build the standard plan and merge it with the steps already in the job.
+  ///
+  /// Steps the user made or edited (`origin == .manual`) stay where they are, in their stage; a
+  /// planned step with the same `planKey` as one of them is not added again; keys the user deleted
+  /// (`JobPlanState.dismissedKeys`) stay deleted. Planned steps are replaced, keeping their id. A job
+  /// that was never planned by this planner (`jobPlan == nil`) treats steps without an origin as the
+  /// flat planner's output and replaces them.
+  static func replan(_ project: Project, options: PlanOptions, copperID: UUID?) throws
+    -> (project: Project, report: PlanReport, change: PlanChange)
+  {
+    var (p, report) = try build(project, options: options, copperID: copperID)
+    guard let setup = p.fabrication else { throw CAMError.invalid("Choose a machine setup first.") }
+    let state = project.jobPlan
+    let dismissed = state?.dismissedKeys ?? []
+    func isManual(_ step: JobStep) -> Bool {
+      step.origin == .manual || (step.origin == nil && state != nil)
+    }
+    let old = project.jobSteps ?? []
+    let manual = old.filter(isManual)
+    let manualKeys = Set(manual.compactMap(\.planKey))
+    let planned = old.filter { !isManual($0) }
+    var change = PlanChange()
+    var steps: [JobStep] = []
+    for var step in p.jobSteps ?? [] {
+      guard let key = step.planKey, !dismissed.contains(key), !manualKeys.contains(key) else { continue }
+      if let before = planned.first(where: { $0.planKey == key }) {
+        step.id = before.id
+        var same = before
+        same.origin = step.origin
+        if same != step { change.changed.append(step.name) }
+      } else {
+        change.added.append(step.name)
+      }
+      steps.append(step)
+    }
+    change.removed = planned.filter { old in
+      !steps.contains { old.planKey != nil && $0.planKey == old.planKey }
+    }.map(\.name)
+    // Each kept step goes after the nearest step before it that is still in the job.
+    for step in manual {
+      var index = 0
+      if let position = old.firstIndex(where: { $0.id == step.id }) {
+        for earlier in old[..<position].reversed() {
+          if let i = steps.firstIndex(where: { $0.id == earlier.id }) {
+            index = i + 1
+            break
+          }
+        }
+      }
+      steps.insert(step, at: index)
+    }
+    change.kept = manual.map(\.name)
+    steps = cutoutsLast(JobStages.ordered(steps))
+    // Hole layers of an earlier plan that a kept step still points at stay.
+    for step in manual where !p.layers.contains(where: { $0.id == step.layerID }) {
+      if let layer = project.layers.first(where: { $0.id == step.layerID && $0.generatedForJob == true }) {
+        p.layers.append(layer)
+      }
+    }
+    if !manual.isEmpty {
+      report.notes.append("Kept \(manual.count) step\(manual.count == 1 ? "" : "s") you made or changed.")
+    }
+    let stayed = Set(dismissed).intersection((p.jobSteps ?? []).compactMap(\.planKey)).count
+    if stayed > 0 {
+      report.notes.append("\(stayed) planned step\(stayed == 1 ? "" : "s") you deleted stay\(stayed == 1 ? "s" : "") deleted.")
+    }
     if JobStages.present(steps).count > 1 && setup.resolvedOutput == .combined
       && setup.machine.change != .separateFiles
       && JobStages.pauseConflict(steps, tools: setup.tools)
@@ -292,7 +381,33 @@ public enum PCBPlanner {
       report.warnings.append(JobStages.pauseConflictMessage)
     }
     p.jobSteps = steps
-    return (p, report)
+    p.jobPlan = JobPlanState(options: options, dismissedKeys: dismissed)
+    return (p, report, change)
+  }
+  /// The cut-out ends its stage, as the builder requires.
+  static func cutoutsLast(_ steps: [JobStep]) -> [JobStep] {
+    JobStage.allCases.flatMap { stage -> [JobStep] in
+      let own = steps.filter { $0.resolvedStage == stage }
+      return own.filter { $0.operation != .cutout } + own.filter { $0.operation == .cutout }
+    }
+  }
+  /// The user deleted this planned step: remove it and do not plan it again.
+  public static func dismiss(stepID: UUID, in project: Project) -> Project {
+    var p = project
+    guard let step = p.jobSteps?.first(where: { $0.id == stepID }) else { return p }
+    p.jobSteps?.removeAll { $0.id == stepID }
+    if let key = step.planKey {
+      var state = p.jobPlan ?? JobPlanState()
+      if !state.dismissedKeys.contains(key) { state.dismissedKeys.append(key) }
+      p.jobPlan = state
+    }
+    return p
+  }
+  /// Plan the steps again that were deleted earlier.
+  public static func restoreDismissed(in project: Project) -> Project {
+    var p = project
+    p.jobPlan?.dismissedKeys = []
+    return p
   }
   static func tabbed(_ tabs: Int) -> JobOptions {
     var options = JobOptions()

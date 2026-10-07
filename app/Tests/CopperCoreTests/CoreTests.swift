@@ -2485,6 +2485,296 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(options.cutoutStage, .machining)
     XCTAssertTrue(options.maskStage == nil && options.copperSide == nil)
   }
+  // MARK: Re-plan keeps manual work (#146)
+  func plannedKiCad() throws -> Project {
+    try PCBPlanner.plan(try kicadProject(), options: PlanOptions()).project
+  }
+  func names(_ project: Project) -> [String] { (project.jobSteps ?? []).map(\.name) }
+  func testReplanWithoutChangesIsTheSamePlan() throws {
+    let first = try plannedKiCad()
+    XCTAssertEqual(first.jobPlan, JobPlanState(options: PlanOptions(), dismissedKeys: []))
+    let preview = try PCBPlanner.preview(first, options: PlanOptions())
+    XCTAssertTrue(preview.isEmpty)
+    XCTAssertEqual(preview.kept, [])
+    let second = try PCBPlanner.plan(first, options: PlanOptions()).project
+    // Same steps with the same ids, same generated layers.
+    XCTAssertEqual(second.jobSteps, first.jobSteps)
+    XCTAssertEqual(second.layers, first.layers)
+    XCTAssertEqual(second, first)
+    // The signature without options repeats the recorded ones.
+    var options = PlanOptions()
+    options.clearing = false
+    let noClearing = try PCBPlanner.plan(first, options: options).project
+    XCTAssertEqual(noClearing.jobPlan?.options.clearing, false)
+    let again = try PCBPlanner.plan(noClearing)
+    XCTAssertEqual(names(again), names(noClearing))
+    XCTAssertFalse(again.jobSteps!.contains { $0.operation == .clearing })
+    // A project saved before this existed has no plan state; the state round-trips.
+    let round = try Project.decode(first.encoded())
+    XCTAssertEqual(round.jobPlan, first.jobPlan)
+    var old = first
+    old.jobPlan = nil
+    let text = String(decoding: try old.encoded(), as: UTF8.self)
+    XCTAssertFalse(text.contains("jobPlan"))
+    let reopened = try Project.decode(Data(text.utf8))
+    XCTAssertTrue(reopened.jobPlan == nil)
+  }
+  func testReplanKeepsAMovedStepInItsStage() throws {
+    var project = try plannedKiCad()
+    let index = try XCTUnwrap(project.jobSteps?.firstIndex { $0.planKey == "holes:3.2:npth" })
+    // The user moves the mounting-hole step behind the mask and marks it as their own.
+    project.jobSteps?[index].stage = .afterMask
+    project.jobSteps?[index].origin = .manual
+    let change = try PCBPlanner.preview(project, options: PlanOptions())
+    XCTAssertEqual(change.kept, ["Mill Ø3.2 mm · NPTH"])
+    XCTAssertEqual(change.added, [])
+    XCTAssertEqual(change.removed, [])
+    let result = try PCBPlanner.plan(project, options: PlanOptions()).project
+    let steps = try XCTUnwrap(result.jobSteps)
+    XCTAssertEqual(steps.filter { $0.planKey == "holes:3.2:npth" }.count, 1)
+    let moved = try XCTUnwrap(steps.first { $0.planKey == "holes:3.2:npth" })
+    XCTAssertEqual(moved.id, project.jobSteps?[index].id)
+    XCTAssertEqual(moved.resolvedStage, .afterMask)
+    XCTAssertTrue(moved.origin == .manual)
+    XCTAssertEqual(steps.count, project.jobSteps?.count)
+    XCTAssertEqual(
+      stepList(result),
+      [
+        "1 T2 Isolate F.Cu", "1 T3 Clear copper inside board", "1 T3 Mill Ø0.8 mm · PTH",
+        "1 T3 Mill Ø1.0 mm · PTH", "1 T3 Cut board outline", "2 T3 Mill Ø3.2 mm · NPTH",
+        "2 T5 Mask openings",
+      ])
+    // The step sits after the cut-out where it was, now first in stage 2 with the same cutter stage 1
+    // ends with: the plan says so, and one program per stage still builds.
+    let report = try PCBPlanner.plan(project, options: PlanOptions()).report
+    XCTAssertTrue(report.warnings.contains(JobStages.pauseConflictMessage))
+    XCTAssertEqual(steps.firstIndex { $0.operation == .cutout }, 4)
+    var perStage = result
+    perStage.fabrication?.output = .perStage
+    let package = try JobBuilder.build(project: perStage, setup: perStage.fabrication!, steps: steps)
+    XCTAssertEqual(package.stages.map(\.stage), [.machining, .afterMask])
+    // A planned step the user did not touch is replaced, whatever order the list is in.
+    var shuffled = try plannedKiCad()
+    shuffled.jobSteps?.swapAt(2, 3)
+    let fixed = try PCBPlanner.plan(shuffled, options: PlanOptions()).project
+    let reference = try plannedKiCad()
+    XCTAssertEqual(fixed.jobSteps?.map(\.planKey), reference.jobSteps?.map(\.planKey))
+  }
+  func testReplanKeepsAChangedToolAndDoesNotAddItTwice() throws {
+    var project = try plannedKiCad()
+    let setup = try XCTUnwrap(project.fabrication)
+    let index = try XCTUnwrap(project.jobSteps?.firstIndex { $0.planKey == "clearing:top" })
+    // Editing the cutter or the depth marks the step as the user's.
+    project.jobSteps?[index].toolID = setup.tools[0].id
+    project.jobSteps?[index].depth = -0.15
+    project.jobSteps?[index].origin = .manual
+    let result = try PCBPlanner.plan(project, options: PlanOptions()).project
+    let clearing = result.jobSteps!.filter { $0.operation == .clearing }
+    XCTAssertEqual(clearing.count, 1)
+    XCTAssertEqual(clearing[0].toolID, setup.tools[0].id)
+    XCTAssertEqual(clearing[0].depth, -0.15)
+    XCTAssertEqual(names(result), names(project))
+    // With clearing switched off, the edited step is still the user's: it stays.
+    var options = PlanOptions()
+    options.clearing = false
+    let off = try PCBPlanner.plan(project, options: options)
+    XCTAssertTrue(off.project.jobSteps!.contains { $0.planKey == "clearing:top" })
+    let offChange = try PCBPlanner.preview(project, options: options)
+    XCTAssertEqual(offChange.kept, ["Clear copper inside board"])
+    // An untouched planned step takes new options: the cut-out tabs change, the step is "changed".
+    options = PlanOptions()
+    options.tabs = 2
+    let change = try PCBPlanner.preview(project, options: options)
+    XCTAssertEqual(change.changed, ["Cut board outline"])
+    let tabbed = try PCBPlanner.plan(project, options: options).project
+    XCTAssertEqual(tabbed.jobSteps?.first { $0.operation == .cutout }?.options?.tabs, 2)
+  }
+  func testReplanKeepsAManualExtraStepWhereItWas() throws {
+    var project = try plannedKiCad()
+    let setup = try XCTUnwrap(project.fabrication)
+    let copper = try layer(project, "F.Cu")
+    var extra = JobStep(
+      name: "Second look", layerID: copper.id, toolID: setup.tools[0].id, operation: .isolation,
+      depth: -0.08)
+    extra.origin = .manual
+    // After the last hole, before the cut-out.
+    let cutout = try XCTUnwrap(project.jobSteps?.firstIndex { $0.operation == .cutout })
+    project.jobSteps?.insert(extra, at: cutout)
+    var late = extra
+    late.id = UUID()
+    late.name = "After the mask"
+    late.stage = .afterMask
+    project.jobSteps?.append(late)
+    let change = try PCBPlanner.preview(project, options: PlanOptions())
+    XCTAssertEqual(change.kept, ["Second look", "After the mask"])
+    XCTAssertTrue(change.isEmpty)
+    let result = try PCBPlanner.plan(project, options: PlanOptions())
+    XCTAssertEqual(
+      stepList(result.project),
+      [
+        "1 T2 Isolate F.Cu", "1 T3 Clear copper inside board", "1 T3 Mill Ø0.8 mm · PTH",
+        "1 T3 Mill Ø1.0 mm · PTH", "1 T3 Mill Ø3.2 mm · NPTH", "1 T2 Second look",
+        "1 T3 Cut board outline", "2 T5 Mask openings", "2 T2 After the mask",
+      ])
+    XCTAssertTrue(result.report.notes.contains("Kept 2 steps you made or changed."))
+    XCTAssertEqual(result.project.jobSteps?.filter { $0.origin == .manual }.map(\.name), ["Second look", "After the mask"])
+    // Planning again does not stack them up.
+    let third = try PCBPlanner.plan(result.project, options: PlanOptions()).project
+    XCTAssertEqual(third, result.project)
+    let package = try JobBuilder.build(project: third, setup: setup, steps: third.jobSteps!)
+    XCTAssertEqual(package.stages.map(\.stage), [.machining, .afterMask])
+    // Options that remove a planned step leave the manual ones: no mask stage, the late step stays.
+    var options = PlanOptions()
+    options.maskStage = false
+    let noMask = try PCBPlanner.plan(project, options: options).project
+    XCTAssertEqual(noMask.jobSteps?.last?.name, "After the mask")
+    XCTAssertFalse(noMask.jobSteps!.contains { $0.operation == .maskOpening })
+  }
+  func testReplanDoesNotBringBackADeletedPlannedStep() throws {
+    var project = try plannedKiCad()
+    let victim = try XCTUnwrap(project.jobSteps?.first { $0.planKey == "holes:1.0:pth" })
+    project = PCBPlanner.dismiss(stepID: victim.id, in: project)
+    XCTAssertEqual(project.jobPlan?.dismissedKeys, ["holes:1.0:pth"])
+    XCTAssertFalse(project.jobSteps!.contains { $0.id == victim.id })
+    XCTAssertEqual(project.jobSteps?.count, 6)
+    // Twice is the same; an unknown id changes nothing.
+    XCTAssertEqual(PCBPlanner.dismiss(stepID: victim.id, in: project), project)
+    XCTAssertEqual(PCBPlanner.dismiss(stepID: UUID(), in: project), project)
+    let change = try PCBPlanner.preview(project, options: PlanOptions())
+    XCTAssertTrue(change.isEmpty)
+    let result = try PCBPlanner.plan(project, options: PlanOptions())
+    XCTAssertEqual(result.project.jobSteps, project.jobSteps)
+    XCTAssertEqual(result.project.jobPlan?.dismissedKeys, ["holes:1.0:pth"])
+    XCTAssertTrue(result.report.notes.contains("1 planned step you deleted stays deleted."))
+    // The hole group is still in the board: nothing was silently lost, the plan just does not cut it.
+    // Bringing steps back is explicit.
+    let back = PCBPlanner.restoreDismissed(in: project)
+    XCTAssertEqual(back.jobPlan?.dismissedKeys, [])
+    let restored = try PCBPlanner.plan(back, options: PlanOptions()).project
+    XCTAssertEqual(restored.jobSteps?.count, 7)
+    let original = try plannedKiCad()
+    XCTAssertEqual(names(restored), names(original))
+    // Deleting a manual step without a key records nothing.
+    var manual = try plannedKiCad()
+    manual.jobSteps?[0].planKey = nil
+    manual.jobSteps?[0].origin = .manual
+    let gone = PCBPlanner.dismiss(stepID: manual.jobSteps![0].id, in: manual)
+    XCTAssertTrue(gone.jobPlan?.dismissedKeys.isEmpty == true)
+  }
+  func testReplanOptionsRemoveAndAddPlannedSteps() throws {
+    let project = try plannedKiCad()
+    var options = PlanOptions()
+    options.clearing = false
+    let change = try PCBPlanner.preview(project, options: options)
+    XCTAssertEqual(change.removed, ["Clear copper inside board"])
+    XCTAssertEqual(change.added, [])
+    XCTAssertEqual(change.kept, [])
+    let off = try PCBPlanner.plan(project, options: options).project
+    XCTAssertFalse(off.jobSteps!.contains { $0.operation == .clearing })
+    XCTAssertEqual(off.jobPlan?.options.clearing, false)
+    // And on again.
+    let back = try PCBPlanner.preview(off, options: PlanOptions())
+    XCTAssertEqual(back.added, ["Clear copper inside board"])
+    let on = try PCBPlanner.plan(off, options: PlanOptions()).project
+    XCTAssertEqual(names(on), names(project))
+    // Cut-out after the mask moves a planned step to the other stage.
+    options = PlanOptions()
+    options.cutoutStage = .afterMask
+    let moved = try PCBPlanner.preview(project, options: options)
+    XCTAssertEqual(moved.changed, ["Cut board outline"])
+    let late = try PCBPlanner.plan(project, options: options).project
+    XCTAssertEqual(late.jobSteps?.last?.resolvedStage, .afterMask)
+    XCTAssertEqual(late.jobSteps?.last?.operation, .cutout)
+  }
+  func testReplanPreviewMatchesTheAppliedResult() throws {
+    var project = try plannedKiCad()
+    var extra = project.jobSteps![0]
+    extra.id = UUID()
+    extra.name = "Mine"
+    extra.planKey = nil
+    extra.origin = .manual
+    project.jobSteps?.append(extra)
+    project.jobSteps?[1].origin = .manual
+    project.jobSteps?[1].depth = -0.2
+    let victim = try XCTUnwrap(project.jobSteps?.first { $0.planKey == "holes:0.8:pth" })
+    project = PCBPlanner.dismiss(stepID: victim.id, in: project)
+    var choices: [PlanOptions] = []
+    for clearing in [true, false] {
+      for tabs in [4, 6] {
+        for stage in [JobStage.machining, .afterMask] {
+          for mask in [nil, false, true] as [Bool?] {
+            var options = PlanOptions()
+            options.clearing = clearing
+            options.tabs = tabs
+            options.cutoutStage = stage
+            options.maskStage = mask
+            choices.append(options)
+          }
+        }
+      }
+    }
+    for options in choices {
+      let change = try PCBPlanner.preview(project, options: options)
+      let result = try PCBPlanner.plan(project, options: options).project
+      let before = names(project)
+      var expected = before.filter { !change.removed.contains($0) }
+      expected += change.added
+      XCTAssertEqual(expected.sorted(), names(result).sorted())
+      XCTAssertEqual(change.kept.sorted(), ["Clear copper inside board", "Mine"])
+      XCTAssertTrue(change.kept.allSatisfy { names(result).contains($0) })
+      // Whatever the options, the result is a job that builds in every output mode.
+      for mode in [NCOutputMode.combined, .perStage, .perStep] {
+        var shown = result
+        shown.fabrication?.output = mode
+        XCTAssertTrue(JobPreflight.evaluate(shown).filter(\.blocking).isEmpty)
+        _ = try JobBuilder.build(project: shown, setup: shown.fabrication!, steps: shown.jobSteps!)
+      }
+    }
+  }
+  func testReplanKeepsHandMadeStepsOnHoleLayersOfAnEarlierPlan() throws {
+    var project = try plannedKiCad()
+    let index = try XCTUnwrap(project.jobSteps?.firstIndex { $0.planKey == "holes:3.2:npth" })
+    project.jobSteps?[index].depth = -1.9
+    project.jobSteps?[index].origin = .manual
+    let layerID = project.jobSteps![index].layerID
+    // The hole group goes away from the board; the edited step keeps working on its layer.
+    project.layers.removeAll { $0.name == "NPTH" }
+    let result = try PCBPlanner.plan(project, options: PlanOptions()).project
+    let step = try XCTUnwrap(result.jobSteps?.first { $0.planKey == "holes:3.2:npth" })
+    XCTAssertEqual(step.layerID, layerID)
+    XCTAssertTrue(result.layers.contains { $0.id == layerID })
+    XCTAssertEqual(result.jobSteps?.count, 7)
+    _ = try JobBuilder.build(project: result, setup: result.fabrication!, steps: result.jobSteps!)
+    // Layers of unchanged groups keep their ids from plan to plan.
+    let ids = project.layers.filter { $0.generatedForJob == true }.map(\.id)
+    XCTAssertEqual(
+      result.layers.filter { $0.generatedForJob == true }.map(\.id).filter { ids.contains($0) }.count, 3)
+  }
+  func testReplanTreatsFlatPlanStepsAsReplaceableUntilV2Planned() throws {
+    // A flat job (steps without origin) is replaced by the first board-aware plan.
+    var project = try kicadProject()
+    var bare = project
+    bare.board = nil
+    let flat = try PCBPlanner.plan(bare)
+    XCTAssertTrue(flat.jobSteps!.allSatisfy { $0.planKey == nil })
+    project.jobSteps = flat.jobSteps
+    project.layers = flat.layers
+    XCTAssertTrue(project.jobPlan == nil)
+    XCTAssertEqual(project.board == nil, false)
+    let result = try PCBPlanner.plan(project, options: PlanOptions()).project
+    XCTAssertEqual(result.jobSteps?.count, 7)
+    XCTAssertTrue(result.jobSteps!.allSatisfy { $0.origin == .planned })
+    // Once v2 has planned, a step without origin counts as the user's.
+    var later = result
+    var legacy = later.jobSteps![0]
+    legacy.id = UUID()
+    legacy.name = "Old step"
+    legacy.planKey = nil
+    legacy.origin = nil
+    later.jobSteps?.append(legacy)
+    let kept = try PCBPlanner.plan(later, options: PlanOptions()).project
+    XCTAssertTrue(kept.jobSteps!.contains { $0.name == "Old step" })
+  }
   func testTwoStageProgramPerStageAndPerStepFiles() throws {
     let (project, original, steps) = try twoStageJob()
     var setup = original
