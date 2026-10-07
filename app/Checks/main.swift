@@ -356,7 +356,9 @@ final class CoreTests {
       "Gerber_BottomSolderMaskLayer.GBS", "board-B_Paste.gbp",
     ] {
       layer.name = name
-      XCTAssertEqual(PCBRole.inferred(for: layer), .auxiliary)
+      let role = PCBRole.inferred(for: layer)
+      XCTAssertTrue(role != .bottomCopper && role != .topCopper)
+      XCTAssertTrue([.bottomMask, .silkscreen].contains(role))
     }
     for name in ["copper_bottom.gbl", "board-B_Cu.gbr", "Gerber_BottomLayer.GBL"] {
       layer.name = name
@@ -375,6 +377,239 @@ final class CoreTests {
     c.reset()
     XCTAssertTrue(c.needsCheckpoint(for: "name B", hasHistory: true))
     XCTAssertTrue(c.needsCheckpoint(for: "name B", hasHistory: false))
+  }
+  func testBoardRolesFromKiCadProtelAndEasyEDANames() {
+    let cases: [(String, LayerKind, PCBRole)] = [
+      ("sensor-F.Cu.gtl", .copper, .topCopper), ("sensor-B.Cu.gbl", .copper, .bottomCopper),
+      ("sensor-F_Cu.gbr", .copper, .topCopper), ("sensor-B_Cu.gbr", .copper, .bottomCopper),
+      ("sensor-In1_Cu.gbr", .copper, .auxiliary), ("sensor-In2.Cu.g2", .copper, .auxiliary),
+      ("sensor-Edge.Cuts.gm1", .copper, .outline), ("sensor-Edge_Cuts.gbr", .copper, .outline),
+      ("sensor-F.Mask.gts", .copper, .topMask), ("sensor-B_Mask.gbr", .copper, .bottomMask),
+      ("sensor-F.SilkS.gto", .copper, .silkscreen), ("sensor-B_Silkscreen.gbr", .copper, .silkscreen),
+      ("sensor-F.Paste.gtp", .copper, .silkscreen), ("sensor-B_Paste.gbr", .copper, .silkscreen),
+      ("sensor-PTH.drl", .drill, .drills), ("sensor-NPTH.drl", .drill, .drills),
+      ("sensor.gtl", .copper, .topCopper), ("sensor.gbl", .copper, .bottomCopper),
+      ("sensor.gts", .copper, .topMask), ("sensor.gbs", .copper, .bottomMask),
+      ("sensor.gto", .copper, .silkscreen), ("sensor.gbo", .copper, .silkscreen),
+      ("sensor.gko", .copper, .outline), ("sensor.g1", .copper, .auxiliary),
+      ("Gerber_TopLayer.GTL", .copper, .topCopper), ("Gerber_BottomLayer.GBL", .copper, .bottomCopper),
+      ("Gerber_TopSolderMaskLayer.GTS", .copper, .topMask),
+      ("Gerber_BottomSolderMaskLayer.GBS", .copper, .bottomMask),
+      ("Gerber_TopSilkscreenLayer.GTO", .copper, .silkscreen),
+      ("Gerber_TopPasteMaskLayer.GTP", .copper, .silkscreen),
+      ("Gerber_BoardOutlineLayer.GKO", .copper, .outline),
+      ("Drill_PTH_Through.DRL", .drill, .drills), ("Drill_NPTH_Through.DRL", .drill, .drills),
+    ]
+    for (name, kind, role) in cases {
+      XCTAssertEqual(PCBRole.inferred(for: Layer(name: name, kind: kind)), role)
+    }
+    // An unlabelled Gerber keeps the old behaviour; an explicit role still wins.
+    XCTAssertEqual(PCBRole.inferred(for: Layer(name: "sensor.gbr", kind: .copper)), .topCopper)
+    var forced = Layer(name: "sensor-F_Cu.gbr", kind: .copper)
+    forced.pcbRole = .silkscreen
+    XCTAssertEqual(PCBRole.inferred(for: forced), .silkscreen)
+  }
+  func testBoardPlatingFromNamesAndX2() throws {
+    func plating(_ name: String) -> Bool? {
+      PCBRole.inferredPlating(for: Layer(name: name, kind: .drill))
+    }
+    XCTAssertEqual(plating("sensor-PTH.drl"), true)
+    XCTAssertEqual(plating("sensor-NPTH.drl"), false)
+    XCTAssertEqual(plating("Drill_PTH_Through.DRL"), true)
+    XCTAssertEqual(plating("Drill_NPTH_Through.DRL"), false)
+    XCTAssertTrue(plating("sensor.drl") == nil)
+    XCTAssertTrue(plating("depth.drl") == nil)
+    XCTAssertTrue(PCBRole.inferredPlating(for: Layer(name: "sensor-F_Cu.gbr", kind: .copper)) == nil)
+    let nonPlated = try ExcellonParser.parse(kicadDrill("NonPlated,1,2,NPTH", "T1C3.200", "T1\nX5.0Y5.0"), name: "mount.drl")
+    XCTAssertEqual(PCBRole.inferredPlating(for: nonPlated), false)
+    let imported = FileManager.default.temporaryDirectory.appendingPathComponent("cupria-plated-\(UUID()).drl")
+    defer { try? FileManager.default.removeItem(at: imported) }
+    try kicadDrill("Plated,1,2,PTH", "T1C0.800", "T1\nX5.0Y5.0").write(to: imported, atomically: true, encoding: .utf8)
+    let layer = try Importer.load(imported)
+    XCTAssertEqual(layer.plated, true)
+  }
+  func kicadDrill(_ function: String, _ tools: String, _ hits: String) -> String {
+    "M48\n; DRILL file {KiCad 8.0.4} date 2026-10-01T12:00:00+0200\n"
+      + "; FORMAT={-:-/ absolute / metric / decimal}\n"
+      + "; #@! TF.CreationDate,2026-10-01T12:00:00+02:00\n"
+      + "; #@! TF.GenerationSoftware,Kicad,Pcbnew,8.0.4\n; #@! TF.FileFunction,\(function)\n"
+      + "FMAT,2\nMETRIC\n\(tools)\n%\nG90\nG05\n\(hits)\nT0\nM30\n"
+  }
+  func kicadJob(thickness: Double = 1.6, layers: Int = 2) -> String {
+    """
+    {"Header":{"GenerationSoftware":{"Vendor":"KiCad","Application":"Pcbnew","Version":"8.0.4"},"CreationDate":"2026-10-01T12:00:00+02:00"},
+     "GeneralSpecs":{"ProjectId":{"Name":"my%20sensor","GUID":"73656e73","Revision":"rev1"},"Size":{"X":20.0,"Y":15.0},"LayerNumber":\(layers),"BoardThickness":\(thickness),"Finish":"None"},
+     "FilesAttributes":[{"Path":"my sensor-F_Cu.gbr","FileFunction":"Copper,L1,Top","FilePolarity":"Positive"},
+       {"Path":"my sensor-B_Cu.gbr","FileFunction":"Copper,L2,Bot","FilePolarity":"Positive"}]}
+    """
+  }
+  func testBoardSetClassifierKiCad8SetWithJobAndIgnoredFiles() throws {
+    let files = [
+      BoardFile(name: "sensor-F_Cu.gbr", text: kicadGerber("Copper,L1,Top", comment: true)),
+      BoardFile(name: "sensor-B_Cu.gbr", text: kicadGerber("Copper,L2,Bot", comment: true)),
+      BoardFile(name: "sensor-In1_Cu.gbr", text: kicadGerber("Copper,L2,Inr", comment: true)),
+      BoardFile(name: "sensor-Edge_Cuts.gbr", text: kicadGerber("Profile,NP", comment: true)),
+      BoardFile(name: "sensor-F_Mask.gbr", text: kicadGerber("Soldermask,Top", comment: true)),
+      BoardFile(name: "sensor-B_Mask.gbr", text: kicadGerber("Soldermask,Bot", comment: true)),
+      BoardFile(name: "sensor-F_Silkscreen.gbr", text: kicadGerber("Legend,Top", comment: true)),
+      BoardFile(name: "sensor-F_Paste.gbr", text: kicadGerber("Paste,Top")),
+      BoardFile(name: "sensor-F_Fab.gbr", text: kicadGerber("Other,Comment")),
+      BoardFile(name: "sensor-PTH.drl", text: kicadDrill("Plated,1,2,PTH", "T1C0.8", "T1\nX5.0Y5.0")),
+      BoardFile(name: "sensor-NPTH.drl", text: kicadDrill("NonPlated,1,2,NPTH", "T1C3.2", "T1\nX5.0Y5.0")),
+      BoardFile(name: "sensor-PTH-drl_map.gbr", text: kicadGerber("Other,Comment")),
+      BoardFile(name: "sensor-top.pos", text: "### Module positions - created on 2026-10-01 ###\n"),
+      BoardFile(name: "sensor.rpt", text: "** Drill report **\n"),
+      BoardFile(name: "sensor.d356", text: "P  VERSION 1\n"),
+      BoardFile(name: "sensor-job.gbrjob", text: kicadJob()),
+    ]
+    let c = BoardSetClassifier.classify(files)
+    func entry(_ name: String) -> (name: String, role: PCBRole, plated: Bool?, side: BoardSide?)? {
+      c.entries.first { $0.name == name }
+    }
+    XCTAssertEqual(c.entries.count, 10)
+    XCTAssertEqual(entry("sensor-F_Cu.gbr")?.role, .topCopper)
+    XCTAssertEqual(entry("sensor-F_Cu.gbr")?.side, .top)
+    XCTAssertEqual(entry("sensor-B_Cu.gbr")?.role, .bottomCopper)
+    XCTAssertEqual(entry("sensor-B_Cu.gbr")?.side, .bottom)
+    XCTAssertEqual(entry("sensor-In1_Cu.gbr")?.role, .auxiliary)
+    XCTAssertEqual(entry("sensor-Edge_Cuts.gbr")?.role, .outline)
+    XCTAssertEqual(entry("sensor-F_Mask.gbr")?.role, .topMask)
+    XCTAssertEqual(entry("sensor-B_Mask.gbr")?.role, .bottomMask)
+    XCTAssertEqual(entry("sensor-F_Silkscreen.gbr")?.role, .silkscreen)
+    XCTAssertEqual(entry("sensor-F_Paste.gbr")?.role, .silkscreen)
+    XCTAssertEqual(entry("sensor-PTH.drl")?.role, .drills)
+    XCTAssertEqual(entry("sensor-PTH.drl")?.plated, true)
+    XCTAssertEqual(entry("sensor-NPTH.drl")?.plated, false)
+    XCTAssertTrue(entry("sensor-F_Cu.gbr")?.plated == nil)
+    XCTAssertEqual(
+      Set(c.board.ignoredFiles),
+      ["sensor-F_Fab.gbr", "sensor-PTH-drl_map.gbr", "sensor-top.pos", "sensor.rpt", "sensor.d356"])
+    XCTAssertEqual(c.board.name, "my sensor")
+    XCTAssertEqual(c.board.producer, "KiCad 8")
+    XCTAssertEqual(c.board.thickness, 1.6)
+    XCTAssertEqual(c.board.size, Point(20, 15))
+    XCTAssertEqual(c.board.layerCount, 2)
+    XCTAssertEqual(c.board.copperSide, .top)
+  }
+  func testBoardSetClassifierUsesJobFileFunctionAndNamesWithoutX2() throws {
+    // Neither the files nor their names say much; the .gbrjob does, and the project prefix names the board.
+    let plain = "%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,0.5*%\nD10*X0Y0D02*X10000Y0D01*M02*\n"
+    let c = BoardSetClassifier.classify([
+      BoardFile(name: "my sensor-F_Cu.gbr", text: plain),
+      BoardFile(name: "my sensor-B_Cu.gbr", text: plain),
+      BoardFile(name: "layer7.gbr", text: plain),
+      BoardFile(name: "my sensor-job.gbrjob", text: kicadJob(thickness: 1.0)),
+    ])
+    XCTAssertEqual(c.entries.map(\.role), [.topCopper, .bottomCopper])
+    XCTAssertEqual(c.board.ignoredFiles, ["layer7.gbr"])
+    XCTAssertEqual(c.board.thickness, 1.0)
+    // Only a bottom layer: that is the side to machine.
+    let bottom = BoardSetClassifier.classify([
+      BoardFile(name: "proj-B_Cu.gbr", text: plain),
+      BoardFile(name: "proj-Edge_Cuts.gbr", text: plain),
+    ])
+    XCTAssertEqual(bottom.board.copperSide, .bottom)
+    XCTAssertEqual(bottom.board.name, "proj")
+    XCTAssertTrue(bottom.board.producer == "KiCad")
+    XCTAssertTrue(bottom.board.thickness == nil)
+  }
+  func testBoardSetClassifierProtelAndEasyEDASets() throws {
+    let plain = "%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,0.5*%\nD10*X0Y0D02*X10000Y0D01*M02*\n"
+    let drill = kicadDrill("Plated,1,2,PTH", "T1C0.8", "T1\nX5.0Y5.0").replacingOccurrences(of: "TF", with: "XX")
+    let protel = BoardSetClassifier.classify([
+      BoardFile(name: "board.GTL", text: plain), BoardFile(name: "board.GBL", text: plain),
+      BoardFile(name: "board.GTS", text: plain), BoardFile(name: "board.GTO", text: plain),
+      BoardFile(name: "board.GKO", text: plain), BoardFile(name: "board.TXT", text: drill),
+      BoardFile(name: "notes.pdf", text: "%PDF"),
+    ])
+    XCTAssertEqual(
+      protel.entries.map(\.role),
+      [.topCopper, .bottomCopper, .topMask, .silkscreen, .outline, .drills])
+    XCTAssertEqual(protel.board.name, "board")
+    XCTAssertEqual(protel.board.ignoredFiles, ["notes.pdf"])
+    let easy = BoardSetClassifier.classify([
+      BoardFile(name: "Gerber_TopLayer.GTL", text: plain),
+      BoardFile(name: "Gerber_BottomLayer.GBL", text: plain),
+      BoardFile(name: "Gerber_TopSolderMaskLayer.GTS", text: plain),
+      BoardFile(name: "Gerber_BoardOutlineLayer.GKO", text: plain),
+      BoardFile(name: "Drill_PTH_Through.DRL", text: drill),
+      BoardFile(name: "Drill_NPTH_Through.DRL", text: drill),
+    ])
+    XCTAssertEqual(
+      easy.entries.map(\.role), [.topCopper, .bottomCopper, .topMask, .outline, .drills, .drills])
+    XCTAssertEqual(easy.entries.map(\.plated), [nil, nil, nil, nil, true, false])
+    XCTAssertEqual(easy.board.producer, "EasyEDA")
+    XCTAssertEqual(easy.board.name, "Board")
+  }
+  func testBoardGbrjobIsToleratedWhenMalformed() {
+    let plain = "%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,0.5*%\nD10*X0Y0D02*X10000Y0D01*M02*\n"
+    let c = BoardSetClassifier.classify([
+      BoardFile(name: "p-F_Cu.gbr", text: plain), BoardFile(name: "p-job.gbrjob", text: "{ not json"),
+    ])
+    XCTAssertEqual(c.entries.count, 1)
+    XCTAssertTrue(c.board.thickness == nil)
+    let silly = BoardSetClassifier.classify([
+      BoardFile(name: "p-F_Cu.gbr", text: plain),
+      BoardFile(name: "p-job.gbrjob", text: "{\"GeneralSpecs\":{\"BoardThickness\":-4,\"Size\":{\"X\":0,\"Y\":3}}}"),
+    ])
+    XCTAssertTrue(silly.board.thickness == nil)
+    XCTAssertTrue(silly.board.size == nil)
+  }
+  func testBoardSummaryGroupsHolesAndListsLayers() throws {
+    var pth = try ExcellonParser.parse(
+      kicadDrill(
+        "Plated,1,2,PTH", "T1C0.800\nT2C1.000",
+        "T1\nX5.0Y5.0\nX7.0Y5.0\nT2\nX10.0Y5.0\nX12.0Y9.0G85X14.0Y9.0"), name: "PTH")
+    pth.plated = true
+    let npth = try ExcellonParser.parse(
+      kicadDrill("NonPlated,1,2,NPTH", "T1C0.800", "T1\nX2.0Y2.0"), name: "NPTH")
+    var p = Project()
+    p.layers = [
+      try GerberParser.parse(kicadGerber("Copper,L1,Top"), name: "F.Cu"),
+      try GerberParser.parse(kicadGerber("Soldermask,Top"), name: "F.Mask"),
+      try GerberParser.parse(gerber, name: "Edge.Cuts"), pth, npth,
+    ]
+    XCTAssertTrue(BoardSummary.make(p) == nil)
+    p.board = BoardInfo(name: "sensor", thickness: 1.6, ignoredFiles: ["a.pos"])
+    let s = try XCTUnwrap(BoardSummary.make(p))
+    XCTAssertEqual(s.name, "sensor")
+    XCTAssertEqual(s.thickness, 1.6)
+    XCTAssertEqual(s.copperSide, .top)
+    XCTAssertEqual(s.layers.map(\.role), [.topCopper, .topMask, .outline, .drills, .drills])
+    XCTAssertEqual(s.layers.map(\.source), ["Gerber X2", "Gerber X2", "file name", "Gerber X2", "Gerber X2"])
+    XCTAssertTrue(s.hasMask)
+    XCTAssertEqual(s.ignoredFiles, ["a.pos"])
+    // Ø0.8 appears plated (2 holes) and non-plated (1); Ø1.0 plated with 1 hole and 1 slot.
+    XCTAssertEqual(s.holes.map(\.diameter), [0.8, 0.8, 1.0])
+    XCTAssertEqual(s.holes.map(\.plated), [true, false, true])
+    XCTAssertEqual(s.holes.map(\.count), [2, 1, 1])
+    XCTAssertEqual(s.holes.map(\.slots), [0, 0, 1])
+    let outline = try XCTUnwrap(s.size)
+    XCTAssertGreaterThan(outline.x, 0)
+    p.layers[0].pcbRole = .bottomCopper
+    let manual = try XCTUnwrap(BoardSummary.make(p))
+    XCTAssertEqual(manual.layers[0].source, "set manually")
+    p.board?.size = Point(20, 15)
+    XCTAssertEqual(BoardSummary.make(p)?.size, Point(20, 15))
+  }
+  func testOldProjectsDecodeWithoutBoardInfo() throws {
+    var p = Project()
+    p.layers = [try GerberParser.parse(gerber, name: "board.gbr")]
+    let encoded = try p.encoded()
+    var json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    XCTAssertTrue(json["board"] == nil)
+    var layers = try XCTUnwrap(json["layers"] as? [[String: Any]])
+    XCTAssertTrue(layers[0]["plated"] == nil)
+    layers[0].removeValue(forKey: "pcbRole")
+    json["layers"] = layers
+    let old = try Project.decode(JSONSerialization.data(withJSONObject: json))
+    XCTAssertTrue(old.board == nil)
+    XCTAssertTrue(old.layers[0].plated == nil)
+    p.board = BoardInfo(name: "x", producer: "KiCad 8", copperSide: .bottom, thickness: 1.6, size: Point(20, 15), layerCount: 2, ignoredFiles: ["a.pos"])
+    p.layers[0].plated = false
+    let round = try Project.decode(p.encoded())
+    XCTAssertEqual(round.board, p.board)
+    XCTAssertEqual(round.layers[0].plated, false)
   }
   func testExcellonCoordinates() throws {
     let l = try ExcellonParser.parse(drill)
@@ -1684,9 +1919,10 @@ final class CoreTests {
       ("Copper,L4,Bot,Signal", "F_Cu.gbr", .bottomCopper),
       ("Copper,L2,Inr", "sensor.gbr", .auxiliary),
       ("Profile,NP", "sensor.gbr", .outline),
-      ("Soldermask,Top", "sensor-F_Cu.gbr", .auxiliary),
-      ("Legend,Bot", "copper.gbr", .auxiliary),
-      ("Paste,Top", "sensor.gbr", .auxiliary),
+      ("Soldermask,Top", "sensor-F_Cu.gbr", .topMask),
+      ("Soldermask,Bot", "sensor.gbr", .bottomMask),
+      ("Legend,Bot", "copper.gbr", .silkscreen),
+      ("Paste,Top", "sensor.gbr", .silkscreen),
       ("Glue,Bot", "sensor.gbr", .auxiliary),
       ("Other,Comment", "sensor.gbr", .auxiliary),
       ("Plated,1,2,PTH", "sensor-PTH.gbr", .drills),
@@ -1813,7 +2049,7 @@ final class CoreTests {
     outline.pcbRole = .auxiliary
     XCTAssertEqual(PCBRole.inferred(for: outline), .auxiliary)
     XCTAssertEqual(PCBRole.inferred(for: Layer(name: "board.gbl", kind: .copper)), .bottomCopper)
-    XCTAssertEqual(PCBRole.inferred(for: Layer(name: "F_Silkscreen", kind: .copper)), .auxiliary)
+    XCTAssertEqual(PCBRole.inferred(for: Layer(name: "F_Silkscreen", kind: .copper)), .silkscreen)
     var p = Project()
     p.layers = [outline]
     let saved = try Project.decode(p.encoded())
@@ -2203,7 +2439,7 @@ final class CoreTests {
     ]
     let air = AirRecipe.apply(to: p)
     XCTAssertEqual(air.fabrication!.origin.x, 3 - p.layers[0].bounds.minX, accuracy: 0.001)
-    XCTAssertEqual(PCBRole.inferred(for: p.layers[1]), .auxiliary)
+    XCTAssertEqual(PCBRole.inferred(for: p.layers[1]), .silkscreen)
   }
   func testAirCannotAccidentallyBecomeAnATCProfile() throws {
     var profile = MachineProfile.air
@@ -2442,6 +2678,14 @@ let tests:[(String,() throws->Void)] = [
 ("testNumericInputIgnoresLocale", { try suite.testNumericInputIgnoresLocale() }),
 ("testBottomAuxiliaryLayersAreNotCopper", { try suite.testBottomAuxiliaryLayersAreNotCopper() }),
 ("testUndoCoalescingMergesOneFieldEdit", { suite.testUndoCoalescingMergesOneFieldEdit() }),
+("testBoardRolesFromKiCadProtelAndEasyEDANames", { suite.testBoardRolesFromKiCadProtelAndEasyEDANames() }),
+("testBoardPlatingFromNamesAndX2", { try suite.testBoardPlatingFromNamesAndX2() }),
+("testBoardSetClassifierKiCad8SetWithJobAndIgnoredFiles", { try suite.testBoardSetClassifierKiCad8SetWithJobAndIgnoredFiles() }),
+("testBoardSetClassifierUsesJobFileFunctionAndNamesWithoutX2", { try suite.testBoardSetClassifierUsesJobFileFunctionAndNamesWithoutX2() }),
+("testBoardSetClassifierProtelAndEasyEDASets", { try suite.testBoardSetClassifierProtelAndEasyEDASets() }),
+("testBoardGbrjobIsToleratedWhenMalformed", { suite.testBoardGbrjobIsToleratedWhenMalformed() }),
+("testBoardSummaryGroupsHolesAndListsLayers", { try suite.testBoardSummaryGroupsHolesAndListsLayers() }),
+("testOldProjectsDecodeWithoutBoardInfo", { try suite.testOldProjectsDecodeWithoutBoardInfo() }),
 ("testExcellonCoordinates", { try suite.testExcellonCoordinates() }),
 ("testExcellonSlots", { try suite.testExcellonSlots() }),
 ("testExcellonInchDecimals", { try suite.testExcellonInchDecimals() }),

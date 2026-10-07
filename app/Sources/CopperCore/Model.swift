@@ -88,6 +88,8 @@ public struct Layer: Identifiable, Codable, Equatable, Sendable {
   public var pads: [Drill]?
   public var generatedForJob: Bool?
   public var pcbRole: PCBRole?
+  /// Drill layers: true = plated (PTH), false = non-plated (NPTH), nil = unknown.
+  public var plated: Bool?
   public var minimumExportMargin: Double?
   public var source: String?
   public var notes: [String]
@@ -217,6 +219,8 @@ public struct Project: Codable, Equatable, Sendable {
   public var fabrication: FabricationSetup?
   public var jobSteps: [JobStep]?
   public var heightMap: HeightMap?
+  /// The recognised board when a whole file set was imported; nil for loose layers.
+  public var board: BoardInfo?
   public init() {}
   public func encoded() throws -> Data {
     let e = JSONEncoder()

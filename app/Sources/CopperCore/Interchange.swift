@@ -461,7 +461,9 @@ public enum Importer {
       return try GCodeParser.parse(text, name: name)
     }
     if ["drl", "xln", "exc"].contains(ext) || text.contains("M48") {
-      return try ExcellonParser.parse(text, name: name)
+      var layer = try ExcellonParser.parse(text, name: name)
+      layer.plated = PCBRole.inferredPlating(for: layer)
+      return layer
     }
     return try GerberParser.parse(text, name: name)
   }
