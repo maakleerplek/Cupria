@@ -456,7 +456,6 @@ public enum BoardSetImporter {
       guard sources.count <= maxFiles else { throw CAMError.invalid("More than \(maxFiles) files.") }
     }
     var files: [BoardFile] = []
-    var fileURLs: [URL] = []
     var skipped: [String] = []
     for url in sources {
       let name = url.lastPathComponent
@@ -469,14 +468,26 @@ public enum BoardSetImporter {
         continue
       }
       files.append(BoardFile(name: name, text: text))
-      fileURLs.append(url)
     }
+    return try build(files, skipped: skipped, sourceName: sourceName)
+  }
+
+  /// Imports a board from files already in memory (the built-in example, tests): the same
+  /// classification, layer names and roles as a folder. `name` is used when the files do not name
+  /// the board themselves.
+  public static func load(files: [BoardFile], name: String?) throws -> BoardImport {
+    try build(files, skipped: [], sourceName: name)
+  }
+
+  private static func build(_ files: [BoardFile], skipped: [String], sourceName: String?) throws
+    -> BoardImport
+  {
     let analysis = BoardSetClassifier.analyse(files)
     var ignored = analysis.ignored + skipped
     var results: [(rank: Int, layer: Layer)] = []
     for item in analysis.items {
       do {
-        var layer = try Importer.load(fileURLs[item.index])
+        var layer = try Importer.parse(files[item.index].text, fileName: files[item.index].name)
         layer.name = item.label
         if item.isDrill { layer.plated = item.plated ?? layer.plated }
         if PCBRole.inferred(for: layer) != item.role { layer.pcbRole = item.role }

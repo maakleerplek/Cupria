@@ -1,0 +1,16 @@
+M48
+; DRILL file {KiCad 8.0.4} date 2026-10-01T12:00:00+02:00
+; #@! TF.CreationDate,2026-10-01T12:00:00+02:00
+; #@! TF.GenerationSoftware,KiCad,Pcbnew,8.0.4
+; #@! TF.FileFunction,NonPlated,1,2,NPTH
+;FILE_FORMAT=3:4
+METRIC,LZ
+T1C3.2000
+%
+G90
+T1
+X4.5000Y4.5000
+X45.5000Y4.5000
+X4.5000Y35.5000
+X45.5000Y35.5000
+M30
