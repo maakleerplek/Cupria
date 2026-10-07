@@ -85,9 +85,15 @@ public struct StepSummary: Sendable, Identifiable {
   public var toolName: String
   public var minutes: Double
   public var pathLength: Double
+  /// What the rest of the job saved this step, e.g. "Skips 4 holes · −0.4 min" (see `ProcessContext`).
+  public var contextNotes: [String]
+  /// Estimated minutes the context rules saved; `minutes` is already net of them.
+  public var savedMinutes: Double
+  /// Nothing left to cut: the step writes no program and is not part of the tool sequence.
+  public var skipped: Bool { pathLength <= 0 }
   public init(
     id: UUID, name: String, operation: JobOperation, toolNumber: Int, toolName: String,
-    minutes: Double, pathLength: Double
+    minutes: Double, pathLength: Double, contextNotes: [String] = [], savedMinutes: Double = 0
   ) {
     self.id = id
     self.name = name
@@ -96,6 +102,8 @@ public struct StepSummary: Sendable, Identifiable {
     self.toolName = toolName
     self.minutes = minutes
     self.pathLength = pathLength
+    self.contextNotes = contextNotes
+    self.savedMinutes = savedMinutes
   }
 }
 /// One stage of the job: its steps, the file(s) that run it and its own tool timeline.
@@ -117,7 +125,7 @@ public struct StageProgram: Sendable, Identifiable {
     self.stage = stage
     self.fileNames = fileNames
     self.summaries = summaries
-    toolSequence = summaries.map(\.toolNumber).reduce(into: []) {
+    toolSequence = summaries.filter { !$0.skipped }.map(\.toolNumber).reduce(into: []) {
       if $0.last != $1 { $0.append($1) }
     }
     toolChanges = max(0, toolSequence.count - 1)
@@ -137,7 +145,9 @@ public struct JobPackage: Sendable {
   public var stages: [StageProgram] = []
   /// Tool numbers in run order, consecutive repeats collapsed.
   public var toolSequence: [Int] {
-    summaries.map(\.toolNumber).reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+    summaries.filter { !$0.skipped }.map(\.toolNumber).reduce(into: []) {
+      if $0.last != $1 { $0.append($1) }
+    }
   }
   /// Tool swaps after the first tool is fitted.
   public var toolChanges: Int { max(0, toolSequence.count - 1) }
@@ -261,6 +271,34 @@ public enum JobBuilder {
         tool.plunge <= setup.machine.maxFeed
       else { throw CAMError.invalid("\(tool.name) exceeds configured spindle/feed limits.") }
       var path: Layer
+      var contextNotes: [String] = []
+      var savedMinutes = 0.0
+      // Mirrors CAM.gcode G1 moves: each pass plunges from safe Z at plunge feed (once per hole or path).
+      func estimate(_ path: Layer) -> (minutes: Double, length: Double) {
+        let plunges = CAM.passDepths(s).reduce(0.0) { $0 + s.safeZ - $1 }
+        let passes = Double(passCount(depth: s.depth, stepDown: s.stepDown))
+        let starts = Double(
+          path.kind == .drill ? path.drills.count : path.contours.filter { !$0.points.isEmpty }.count)
+        let lateral = path.pathLength * passes
+        return (lateral / s.feed + starts * plunges / s.plunge, lateral + starts * plunges)
+      }
+      // Rule 2 (ProcessContext): hits inside a larger milled hole are cut by that hole already.
+      var source = layer
+      if [.drilling, .holeMilling].contains(step.operation) && options.skipsThroughCuts {
+        let covered = ProcessContext.coveredHits(
+          in: layer, step: step, project: project, steps: active, setup: setup)
+        if !covered.isEmpty {
+          source.drills = layer.drills.enumerated().filter { !covered.contains($0.offset) }.map(\.element)
+          var skippedLayer = layer
+          skippedLayer.drills = covered.map { layer.drills[$0] }
+          let saved = step.operation == .drilling
+            ? skippedLayer : try CAM.millDrills(skippedLayer, settings: s)
+          savedMinutes = estimate(saved).minutes
+          contextNotes.append(
+            "Skips \(ProcessContext.plural(covered.count, "hole")) inside larger milled holes · −\(number(savedMinutes, 1)) min"
+          )
+        }
+      }
       switch step.operation {
       case .isolation: path = try CAM.isolation(layer, settings: s)
       case .clearing:
@@ -273,19 +311,46 @@ public enum JobBuilder {
             "Copper clearing needs one Board outline role or an explicit boundary in the step settings."
           )
         }
-        path = try CopperClearing.paths(copper: layer, outline: outline, settings: s)
+        var exclude: [Contour] = []
+        var features: [ProcessContext.Feature] = []
+        if options.skipsThroughCuts {
+          features = ProcessContext.throughCutFeatures(project: project, steps: active, setup: setup)
+          exclude = ProcessContext.union(features)
+        }
+        path = try CopperClearing.paths(
+          copper: layer, outline: outline, settings: s, exclude: exclude)
+        if !exclude.isEmpty {
+          let exposed = try CopperClearing.region(copper: layer, outline: outline)
+          let savings = try ProcessContext.savings(region: exposed, features: features)
+          if !savings.isEmpty {
+            let before = try CopperClearing.paths(copper: layer, outline: outline, settings: s)
+            savedMinutes = max(0, estimate(before).minutes - estimate(path).minutes)
+            contextNotes.append(savings.note(minutes: savedMinutes))
+          }
+          if path.contours.isEmpty { contextNotes += path.notes }
+        }
       case .drilling:
         guard tool.kind == .drill else {
           throw CAMError.invalid("Assign a drill to drilling operations.")
         }
-        path = layer
-      case .holeMilling: path = try CAM.millDrills(layer, settings: s)
+        path = source
+      case .holeMilling: path = try CAM.millDrills(source, settings: s)
       case .cutout: path = try BoardOutline.cutout(layer, settings: s, tabs: options.tabs)
       case .preparedPaths:
         guard layer.kind == .toolpath || layer.kind == .geometry else {
           throw CAMError.invalid("Prepared paths requires a toolpath/geometry layer.")
         }
         path = layer
+      }
+      if path.kind == .drill ? path.drills.isEmpty : path.contours.isEmpty {
+        let note = "Skipped: nothing left to cut" + (contextNotes.isEmpty ? "" : ". ")
+        let summary = StepSummary(
+          id: step.id, name: step.name, operation: step.operation, toolNumber: tool.number,
+          toolName: tool.name, minutes: 0, pathLength: 0,
+          contextNotes: [note + contextNotes.joined(separator: " ")], savedMinutes: savedMinutes)
+        summaries.append(summary)
+        stageSummaries[stageIndex].append(summary)
+        continue
       }
       path = path.transformed { $0 + setup.origin }
       let b = try MachiningEnvelope.bounds(of: path, diameter: s.diameter)
@@ -341,15 +406,11 @@ public enum JobBuilder {
         try CalculationBudget.check(estimatedLines: Double(lineCount))
       }
       paths.append(path)
-      // Mirrors CAM.gcode G1 moves: each pass plunges from safe Z at plunge feed (once per hole or path).
-      let plunges = CAM.passDepths(s).reduce(0.0) { $0 + s.safeZ - $1 }
-      let passes = Double(passCount(depth: s.depth, stepDown: s.stepDown))
-      let starts = Double(path.kind == .drill ? path.drills.count : path.contours.filter { !$0.points.isEmpty }.count)
-      let lateral = path.pathLength * passes
+      let (minutes, length) = estimate(path)
       let summary = StepSummary(
         id: step.id, name: step.name, operation: step.operation, toolNumber: tool.number,
-        toolName: tool.name, minutes: lateral / s.feed + starts * plunges / s.plunge,
-        pathLength: lateral + starts * plunges)
+        toolName: tool.name, minutes: minutes, pathLength: length, contextNotes: contextNotes,
+        savedMinutes: savedMinutes)
       summaries.append(summary)
       stageSummaries[stageIndex].append(summary)
     }

@@ -7,6 +7,10 @@ public struct JobOptions: Codable, Equatable, Sendable {
   public var tabs = 4
   public var tabWidth = 2.0
   public var boundaryLayerID: UUID?
+  /// Leave out work that a through-cut hole, slot or cut-out of the job makes pointless: clearing
+  /// skips their area, drilling skips hits inside larger milled holes. nil means true.
+  public var skipThroughCuts: Bool?
+  public var skipsThroughCuts: Bool { skipThroughCuts ?? true }
   public init() {}
   public func apply(to settings: inout Machining) throws {
     guard tabs >= 0, tabs <= 100 else { throw CAMError.invalid("Use 0–100 holding tabs.") }
