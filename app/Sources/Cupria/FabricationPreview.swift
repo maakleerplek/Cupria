@@ -5,12 +5,27 @@ struct FabricationPreview: View {
   let project: Project
   let package: JobPackage?
   @State private var selected = -1
+  @State private var hidden: Set<JobStage> = []
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
         Label("Stock and toolpath preview", systemImage: "viewfinder").font(.headline)
         Spacer()
         if let package {
+          if package.stages.count > 1 {
+            ForEach(package.stages) { program in
+              let on = !hidden.contains(program.stage)
+              Button {
+                if on { hidden.insert(program.stage) } else { hidden.remove(program.stage) }
+              } label: {
+                Chip(
+                  text: program.stage.shortTitle, symbol: on ? "eye" : "eye.slash",
+                  tint: on ? program.stage.tint : .secondary)
+              }.buttonStyle(.plain).help(on ? "Hide \(program.stage.title)" : "Show \(program.stage.title)")
+                .accessibilityLabel("\(program.stage.title) paths")
+                .accessibilityValue(on ? "Shown" : "Hidden")
+            }
+          }
           Picker("Show operation", selection: $selected) {
             Text("All operations").tag(-1)
             ForEach(package.paths.indices, id: \.self) {
@@ -62,8 +77,16 @@ struct FabricationPreview: View {
         }
         if let package {
           // Paths follow the included steps, so each uses its operation's legend colour.
-          let colors = package.summaries.map(\.operation.tint)
+          // paths[i] belongs to the i-th summary that cuts something (skipped steps write no path).
+          let live = package.summaries.filter { !$0.skipped }
+          let colors = live.map(\.operation.tint)
+          let stageOf = Dictionary(
+            package.stages.flatMap { p in p.summaries.map { ($0.id, p.stage) } },
+            uniquingKeysWith: { a, _ in a })
           for (i, layer) in package.paths.enumerated() where selected == -1 || selected == i {
+            if live.indices.contains(i), let stage = stageOf[live[i].id], hidden.contains(stage) {
+              continue
+            }
             for contour in layer.contours where contour.points.count == 1 {
               let center = point(contour.points[0])
               let radius = max(1, (layer.toolDiameter ?? 0.2) * scale / 2)
