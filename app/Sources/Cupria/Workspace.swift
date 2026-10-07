@@ -150,45 +150,87 @@ struct Activity: Identifiable {
     if let page { fabricationPage = page }
     showFabrication = true
   }
-  /// Plans the complete job, undoable, and returns the note to show. This is the one place a
-  /// `PlanOptions`-based planner (#145) replaces `PCBPlanner.plan`.
-  func planJob(copperID: UUID?) throws -> String {
+  /// Warnings and notes of the last plan (`PlanReport`); cleared by a new import or plan.
+  @Published var planWarnings: [String] = []
+  @Published var planNotes: [String] = []
+  /// The project as the planner needs it: a machine setup, with the board's thickness.
+  private func planningBase() -> Project {
     var base = project
     if base.fabrication == nil {
       base.fabrication = FabricationSetup()
       if let thickness = base.board?.thickness { base.fabrication?.thickness = thickness }
     }
-    let planned = try PCBPlanner.plan(base, copperID: copperID)
-    let dups = PCBPlanner.duplicateHoleCount(base)
+    return base
+  }
+  /// The options a plan uses now, with the copper side filled in from the board.
+  var planOptions: PlanOptions {
+    var options = project.jobPlan?.options ?? PlanOptions()
+    options.copperSide = options.copperSide ?? project.board?.copperSide
+    return options
+  }
+  var hasPlan: Bool { !(project.jobSteps ?? []).isEmpty }
+  /// What planning with `options` would change, or why it cannot.
+  func planPreview(_ options: PlanOptions) -> Result<PlanChange, Error> {
+    Result { try PCBPlanner.preview(planningBase(), options: options) }
+  }
+  /// Plans the complete job with the remembered options (or `options`), undoable, and returns the
+  /// line to log. A board takes its copper side from the options; a loose project from `copperID`.
+  @discardableResult func planJob(
+    copperID: UUID?, options: PlanOptions? = nil, restoring: Bool = false
+  ) throws -> String {
+    var base = planningBase()
+    if restoring { base = PCBPlanner.restoreDismissed(in: base) }
+    let chosen = options ?? base.jobPlan?.options ?? PlanOptions()
+    let copper =
+      base.board == nil
+      ? base.layers.first {
+        $0.id == copperID && [.topCopper, .bottomCopper].contains(PCBRole.inferred(for: $0))
+      }?.id : nil
+    let (planned, report) = try PCBPlanner.plan(base, options: chosen, copperID: copper)
     checkpoint()
     project = planned
-    return "Complete PCB sequence created. All drill sizes and slots are assigned; outline is last."
-      + (dups > 0 ? " Skipped \(dups) duplicate hole(s) found in more than one drill layer." : "")
+    if let side = chosen.copperSide, project.board != nil { project.board?.copperSide = side }
+    planWarnings = report.warnings
+    planNotes = report.notes
+    let steps = planned.jobSteps ?? []
+    let counts = JobStage.allCases.compactMap { stage -> String? in
+      let n = steps.filter { $0.origin == .planned && $0.resolvedStage == stage }.count
+      return n > 0 ? "\(stage.shortTitle) \(n)" : nil
+    }
+    let kept = steps.filter { $0.origin == .manual }.count
+    let total = steps.count - kept
+    return "Planned \(total) step\(total == 1 ? "" : "s")"
+      + (counts.isEmpty ? "" : " (" + counts.joined(separator: ", ") + ")")
+      + (kept > 0 ? ", kept \(kept) of yours" : "")
   }
-  /// The copper layer of the board's chosen side.
-  var boardCopperID: UUID? {
-    guard let side = project.board?.copperSide else { return nil }
-    let role: PCBRole = side == .top ? .topCopper : .bottomCopper
-    return project.layers.first { $0.generatedForJob != true && PCBRole.inferred(for: $0) == role }?.id
-  }
-  /// One click from a recognised board to a planned job, then the Job step.
-  func planBoard() {
-    guard !busy, let side = project.board?.copperSide else { return }
+  /// One click from a recognised board to a planned job, then the Job step. `options` replaces the
+  /// remembered ones (the options popover).
+  func planBoard(options: PlanOptions? = nil) {
+    guard !busy, project.board != nil else { return }
     do {
-      let copper = boardCopperID
-      if copper == nil && project.layers.contains(where: {
-        [.topCopper, .bottomCopper].contains(PCBRole.inferred(for: $0))
-      }) {
-        throw CAMError.invalid("This board has no \(side.rawValue) copper layer. Change the copper side.")
-      }
-      log(try planJob(copperID: copper))
+      log(try planJob(copperID: nil, options: options))
       openFabrication(page: 2)
     } catch { fail(error) }
   }
-  func setCopperSide(_ side: BoardSide) {
-    guard project.board != nil, project.board?.copperSide != side else { return }
+  /// Plan the steps again that were deleted from the plan.
+  func restoreDeletedSteps() {
+    guard !busy, !(project.jobPlan?.dismissedKeys ?? []).isEmpty else { return }
+    do {
+      let before = project.jobSteps?.count ?? 0
+      try planJob(copperID: nil, restoring: true)
+      let n = (project.jobSteps?.count ?? 0) - before
+      log("Restored \(n) deleted step\(n == 1 ? "" : "s")")
+    } catch { fail(error) }
+  }
+  /// Delete a step. A planned one is remembered as deleted so planning again leaves it out.
+  func deleteStep(_ id: UUID) {
+    guard let step = project.jobSteps?.first(where: { $0.id == id }) else { return }
     checkpoint()
-    project.board?.copperSide = side
+    if step.origin == .planned {
+      project = PCBPlanner.dismiss(stepID: id, in: project)
+    } else {
+      project.jobSteps?.removeAll { $0.id == id }
+    }
   }
   @Published var busy = false
   private var geometryTask: Task<[Layer], Error>?
@@ -338,6 +380,8 @@ struct Activity: Identifiable {
   func resetDocumentView() {
     measurement = nil
     boardCardDismissed = false
+    planWarnings = []
+    planNotes = []
     cursor = Point(0, 0)
     tool = .select
     showCode = false
@@ -424,6 +468,8 @@ struct Activity: Identifiable {
           add(set.layers)
           project.board = set.board
           boardCardDismissed = false
+          planWarnings = []
+          planNotes = []
           if project.title == Project().title { project.title = set.board.name }
           if let thickness = set.board.thickness, project.fabrication != nil {
             project.fabrication?.thickness = thickness
@@ -444,6 +490,8 @@ struct Activity: Identifiable {
           try urls.map { try Importer.load($0) }
         }.value
         add(layers)
+        planWarnings = []
+        planNotes = []
         log("Imported \(layers.count) file\(layers.count==1 ? "":"s")")
       } catch { fail(error) }
       busy = false
