@@ -35,7 +35,8 @@ public enum JobExport {
         to: directory.appendingPathComponent("machine-and-tools.json"), options: .atomic)
       try encoder.encode(steps).write(
         to: directory.appendingPathComponent("job-steps.json"), options: .atomic)
-      try JobIntegrity.writeManifest(in: directory, source: package.sourceFingerprint)
+      try JobIntegrity.writeManifest(
+        in: directory, source: package.sourceFingerprint, stages: package.stages)
       try JobIntegrity.verify(directory)
     } catch {
       try? FileManager.default.removeItem(at: directory)
@@ -45,6 +46,10 @@ public enum JobExport {
   public static func setupSheet(
     _ package: JobPackage, project: Project, setup: FabricationSetup, steps: [JobStep]
   ) -> String {
+    let enabled = JobStages.ordered(steps.filter(\.enabled))
+    let stages = JobStages.present(enabled)
+    let multi = stages.count > 1
+    let mode = setup.resolvedOutput
     var lines = [
       "CUPRIA — PCB JOB SETUP", project.title, "Machine: \(setup.machine.name)",
       "Stock: \(number(setup.stockWidth,2)) × \(number(setup.stockHeight,2)) × \(number(setup.thickness,2)) mm",
@@ -56,14 +61,34 @@ public enum JobExport {
       "Cutting-time estimate: \(number(package.cuttingMinutes,1)) min (excludes acceleration, travel, probing and tool changes)",
       "",
       "NC files: " + package.files.map(\.name).joined(separator: ", "),
-      setup.resolvedOutput == .combined
-        ? "Run 00_complete_job.nc. It contains every operation below with M6 tool changes."
-        : setup.machine.change == .separateFiles
-          ? "Run the numbered NC files in order, changing/calibrating the cutter between files."
-          : "Run the numbered NC files in order. Each file starts with its own M6 tool change.",
-      "", "ORDERED OPERATIONS",
+      multi
+        ? JobStages.runInstructions(
+          output: mode, stages: stages, separateFiles: setup.machine.change == .separateFiles
+        ).joined(separator: "\n")
+        : mode != .perStep
+          ? "Run 00_complete_job.nc. It contains every operation below with M6 tool changes."
+          : setup.machine.change == .separateFiles
+            ? "Run the numbered NC files in order, changing/calibrating the cutter between files."
+            : "Run the numbered NC files in order. Each file starts with its own M6 tool change.",
     ]
-    for (i, s) in steps.filter(\.enabled).enumerated() {
+    if multi {
+      lines += ["", "STAGES"]
+      for (i, stage) in stages.enumerated() {
+        let program = package.stages.first { $0.stage == stage }
+        lines.append(
+          "\(i+1). \(stage.title) · \(number(program?.minutes ?? 0, 1)) min · tools "
+            + (program?.toolSequence ?? []).map { "T\($0)" }.joined(separator: " → ")
+            + " · " + (program?.fileNames.joined(separator: ", ") ?? ""))
+        if i < stages.count - 1 { lines.append("   Then: \(JobStages.betweenStages)") }
+      }
+    }
+    lines += ["", "ORDERED OPERATIONS"]
+    var shown: JobStage?
+    for (i, s) in enabled.enumerated() {
+      if multi && shown != s.resolvedStage {
+        shown = s.resolvedStage
+        lines.append("Stage \(stages.firstIndex(of: s.resolvedStage)! + 1): \(s.resolvedStage.title)")
+      }
       let tool = setup.tools.first { $0.id == s.toolID }
       lines.append(
         "\(i+1). \(s.name) · \(s.operation.rawValue) · T\(tool?.number ?? -1) \(tool?.name ?? "MISSING") · depth \(number((try? s.resolvedDepth(setup)) ?? s.depth,3)) mm"

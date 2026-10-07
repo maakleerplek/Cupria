@@ -12,11 +12,20 @@ public enum JobIntegrity {
     var bytes: Int
     var sha256: String
   }
+  /// Present only for jobs with more than one stage.
+  struct StageEntry: Codable {
+    var stage: String
+    var title: String
+    var files: [String]
+    var pauseBefore: Bool
+    var workBefore: String?
+  }
   struct Manifest: Codable {
     var format = 1
     var generator = "Cupria"
     var sourceFingerprint: String
     var files: [Entry]
+    var stages: [StageEntry]?
   }
   public static func hash(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -28,7 +37,9 @@ public enum JobIntegrity {
     encoder.outputFormatting = [.sortedKeys]
     return hash(try encoder.encode(Inputs(project: project, setup: setup, steps: steps)))
   }
-  static func writeManifest(in directory: URL, source: String) throws {
+  static func writeManifest(in directory: URL, source: String, stages: [StageProgram] = [])
+    throws
+  {
     let urls = try FileManager.default.contentsOfDirectory(
       at: directory, includingPropertiesForKeys: nil
     ).sorted { $0.lastPathComponent < $1.lastPathComponent }
@@ -38,7 +49,14 @@ public enum JobIntegrity {
     }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    try encoder.encode(Manifest(sourceFingerprint: source, files: entries)).write(
+    let listed =
+      stages.count > 1
+      ? stages.enumerated().map { i, p in
+        StageEntry(
+          stage: p.stage.rawValue, title: p.stage.title, files: p.fileNames,
+          pauseBefore: p.startsWithPause, workBefore: i > 0 ? JobStages.betweenStages : nil)
+      } : nil
+    try encoder.encode(Manifest(sourceFingerprint: source, files: entries, stages: listed)).write(
       to: directory.appendingPathComponent("manifest.json"), options: .atomic)
   }
   public static func verify(_ directory: URL) throws {

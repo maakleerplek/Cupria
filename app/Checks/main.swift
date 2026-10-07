@@ -1334,6 +1334,319 @@ final class CoreTests {
     placed.fabrication?.origin = Point(6, 5)
     XCTAssertTrue(placed.toolpathInput != p.toolpathInput)
   }
+  /// Carvera job with a second stage: T2 and T3 steps after the solder mask, listed after stage 1.
+  func twoStageJob() throws -> (Project, FabricationSetup, [JobStep]) {
+    var (project, setup, steps) = try carveraJob()
+    let copper = steps[0].layerID
+    var mask = JobStep(
+      name: "Mask pass", layerID: copper, toolID: setup.tools[0].id, operation: .isolation,
+      depth: -0.05)
+    mask.stage = .afterMask
+    mask.origin = .planned
+    var wide = JobStep(
+      name: "Mask wide", layerID: copper, toolID: setup.tools[1].id, operation: .isolation,
+      depth: -0.05)
+    wide.stage = .afterMask
+    steps += [mask, wide]
+    project.jobSteps = steps
+    return (project, setup, steps)
+  }
+  func nonEmptyLines(_ code: String) -> [String] {
+    code.components(separatedBy: "\n").filter { !$0.isEmpty }
+  }
+  func testStageGroupsDefaultsAndOldStepsDecode() throws {
+    let groups: [JobOperation: JobGroup] = [
+      .isolation: .copper, .clearing: .copper, .drilling: .holes, .holeMilling: .holes,
+      .cutout: .outline, .preparedPaths: .custom,
+    ]
+    for operation in JobOperation.allCases {
+      XCTAssertEqual(operation.group, groups[operation])
+      XCTAssertEqual(operation.defaultStage, .machining)
+    }
+    XCTAssertEqual(JobStage.machining.title, "Machining")
+    XCTAssertEqual(JobStage.afterMask.title, "After solder mask")
+    XCTAssertEqual(JobStage.machining.shortTitle, "Before mask")
+    XCTAssertEqual(JobStage.afterMask.shortTitle, "After mask")
+    XCTAssertEqual(JobGroup.allCases.map(\.title), ["Copper", "Holes", "Outline", "Mask", "Custom"])
+    var (project, _, steps) = try twoStageJob()
+    XCTAssertEqual(steps[0].resolvedStage, .machining)
+    XCTAssertEqual(steps[4].resolvedStage, .afterMask)
+    // A project saved before stages existed has neither key.
+    let plain = try Project.decode(project.encoded())
+    XCTAssertTrue(plain.jobSteps?[4].stage == .afterMask)
+    XCTAssertTrue(plain.jobSteps?[4].origin == .planned)
+    for i in steps.indices {
+      steps[i].stage = nil
+      steps[i].origin = nil
+    }
+    project.jobSteps = steps
+    let old = String(decoding: try project.encoded(), as: UTF8.self)
+    XCTAssertFalse(old.contains("afterMask"))
+    XCTAssertFalse(old.contains("planned"))
+    XCTAssertFalse(old.contains("\"stage\""))
+    let reopened = try Project.decode(Data(old.utf8))
+    XCTAssertEqual(reopened.jobSteps, steps)
+    XCTAssertEqual(reopened.jobSteps?[4].resolvedStage, .machining)
+    XCTAssertTrue(reopened.jobSteps?[4].origin == nil)
+  }
+  func testSingleStageOutputIsUnchanged() throws {
+    let (project, setup, steps) = try carveraJob()
+    let plain = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    var explicit = steps
+    for i in explicit.indices {
+      explicit[i].stage = .machining
+      explicit[i].origin = .manual
+    }
+    let tagged = try JobBuilder.build(project: project, setup: setup, steps: explicit)
+    XCTAssertEqual(plain.files.map(\.name), ["00_complete_job.nc"])
+    XCTAssertEqual(plain.files.map(\.code), tagged.files.map(\.code))
+    XCTAssertFalse(plain.files[0].code.contains("STAGE"))
+    XCTAssertEqual(plain.stages.count, 1)
+    XCTAssertEqual(plain.stages[0].stage, .machining)
+    XCTAssertEqual(plain.stages[0].fileNames, ["00_complete_job.nc"])
+    XCTAssertEqual(plain.stages[0].toolSequence, plain.toolSequence)
+    XCTAssertEqual(plain.stages[0].toolChanges, plain.toolChanges)
+    XCTAssertEqual(plain.stages[0].minutes, plain.cuttingMinutes, accuracy: 1e-9)
+    XCTAssertFalse(plain.stages[0].startsWithPause)
+    // A lone stage-2 job is a single program too, and "per stage" then means the one file.
+    var only = steps
+    for i in only.indices { only[i].stage = .afterMask }
+    var split = setup
+    split.output = .perStage
+    let lone = try JobBuilder.build(project: project, setup: split, steps: only)
+    XCTAssertEqual(lone.files.map(\.name), ["00_complete_job.nc"])
+    XCTAssertEqual(lone.stages.map(\.stage), [.afterMask])
+    split.output = .perStep
+    let perStep = try JobBuilder.build(project: project, setup: split, steps: steps)
+    XCTAssertEqual(
+      perStep.files.map(\.name), ["01_T2.nc", "02_T4.nc", "03_T3.nc", "04_T3.nc"])
+    let (_, _, sheet) = try exportedNames(plain, project, setup, steps)
+    XCTAssertFalse(sheet.contains("STAGES"))
+    XCTAssertFalse(sheet.contains("solder mask"))
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try JobExport.write(plain, project: project, setup: setup, steps: steps, to: dir)
+    let manifest = try String(
+      contentsOf: dir.appendingPathComponent("manifest.json"), encoding: .utf8)
+    XCTAssertFalse(manifest.contains("stages"))
+  }
+  func testTwoStageCombinedProgramPausesAtTheToolChange() throws {
+    let (project, setup, steps) = try twoStageJob()
+    let package = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(package.files.map(\.name), ["00_complete_job.nc"])
+    let lines = nonEmptyLines(package.files[0].code)
+    XCTAssertEqual(lines[0], "(Cupria - Makera Carvera Air)")
+    XCTAssertEqual(lines.filter { $0.hasPrefix("(Cupria") }.count, 1)
+    for word in ["G21", "G90", "G17", "G94", "G54"] {
+      XCTAssertEqual(lines.filter { $0 == word }.count, 1)
+    }
+    XCTAssertEqual(Array(lines.suffix(2)), ["M5", "M30"])
+    XCTAssertEqual(lines.filter { $0 == "M30" || $0 == "M2" }.count, 1)
+    // The cutout reuses T3 inside stage 1: no extra change there.
+    XCTAssertEqual(
+      lines.filter { $0.hasPrefix("M6 ") }, ["M6 T2", "M6 T4", "M6 T3", "M6 T2", "M6 T3"])
+    XCTAssertEqual(lines.filter { $0.hasPrefix("(==== STAGE") }.count, 2)
+    XCTAssertTrue(lines.contains("(==== STAGE 1: Machining ====)"))
+    let banner = try XCTUnwrap(lines.firstIndex(of: "(==== STAGE 2: After solder mask ====)"))
+    XCTAssertTrue(lines[banner + 1].hasPrefix("G0 Z"))
+    XCTAssertEqual(lines[banner + 2], "M5")
+    XCTAssertTrue(lines[banner + 3].hasPrefix("(PAUSE FOR SOLDER MASK"))
+    XCTAssertFalse(lines.joined().contains(";"))
+    let change = try XCTUnwrap(lines[banner...].firstIndex { $0.hasPrefix("M6 ") })
+    XCTAssertEqual(lines[banner...change].filter { $0.hasPrefix("M6 ") }.count, 1)
+    XCTAssertEqual(lines[change], "M6 T2")
+    XCTAssertTrue(lines[change - 1].hasPrefix("(TOOL CHANGE: T2 "))
+    XCTAssertTrue(lines[change + 1].hasPrefix("(Tool diameter "))
+    XCTAssertTrue(lines[change + 2].hasPrefix("M3 S"))
+    XCTAssertEqual(lines[change + 3], "G4 S2")
+    // The spindle is stopped before every change, also at the boundary.
+    let lastM3 = try XCTUnwrap(lines[..<change].lastIndex { $0.hasPrefix("M3 ") })
+    let lastM5 = try XCTUnwrap(lines[..<change].lastIndex { $0 == "M5" })
+    XCTAssertGreaterThan(lastM5, lastM3)
+    let parsed = try GCodeParser.parse(package.files[0].code)
+    XCTAssertTrue(parsed.pathLength > 0)
+    // Per stage.
+    XCTAssertEqual(package.stages.map(\.stage), [.machining, .afterMask])
+    XCTAssertEqual(package.stages.map(\.id), [.machining, .afterMask])
+    XCTAssertEqual(package.stages[0].toolSequence, [2, 4, 3])
+    XCTAssertEqual(package.stages[1].toolSequence, [2, 3])
+    XCTAssertEqual(package.stages.map(\.toolChanges), [2, 1])
+    XCTAssertEqual(package.stages.map(\.startsWithPause), [false, true])
+    XCTAssertEqual(
+      package.stages.map(\.fileNames), [["00_complete_job.nc"], ["00_complete_job.nc"]])
+    XCTAssertEqual(package.stages[0].summaries.map(\.name), ["Isolation", "Drilling", "Wide isolation", "Outline"])
+    XCTAssertEqual(package.stages[1].summaries.map(\.name), ["Mask pass", "Mask wide"])
+    XCTAssertEqual(package.toolSequence, [2, 4, 3, 2, 3])
+    XCTAssertEqual(package.toolChanges, 4)
+    XCTAssertEqual(
+      package.stages.reduce(0) { $0 + $1.minutes }, package.cuttingMinutes, accuracy: 1e-9)
+    XCTAssertEqual(package.summaries.count, 6)
+    // Plain GRBL/LinuxCNC: one preamble, one M2, the same boundary.
+    var linux = setup
+    linux.machine = .linuxCNC
+    let grbl = try JobBuilder.build(project: project, setup: linux, steps: steps)
+    let g = nonEmptyLines(grbl.files[0].code)
+    XCTAssertEqual(grbl.files.count, 1)
+    XCTAssertEqual(g.filter { $0 == "(Cupria ordered PCB job)" }.count, 1)
+    XCTAssertEqual(Array(g.suffix(2)), ["M5", "M2"])
+    XCTAssertEqual(g.filter { $0 == "M2" }.count, 1)
+    XCTAssertEqual(g.filter { $0.hasPrefix("M6 ") }.count, 5)
+    let gb = try XCTUnwrap(g.firstIndex(of: "(==== STAGE 2: After solder mask ====)"))
+    XCTAssertTrue(g[gb + 3].hasPrefix("(PAUSE FOR SOLDER MASK"))
+    let gc = try XCTUnwrap(g[gb...].firstIndex { $0.hasPrefix("M6 ") })
+    XCTAssertEqual(g[gc], "M6 T2")
+  }
+  func testCombinedStageBoundaryNeedsADifferentTool() throws {
+    var (project, setup, steps) = try twoStageJob()
+    // Stage 1 ends with T3; make stage 2 start with it too.
+    steps[4].toolID = setup.tools[1].id
+    project.jobSteps = steps
+    var message = ""
+    do { _ = try JobBuilder.build(project: project, setup: setup, steps: steps) } catch {
+      message = error.localizedDescription
+    }
+    XCTAssertEqual(message, JobStages.pauseConflictMessage)
+    XCTAssertTrue(message.contains("would not pause for the solder mask"))
+    let issues = JobPreflight.evaluate(project)
+    XCTAssertTrue(issues.contains { $0.id == "stagepause" && $0.blocking && $0.page == 5 })
+    // One program per stage or per step has no such problem.
+    for mode in [NCOutputMode.perStage, .perStep] {
+      var other = setup
+      other.output = mode
+      project.fabrication = other
+      let package = try JobBuilder.build(project: project, setup: other, steps: steps)
+      XCTAssertEqual(package.stages.count, 2)
+      XCTAssertFalse(package.stages[1].startsWithPause)
+      XCTAssertFalse(JobPreflight.evaluate(project).contains { $0.id == "stagepause" })
+    }
+    // A single stage never has a boundary.
+    XCTAssertFalse(
+      JobStages.pauseConflict(steps.filter { $0.resolvedStage == .machining }, tools: setup.tools))
+  }
+  func testTwoStageProgramPerStageAndPerStepFiles() throws {
+    let (project, original, steps) = try twoStageJob()
+    var setup = original
+    setup.output = .perStage
+    let staged = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(staged.files.map(\.name), ["01_machining.nc", "02_after-mask.nc"])
+    XCTAssertEqual(staged.stages.map(\.fileNames), [["01_machining.nc"], ["02_after-mask.nc"]])
+    XCTAssertEqual(staged.stages.map(\.startsWithPause), [false, false])
+    for file in staged.files {
+      let lines = nonEmptyLines(file.code)
+      XCTAssertEqual(lines.filter { $0.hasPrefix("(Cupria") }.count, 1)
+      XCTAssertEqual(Array(lines.suffix(2)), ["M5", "M30"])
+      XCTAssertEqual(lines.filter { $0 == "M30" }.count, 1)
+      XCTAssertFalse(file.code.contains("STAGE"))
+    }
+    XCTAssertEqual(
+      nonEmptyLines(staged.files[0].code).filter { $0.hasPrefix("M6 ") }, ["M6 T2", "M6 T4", "M6 T3"])
+    XCTAssertEqual(
+      nonEmptyLines(staged.files[1].code).filter { $0.hasPrefix("M6 ") }, ["M6 T2", "M6 T3"])
+    XCTAssertFalse(staged.files[0].code.contains("Mask pass"))
+    XCTAssertTrue(staged.files[1].code.contains("Mask pass"))
+    setup.output = .perStep
+    let perStep = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(
+      perStep.files.map(\.name),
+      ["S1_01_T2.nc", "S1_02_T4.nc", "S1_03_T3.nc", "S1_04_T3.nc", "S2_01_T2.nc", "S2_02_T3.nc"])
+    XCTAssertEqual(perStep.stages[0].fileNames.count, 4)
+    XCTAssertEqual(perStep.stages[1].fileNames, ["S2_01_T2.nc", "S2_02_T3.nc"])
+    for file in perStep.files {
+      XCTAssertEqual(Array(nonEmptyLines(file.code).suffix(2)), ["M5", "M30"])
+    }
+  }
+  func testTwoStageSetupSheetHandoffAndManifest() throws {
+    let (project, original, steps) = try twoStageJob()
+    let between = JobStages.betweenStages
+    XCTAssertEqual(
+      between,
+      "Apply and cure the solder mask, refit the board with the same work zero, re-probe Z on the masked surface.")
+    var setup = original
+    let combined = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    let (names, listed, sheet) = try exportedNames(combined, project, setup, steps)
+    XCTAssertEqual(names.filter { $0.hasSuffix(".nc") }, ["00_complete_job.nc"])
+    XCTAssertEqual(listed.filter { $0.hasSuffix(".nc") }, ["00_complete_job.nc"])
+    XCTAssertTrue(sheet.contains("STAGES\n1. Machining"))
+    XCTAssertTrue(sheet.contains("2. After solder mask"))
+    XCTAssertTrue(sheet.contains("Stage 2: After solder mask\n"))
+    XCTAssertTrue(sheet.contains(between))
+    XCTAssertTrue(sheet.contains("Load 00_complete_job.nc and start it once."))
+    XCTAssertTrue(sheet.contains("leave the board where it is (same work zero)"))
+    XCTAssertTrue(sheet.contains("tools T2 → T4 → T3"))
+    XCTAssertTrue(combined.instructions.contains { $0.contains("start it once") })
+    let handoff = ControllerHandoff.instructions(setup: setup, project: project)
+    XCTAssertTrue(handoff.contains { $0.hasPrefix("Stage 1, Machining: T2, T4, T3") })
+    XCTAssertTrue(handoff.contains { $0.hasPrefix("Stage 2, After solder mask: T2, T3") })
+    XCTAssertTrue(handoff.contains("Between stages: " + between))
+    XCTAssertTrue(handoff.contains { $0.contains("Load 00_complete_job.nc and start it once") })
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try JobExport.write(combined, project: project, setup: setup, steps: steps, to: dir)
+    let manifest = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent("manifest.json")))
+        as? [String: Any])
+    let stages = try XCTUnwrap(manifest["stages"] as? [[String: Any]])
+    XCTAssertEqual(stages.map { $0["stage"] as? String }, ["machining", "afterMask"])
+    XCTAssertEqual(stages.map { $0["pauseBefore"] as? Bool }, [false, true])
+    XCTAssertEqual(stages[1]["workBefore"] as? String, between)
+    try JobIntegrity.verify(dir)
+    setup.output = .perStage
+    let perStage = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    let (sNames, _, sSheet) = try exportedNames(perStage, project, setup, steps)
+    XCTAssertEqual(
+      sNames.filter { $0.hasSuffix(".nc") }, ["01_machining.nc", "02_after-mask.nc"])
+    XCTAssertTrue(sSheet.contains("Run 01_machining.nc, then 02_after-mask.nc. Between stages: " + between))
+    XCTAssertFalse(sSheet.contains("00_complete_job"))
+    XCTAssertTrue(sSheet.contains("   Then: " + between))
+  }
+  func testStagesRunInOrderAndCutoutIsLastWithinItsStage() throws {
+    var (project, setup, steps) = try twoStageJob()
+    // Stage 2 listed first still runs after stage 1.
+    let reordered = Array(steps[4...]) + Array(steps[..<4])
+    project.jobSteps = reordered
+    let package = try JobBuilder.build(project: project, setup: setup, steps: reordered)
+    XCTAssertEqual(
+      package.summaries.map(\.name),
+      ["Isolation", "Drilling", "Wide isolation", "Outline", "Mask pass", "Mask wide"])
+    XCTAssertEqual(package.stages.map(\.stage), [.machining, .afterMask])
+    let issues = JobPreflight.evaluate(project)
+    XCTAssertTrue(issues.contains { $0.id.hasSuffix("stageorder") && !$0.blocking })
+    XCTAssertFalse(JobPreflight.evaluate(project).contains(where: \.blocking))
+    // The cutout may sit in the middle of the list when it is the last of its stage...
+    XCTAssertFalse(issues.contains { $0.id.hasSuffix("order") && !$0.id.hasSuffix("stageorder") })
+    // ...but not before another step of its own stage.
+    var late = steps
+    late.swapAt(2, 3)
+    project.jobSteps = late
+    var message = ""
+    do { _ = try JobBuilder.build(project: project, setup: setup, steps: late) } catch {
+      message = error.localizedDescription
+    }
+    XCTAssertTrue(message.contains("Move board cutout to the final step"))
+    XCTAssertTrue(
+      JobPreflight.evaluate(project).contains {
+        $0.id == late[2].id.uuidString + "order" && $0.blocking
+      })
+    // A cutout in stage 2 is fine when it ends that stage; moving it there keeps the board held in stage 1.
+    var moved = steps
+    moved[3].stage = .afterMask
+    moved.append(moved.remove(at: 3))
+    project.jobSteps = moved
+    setup.output = .perStage
+    project.fabrication = setup
+    let relocated = try JobBuilder.build(project: project, setup: setup, steps: moved)
+    XCTAssertEqual(relocated.stages[1].summaries.last?.operation, .cutout)
+    XCTAssertEqual(relocated.stages[0].summaries.map(\.operation), [.isolation, .drilling, .isolation])
+    XCTAssertFalse(JobPreflight.evaluate(project).contains(where: \.blocking))
+    // Disabled stage-2 steps leave a one-stage job.
+    var off = steps
+    off[4].enabled = false
+    off[5].enabled = false
+    let single = try JobBuilder.build(project: project, setup: setup, steps: off)
+    XCTAssertEqual(single.stages.map(\.stage), [.machining])
+    XCTAssertEqual(single.files.map(\.name), ["00_complete_job.nc"])
+  }
+
   func testJobExportSnapshotAndOverwriteProtection() throws {
     var p = Project()
     let l = try board()
@@ -2543,6 +2856,13 @@ let tests:[(String,() throws->Void)] = [
 ("testPDFImportKeepsPhysicalScale", { try suite.testPDFImportKeepsPhysicalScale() }),
 ("testQRFilmIsMachineReadable", { try suite.testQRFilmIsMachineReadable() }),
 ("testMachinePlacementDoesNotChangeToolpathInput", { try suite.testMachinePlacementDoesNotChangeToolpathInput() }),
+("testStageGroupsDefaultsAndOldStepsDecode", { try suite.testStageGroupsDefaultsAndOldStepsDecode() }),
+("testSingleStageOutputIsUnchanged", { try suite.testSingleStageOutputIsUnchanged() }),
+("testTwoStageCombinedProgramPausesAtTheToolChange", { try suite.testTwoStageCombinedProgramPausesAtTheToolChange() }),
+("testCombinedStageBoundaryNeedsADifferentTool", { try suite.testCombinedStageBoundaryNeedsADifferentTool() }),
+("testTwoStageProgramPerStageAndPerStepFiles", { try suite.testTwoStageProgramPerStageAndPerStepFiles() }),
+("testTwoStageSetupSheetHandoffAndManifest", { try suite.testTwoStageSetupSheetHandoffAndManifest() }),
+("testStagesRunInOrderAndCutoutIsLastWithinItsStage", { try suite.testStagesRunInOrderAndCutoutIsLastWithinItsStage() }),
 ("testJobExportSnapshotAndOverwriteProtection", { try suite.testJobExportSnapshotAndOverwriteProtection() }),
 ("testLinuxCNCAppliesToolLengthOffsetAfterEveryM6", { try suite.testLinuxCNCAppliesToolLengthOffsetAfterEveryM6() }),
 ("testCompleteMakeraJobSequenceAndMappedExport", { try suite.testCompleteMakeraJobSequenceAndMappedExport() }),

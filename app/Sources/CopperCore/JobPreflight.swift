@@ -18,7 +18,7 @@ public enum JobPreflight {
       ]
     }
     do { try setup.validate() } catch { issue("setup", error.localizedDescription, 0) }
-    if setup.resolvedOutput == .combined && setup.machine.change == .separateFiles {
+    if setup.resolvedOutput != .perStep && setup.machine.change == .separateFiles {
       issue("output", "This machine has no M6 tool changes; export one file per step.", 5)
     }
     if !p.machining.safeZ.isFinite || p.machining.safeZ <= 0 {
@@ -33,12 +33,32 @@ public enum JobPreflight {
         "No surface compensation selected. PCB engraving depth depends on surface flatness.", 0,
         false)
     }
-    let steps = (p.jobSteps ?? []).filter(\.enabled)
+    let listed = (p.jobSteps ?? []).filter(\.enabled)
+    let steps = JobStages.ordered(listed)
     if steps.isEmpty { issue("steps", "Plan a PCB job or add enabled operations.", 2) }
     if Set(steps.map(\.id)).count != steps.count {
       issue("ids", "Duplicate job-step IDs; recreate the affected steps.", 2)
     }
-    for (i, step) in steps.enumerated() {
+    // Stages run in order whatever the list order; say so when the list disagrees.
+    let rank = { (s: JobStep) in JobStage.allCases.firstIndex(of: s.resolvedStage)! }
+    var highest = 0
+    for step in listed {
+      if rank(step) < highest {
+        issue(
+          step.id.uuidString + "stageorder",
+          "\(step.name) belongs to \(step.resolvedStage.title) and is listed after later-stage steps; Cupria runs it first.",
+          2, false)
+      }
+      highest = max(highest, rank(step))
+    }
+    let stages = JobStages.present(steps)
+    if stages.count > 1 && setup.resolvedOutput == .combined
+      && setup.machine.change != .separateFiles
+      && JobStages.pauseConflict(steps, tools: setup.tools)
+    {
+      issue("stagepause", JobStages.pauseConflictMessage, 5)
+    }
+    for step in steps {
       let key = step.id.uuidString
       guard let layer = p.layers.first(where: { $0.id == step.layerID }) else {
         issue(key + "layer", "\(step.name): reassign the missing layer.", 2)
@@ -48,7 +68,8 @@ public enum JobPreflight {
         issue(key + "tool", "\(step.name): reassign the missing cutter.", 2)
         continue
       }
-      if step.operation == .cutout && i != steps.count - 1 {
+      let own = steps.filter { $0.resolvedStage == step.resolvedStage }
+      if step.operation == .cutout && own.last?.id != step.id {
         issue(key + "order", "Move \(step.name) to the end of the job.", 2)
       }
       if tool.rpm > setup.machine.maxRPM || max(tool.feed, tool.plunge) > setup.machine.maxFeed {

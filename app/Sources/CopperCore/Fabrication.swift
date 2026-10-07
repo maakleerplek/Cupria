@@ -3,9 +3,10 @@ import Foundation
 public enum ToolChangeMode: String, Codable, CaseIterable, Sendable {
   case separateFiles, manualM6, automaticM6
 }
-/// What an export writes: one program with M6 tool changes, or one numbered file per step.
+/// What an export writes: one program for the whole job (all stages, M6 tool changes), one program
+/// per stage, or one numbered file per step.
 public enum NCOutputMode: String, Codable, CaseIterable, Sendable {
-  case combined, perStep
+  case combined, perStage, perStep
 }
 public struct MachineProfile: Codable, Equatable, Sendable, Identifiable {
   public var id: String
