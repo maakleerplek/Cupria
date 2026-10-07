@@ -14,6 +14,8 @@ Gemeten op het voorbeeld: clearing-gebied 780 mm², gatvoetafdruk 45 mm², overl
 
 ## 2. Uitgangspunten
 
+0. **Eén programma, één keer starten.** Het doel is dat je één NC-programma naar de Carvera brengt, het één keer start en alleen nog gereedschappen wisselt, niet meerdere bestanden laadt. Dat geldt voor de hele job, ook voor de stap na het soldeermasker.
+
 1. **Een bord, geen losse bestanden.** Een KiCad-set wordt als geheel herkend (rollen, PTH/NPTH, dikte, koperzijde).
 2. **Bewerkingen horen bij een fase en een groep.** Fase = opspanning (vóór / na soldeermasker). Groep = logische bewerking (koper, gaten, contour, masker).
 3. **Elke stap kent zijn context.** Als een latere stap materiaal helemaal verwijdert, doet een eerdere stap daar geen werk. Het is zichtbaar wat dat bespaart, en uit te zetten.
@@ -78,20 +80,25 @@ Elke stap meldt wat de context bespaarde (oppervlak, geschatte minuten), zodat d
 **Fase ② Na soldeermasker**
 4. Maskeropeningen uit F.Mask (anders uit de pads), maskerfrees, ondiep.
 
-Tussen de fasen: masker aanbrengen en uitharden, het bord met dezelfde nul terugspannen (de tabs van de contour houden het bord in de stock), Z opnieuw proben op het masker. Dat staat in de uitvoer per fase.
+**Eén programma met een pauze voor het masker.** Standaard staat alles in één bestand (`00_complete_job.nc`). Op de grens tussen fase ① en ② komt een blok met een duidelijke opmerking (“PAUSE FOR SOLDER MASK…”), gevolgd door de verplichte `M6` van het volgende gereedschap (de maskerfrees). De Carvera wacht dan tot de operator bevestigt voordat hij het gereedschap opmeet. Op dat moment breng je het masker aan en laat je het uitharden, zonder het bord te verplaatsen (zelfde werknul), en je bevestigt pas daarna de wissel. Z wordt opnieuw gemeten op het masker.
+
+Dit werkt alleen als het eerste gereedschap van fase ② verschilt van het laatste van fase ①; anders zou de controller niet pauzeren. Cupria blokkeert dan de gecombineerde export met uitleg. “Eén programma per fase” en “één bestand per stap” blijven beschikbaar voor wie het bord tussendoor verwijdert.
+
+Nog niet bevestigd op een echte machine: waar de spil staat tijdens de wissel (toegankelijkheid van het bord) en hoe lang de controller wacht. Eerst op afval proberen.
 
 ## 7. Flow voor de gebruiker
 
 1. **Importeer** een KiCad-map, zip of meerdere bestanden. Cupria herkent het bord.
 2. De kaart **“Bord herkend”** toont naam, grootte, dikte, koperzijde, lagen met rolchips en gaten per maat (PTH/NPTH). Eén grote knop: **Plan alle toolpaden**.
 3. De **Job-pagina** toont ① Bewerken en ② Na masker, met per groep (Koper, Gaten, Contour, Masker) een kaart met stappen en contextchips (“slaat 4 gaten over · −0,4 min”).
-4. **Export** heeft een tab per fase met eigen gereedschapstijdlijn en tijd, plus de checklist voor het werk tussen de fasen.
+4. **Export** toont één programma met de tijdlijn T2 → T3 → ⏸ masker → T5, het aantal wissels, de totale tijd en de instructie voor de pauze. Daarnaast kan worden gekozen voor één programma per fase of per stap.
 5. Alles is te verfijnen. **Opnieuw plannen** laat handmatige stappen en wijzigingen staan.
 
 ## 8. Aannames (graag corrigeren als het anders moet)
 
 - De contour hoort standaard in fase ① met tabs, zodat het bord in de stock blijft voor fase ②. Naar fase ② verplaatsen kan per stap.
 - Plan alle toolpaden wordt na import aangeboden, niet automatisch uitgevoerd. Het is ongedaan te maken.
+- Eén programma voor de hele job is de standaard; het masker gaat tijdens de toolwissel-pauze. Rechtstreeks uploaden en starten vanuit Cupria staat in [#153](https://github.com/Tom-Michiels/Cupria/issues/153) (later).
 - Alleen één koperzijde per keer. Dubbelzijdig (flip, registratie) is een aparte uitbreiding ([#151](https://github.com/Tom-Michiels/Cupria/issues/151)).
 - Silkscreen en pasta blijven buiten de freesgeometrie; ze worden herkend en getoond.
 - Maskeropeningen gebruiken een ondiepe frees met instelbare diepte; de juiste diepte hangt van het masker af en moet op afval worden getest.
@@ -112,6 +119,7 @@ Tussen de fasen: masker aanbrengen en uitharden, het bord met dezelfde nul terug
 | GUI: Export per fase | [#149](https://github.com/Tom-Michiels/Cupria/issues/149) |
 | Voorbeeldbord als KiCad-export en documentatie | [#150](https://github.com/Tom-Michiels/Cupria/issues/150) |
 | Later: dubbelzijdige borden | [#151](https://github.com/Tom-Michiels/Cupria/issues/151) |
+| Later: uploaden en starten vanuit Cupria | [#153](https://github.com/Tom-Michiels/Cupria/issues/153) |
 
 Volgorde van uitvoering: #140 → (#141, #142, #143, #144 parallel waar mogelijk) → #145 → #146 → (#147, #148, #149) → #150.
 
