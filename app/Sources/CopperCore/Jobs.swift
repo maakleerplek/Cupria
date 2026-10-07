@@ -1,7 +1,7 @@
 import Foundation
 
 public enum JobOperation: String, Codable, CaseIterable, Sendable {
-  case isolation, clearing, drilling, holeMilling, cutout, preparedPaths
+  case isolation, clearing, drilling, holeMilling, cutout, preparedPaths, maskOpening
 }
 /// A fixture setup: the board stays on the machine within a stage. The solder mask goes on between
 /// stages.
@@ -33,11 +33,23 @@ extension JobOperation {
     case .drilling, .holeMilling: .holes
     case .cutout: .outline
     case .preparedPaths: .custom
+    case .maskOpening: .mask
     }
   }
   public var defaultStage: JobStage {
     switch self {
     case .isolation, .clearing, .drilling, .holeMilling, .cutout, .preparedPaths: .machining
+    case .maskOpening: .afterMask
+    }
+  }
+  /// Depth of a new step, in mm below the surface. Mask openings are shallow: only the solder mask
+  /// goes, and Z is measured on the masked surface (see `JobStages.betweenStages`).
+  public static let maskDepth = -0.05
+  public func defaultDepth(thickness: Double) -> Double {
+    switch self {
+    case .drilling, .holeMilling, .cutout: -(thickness + 0.1)
+    case .maskOpening: Self.maskDepth
+    case .isolation, .clearing, .preparedPaths: -0.1
     }
   }
 }
@@ -262,6 +274,11 @@ public enum JobBuilder {
           throw CAMError.invalid(
             "A drill cannot follow lateral milling paths. Choose a milling cutter.")
         }
+      case .maskOpening:
+        guard ToolLibrary.supports(tool, operation: .maskOpening) else {
+          throw CAMError.invalid(
+            "Mask openings need a mask remover or a flat end mill. Assign one to \(step.name).")
+        }
       }
       var s = try tool.settings(depth: try step.resolvedDepth(setup), safeZ: safeZ)
       s.post = setup.machine.id == "linuxcnc" ? .linuxCNC : .grbl
@@ -341,6 +358,14 @@ public enum JobBuilder {
           throw CAMError.invalid("Prepared paths requires a toolpath/geometry layer.")
         }
         path = layer
+      case .maskOpening:
+        let openings = try MaskOpenings.cuttable(layer, options: options, diameter: s.diameter)
+        contextNotes += openings.notes
+        path = try openings.region.isEmpty
+          ? Layer(name: layer.name + " · Mask openings", kind: .toolpath)
+          : CAM.pocket(
+            Layer(name: layer.name, kind: .geometry, contours: openings.region), settings: s,
+            clearCopper: false)
       }
       if path.kind == .drill ? path.drills.isEmpty : path.contours.isEmpty {
         let note = "Skipped: nothing left to cut" + (contextNotes.isEmpty ? "" : ". ")

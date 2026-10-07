@@ -1764,11 +1764,11 @@ final class CoreTests {
   func testStageGroupsDefaultsAndOldStepsDecode() throws {
     let groups: [JobOperation: JobGroup] = [
       .isolation: .copper, .clearing: .copper, .drilling: .holes, .holeMilling: .holes,
-      .cutout: .outline, .preparedPaths: .custom,
+      .cutout: .outline, .preparedPaths: .custom, .maskOpening: .mask,
     ]
     for operation in JobOperation.allCases {
       XCTAssertEqual(operation.group, groups[operation])
-      XCTAssertEqual(operation.defaultStage, .machining)
+      XCTAssertEqual(operation.defaultStage, operation == .maskOpening ? .afterMask : .machining)
     }
     XCTAssertEqual(JobStage.machining.title, "Machining")
     XCTAssertEqual(JobStage.afterMask.title, "After solder mask")
@@ -1929,6 +1929,268 @@ final class CoreTests {
     // A single stage never has a boundary.
     XCTAssertFalse(
       JobStages.pauseConflict(steps.filter { $0.resolvedStage == .machining }, tools: setup.tools))
+  }
+  // MARK: Mask openings (#144)
+  func kicadProject() throws -> Project {
+    let set = try BoardSetImporter.load([try kicadFixtureFolder()])
+    var p = Project()
+    p.title = set.board.name
+    p.layers = set.layers
+    p.board = set.board
+    return AirRecipe.apply(to: p)
+  }
+  func layer(_ project: Project, _ name: String) throws -> Layer {
+    try XCTUnwrap(project.layers.first { $0.name == name })
+  }
+  /// Stage 1 (isolate F.Cu, cut out) plus a mask-opening step on `source`.
+  func maskJob(source: String = "F.Mask") throws -> (Project, FabricationSetup, [JobStep]) {
+    var project = try kicadProject()
+    let setup = try XCTUnwrap(project.fabrication)
+    let copper = try layer(project, "F.Cu")
+    let outline = try layer(project, "Edge.Cuts")
+    let mask = try layer(project, source)
+    var opening = JobStep(
+      name: "Mask openings", layerID: mask.id, toolID: setup.tools[3].id, operation: .maskOpening,
+      depth: JobOperation.maskDepth)
+    opening.stage = nil
+    let steps = [
+      JobStep(
+        name: "Isolate", layerID: copper.id, toolID: setup.tools[0].id, operation: .isolation,
+        depth: -0.1),
+      JobStep(
+        name: "Cut out", layerID: outline.id, toolID: setup.tools[1].id, operation: .cutout,
+        depth: -1.7),
+      opening,
+    ]
+    project.jobSteps = steps
+    return (project, setup, steps)
+  }
+  func testMaskOpeningDefaultsAndToolSupport() throws {
+    XCTAssertEqual(JobOperation.maskOpening.group, .mask)
+    XCTAssertEqual(JobOperation.maskOpening.defaultStage, .afterMask)
+    XCTAssertEqual(JobOperation.maskDepth, -0.05)
+    XCTAssertEqual(JobOperation.maskOpening.defaultDepth(thickness: 1.6), -0.05)
+    XCTAssertEqual(JobOperation.cutout.defaultDepth(thickness: 1.6), -1.7, accuracy: 1e-9)
+    XCTAssertEqual(JobOperation.isolation.defaultDepth(thickness: 1.6), -0.1)
+    let tools = FabricationSetup().tools
+    let remover = try XCTUnwrap(tools.first { $0.kind == .maskRemover })
+    let endMill = try XCTUnwrap(tools.first { $0.kind == .endMill })
+    let vBit = try XCTUnwrap(tools.first { $0.kind == .vBit })
+    let drill = try XCTUnwrap(tools.first { $0.kind == .drill })
+    XCTAssertTrue(ToolLibrary.supports(remover, operation: .maskOpening))
+    XCTAssertTrue(ToolLibrary.supports(endMill, operation: .maskOpening))
+    XCTAssertFalse(ToolLibrary.supports(vBit, operation: .maskOpening))
+    XCTAssertFalse(ToolLibrary.supports(drill, operation: .maskOpening))
+    // A mask remover cuts nothing else.
+    for operation in JobOperation.allCases where operation != .maskOpening && operation != .preparedPaths {
+      XCTAssertFalse(ToolLibrary.supports(remover, operation: operation))
+    }
+    let (_, _, steps) = try maskJob()
+    XCTAssertEqual(steps[2].resolvedStage, .afterMask)
+    XCTAssertEqual(steps[2].depth, -0.05)
+    // Old projects without the case still decode; the new operation round-trips.
+    let again = try JSONDecoder().decode(JobStep.self, from: JSONEncoder().encode(steps[2]))
+    XCTAssertEqual(again, steps[2])
+    XCTAssertTrue(again.operation == .maskOpening)
+  }
+  func testMaskOpeningsComeFromTheMaskLayer() throws {
+    let (project, setup, steps) = try maskJob()
+    let mask = try layer(project, "F.Mask")
+    XCTAssertTrue(MaskOpenings.isMaskLayer(mask))
+    let package = try JobBuilder.build(project: project, setup: setup, steps: [steps[2]])
+    XCTAssertEqual(package.stages.map(\.stage), [.afterMask])
+    let summary = try XCTUnwrap(package.summaries.first)
+    XCTAssertFalse(summary.skipped)
+    XCTAssertEqual(summary.toolNumber, 5)
+    XCTAssertTrue(summary.contextNotes.isEmpty)
+    let region = try MaskOpenings.region(mask, options: JobOptions())
+    XCTAssertEqual(region.count, 4)
+    // Cutter-centre paths stay inside the four openings (offset by the work origin).
+    let path = try XCTUnwrap(package.paths.first)
+    let box = mask.bounds
+    let b = path.bounds
+    let origin = setup.origin
+    XCTAssertTrue(b.minX >= box.minX + origin.x && b.maxX <= box.maxX + origin.x)
+    XCTAssertTrue(b.minY >= box.minY + origin.y && b.maxY <= box.maxY + origin.y)
+    for c in path.contours {
+      let inside = c.points.allSatisfy {
+        Geometry.contains($0 - origin, in: region)
+      }
+      XCTAssertTrue(inside)
+    }
+    // Every opening gets a pass: one pocket per pad centre.
+    for pad in [Point(4, 4), Point(4, 8), Point(10, 4), Point(11.5, 10)] {
+      let near = path.contours.contains { c in
+        Geometry.bounds([c]).center.distance(to: pad + origin) < 0.3
+      }
+      XCTAssertTrue(near)
+    }
+    XCTAssertTrue(package.files[0].code.contains("T5"))
+    // Depth is the editable step depth.
+    var deeper = steps[2]
+    deeper.depth = -0.1
+    let other = try JobBuilder.build(project: project, setup: setup, steps: [deeper])
+    XCTAssertTrue(other.files[0].code.contains("Z-0.1"))
+    XCTAssertTrue(package.files[0].code.contains("Z-0.05"))
+    // Expansion grows the openings.
+    var grown = steps[2]
+    var options = JobOptions()
+    options.maskExpansion = 0.1
+    grown.options = options
+    let wide = try MaskOpenings.region(mask, options: options)
+    let before = abs(region.reduce(0) { $0 + $1.signedArea })
+    let after = abs(wide.reduce(0) { $0 + $1.signedArea })
+    XCTAssertGreaterThan(after, before)
+    _ = try JobBuilder.build(project: project, setup: setup, steps: [grown])
+  }
+  func testMaskOpeningsFallBackToThePadsOfTheCopper() throws {
+    var (project, setup, steps) = try maskJob()
+    let copper = try layer(project, "F.Cu")
+    // No mask layer imported: the step points at the copper.
+    project.layers.removeAll { $0.name == "F.Mask" }
+    steps[2].layerID = copper.id
+    project.jobSteps = steps
+    XCTAssertFalse(MaskOpenings.isMaskLayer(copper))
+    XCTAssertTrue(MaskOpenings.fromPads(copper, options: JobOptions()))
+    let package = try JobBuilder.build(project: project, setup: setup, steps: [steps[2]])
+    let summary = try XCTUnwrap(package.summaries.first)
+    XCTAssertFalse(summary.skipped)
+    XCTAssertTrue(summary.contextNotes.contains { $0.contains("No solder-mask layer") })
+    let expected = try Artwork.mask(copper, expansion: 0).contours
+    XCTAssertGreaterThan(expected.count, 0)
+    // The explicit switch forces pads even on a mask layer, and false forces the layer.
+    let mask = try kicadProject().layers.first { $0.name == "F.Mask" }!
+    var forced = JobOptions()
+    forced.maskFromPads = true
+    XCTAssertTrue(MaskOpenings.fromPads(mask, options: forced))
+    forced.maskFromPads = false
+    XCTAssertFalse(MaskOpenings.fromPads(mask, options: forced))
+    XCTAssertTrue(JobPreflight.evaluate(project).filter(\.blocking).isEmpty)
+  }
+  func testNarrowMaskOpeningsAreSkippedAndSaid() throws {
+    var layer = Layer(
+      name: "F.Mask", kind: .copper,
+      contours: [
+        Bounds(minX: 2, minY: 2, maxX: 4, maxY: 4).polygon,
+        Bounds(minX: 6, minY: 2, maxX: 6.2, maxY: 5).polygon,
+        Bounds(minX: 8, minY: 2, maxX: 8.25, maxY: 2.25).polygon,
+        // A ring 1 mm wide: the hole must stay a hole.
+        Bounds(minX: 10, minY: 2, maxX: 14, maxY: 6).polygon,
+        Contour(Bounds(minX: 11, minY: 3, maxX: 13, maxY: 5).polygon.points.reversed()),
+      ])
+    layer.pcbRole = .topMask
+    let cut = try MaskOpenings.cuttable(layer, options: JobOptions(), diameter: 0.3)
+    XCTAssertEqual(cut.notes, ["2 openings narrower than the tool skipped"])
+    XCTAssertEqual(cut.region.filter { $0.signedArea > 0 }.count, 2)
+    XCTAssertEqual(cut.region.filter { $0.signedArea < 0 }.count, 1)
+    let wide = try MaskOpenings.cuttable(layer, options: JobOptions(), diameter: 0.2)
+    XCTAssertEqual(wide.notes, ["1 opening narrower than the tool skipped"])
+    var setup = FabricationSetup()
+    setup.machine = .air
+    var project = Project()
+    project.layers = [layer]
+    project.fabrication = setup
+    project.machining.safeZ = 5
+    let step = JobStep(
+      name: "Mask openings", layerID: layer.id, toolID: setup.tools[3].id, operation: .maskOpening,
+      depth: -0.05)
+    let package = try JobBuilder.build(project: project, setup: setup, steps: [step])
+    let summary = try XCTUnwrap(package.summaries.first)
+    XCTAssertFalse(summary.skipped)
+    XCTAssertEqual(summary.contextNotes, ["2 openings narrower than the tool skipped"])
+    // Nothing cuttable: the step says so and the rest of the job still builds.
+    var narrow = layer
+    narrow.contours = Array(layer.contours[1...2])
+    var copper = narrow
+    copper.pcbRole = .topCopper
+    project.layers = [narrow, copper]
+    var lone = step
+    lone.layerID = narrow.id
+    let isolate = JobStep(
+      name: "Isolate", layerID: copper.id, toolID: setup.tools[0].id, operation: .isolation,
+      depth: -0.1)
+    let job = try JobBuilder.build(project: project, setup: setup, steps: [isolate, lone])
+    let skipped = try XCTUnwrap(job.summaries.last)
+    XCTAssertTrue(skipped.skipped)
+    XCTAssertTrue(skipped.contextNotes[0].contains("nothing left to cut"))
+    XCTAssertTrue(skipped.contextNotes[0].contains("2 openings narrower than the tool skipped"))
+  }
+  func testMaskOpeningPreflightNeedsAMaskCutter() throws {
+    var (project, setup, steps) = try maskJob()
+    let key = steps[2].id.uuidString + "mask"
+    XCTAssertFalse(JobPreflight.evaluate(project).contains { $0.id == key })
+    // A V-bit cannot open the mask: blocking, with the fix.
+    steps[2].toolID = setup.tools[0].id
+    project.jobSteps = steps
+    let wrong = try XCTUnwrap(JobPreflight.evaluate(project).first { $0.id == key })
+    XCTAssertTrue(wrong.blocking)
+    XCTAssertTrue(wrong.message.contains("assign a mask remover"))
+    var message = ""
+    do { _ = try JobBuilder.build(project: project, setup: setup, steps: steps) } catch {
+      message = error.localizedDescription
+    }
+    XCTAssertTrue(message.contains("Mask openings need a mask remover"))
+    // A flat end mill is fine.
+    steps[2].toolID = setup.tools[1].id
+    project.jobSteps = steps
+    XCTAssertFalse(JobPreflight.evaluate(project).contains { $0.id == key })
+    // No suitable cutter at all in the setup.
+    steps[2].toolID = setup.tools[0].id
+    setup.tools = [setup.tools[0], setup.tools[2]]
+    project.fabrication = setup
+    project.jobSteps = steps
+    let none = try XCTUnwrap(JobPreflight.evaluate(project).first { $0.id == key })
+    XCTAssertTrue(none.blocking)
+    XCTAssertTrue(none.message.contains("add a mask remover"))
+    // Cutting deep is only a warning.
+    (project, setup, steps) = try maskJob()
+    steps[2].depth = -0.5
+    project.jobSteps = steps
+    let deep = try XCTUnwrap(JobPreflight.evaluate(project).first { $0.id == steps[2].id.uuidString + "maskdepth" })
+    XCTAssertFalse(deep.blocking)
+  }
+  func testMaskStageBuildsInEveryOutputMode() throws {
+    var (project, setup, steps) = try maskJob()
+    // The combined program: stage 1 ends with the corn bit (T3), stage 2 starts with the remover (T5).
+    let combined = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(combined.files.map(\.name), ["00_complete_job.nc"])
+    XCTAssertEqual(combined.stages.map(\.stage), [.machining, .afterMask])
+    XCTAssertEqual(combined.stages.map(\.startsWithPause), [false, true])
+    XCTAssertEqual(combined.stages[0].toolSequence, [2, 3])
+    XCTAssertEqual(combined.stages[1].toolSequence, [5])
+    let lines = nonEmptyLines(combined.files[0].code)
+    let banner = try XCTUnwrap(lines.firstIndex(of: "(==== STAGE 2: After solder mask ====)"))
+    XCTAssertTrue(lines[banner + 3].hasPrefix("(PAUSE FOR SOLDER MASK"))
+    let change = try XCTUnwrap(lines[banner...].firstIndex { $0.hasPrefix("M6 ") })
+    XCTAssertEqual(lines[change], "M6 T5")
+    XCTAssertTrue(lines[change - 1].hasPrefix("(TOOL CHANGE: T5 "))
+    XCTAssertEqual(lines[..<banner].filter { $0.hasPrefix("M6 ") }, ["M6 T2", "M6 T3"])
+    XCTAssertEqual(lines.filter { $0.hasPrefix("M6 ") }, ["M6 T2", "M6 T3", "M6 T5"])
+    XCTAssertTrue(JobPreflight.evaluate(project).filter(\.blocking).isEmpty)
+    for mode in [NCOutputMode.perStage, .perStep] {
+      var other = setup
+      other.output = mode
+      project.fabrication = other
+      let package = try JobBuilder.build(project: project, setup: other, steps: steps)
+      XCTAssertEqual(package.stages.map(\.stage), [.machining, .afterMask])
+      XCTAssertEqual(package.stages[1].startsWithPause, false)
+      XCTAssertEqual(package.files.count, mode == .perStage ? 2 : 3)
+      XCTAssertTrue(JobPreflight.evaluate(project).filter(\.blocking).isEmpty)
+    }
+    // A machine with separate files may still hold a stage 2.
+    setup.machine = .generic
+    setup.controllerLeveling = false
+    project.fabrication = setup
+    let separate = try JobBuilder.build(project: project, setup: setup, steps: steps)
+    XCTAssertEqual(separate.stages.count, 2)
+    XCTAssertEqual(separate.files.count, 3)
+    XCTAssertTrue(JobPreflight.evaluate(project).filter(\.blocking).isEmpty)
+    // The remover as the last stage-1 tool leaves no pause: blocked with the fix.
+    steps[1].toolID = setup.tools[3].id
+    setup.machine = .air
+    project.fabrication = setup
+    project.jobSteps = steps
+    XCTAssertTrue(JobPreflight.evaluate(project).contains { $0.id == "stagepause" && $0.blocking })
   }
   func testTwoStageProgramPerStageAndPerStepFiles() throws {
     let (project, original, steps) = try twoStageJob()
@@ -3468,6 +3730,12 @@ let tests:[(String,() throws->Void)] = [
 ("testSingleStageOutputIsUnchanged", { try suite.testSingleStageOutputIsUnchanged() }),
 ("testTwoStageCombinedProgramPausesAtTheToolChange", { try suite.testTwoStageCombinedProgramPausesAtTheToolChange() }),
 ("testCombinedStageBoundaryNeedsADifferentTool", { try suite.testCombinedStageBoundaryNeedsADifferentTool() }),
+("testMaskOpeningDefaultsAndToolSupport", { try suite.testMaskOpeningDefaultsAndToolSupport() }),
+("testMaskOpeningsComeFromTheMaskLayer", { try suite.testMaskOpeningsComeFromTheMaskLayer() }),
+("testMaskOpeningsFallBackToThePadsOfTheCopper", { try suite.testMaskOpeningsFallBackToThePadsOfTheCopper() }),
+("testNarrowMaskOpeningsAreSkippedAndSaid", { try suite.testNarrowMaskOpeningsAreSkippedAndSaid() }),
+("testMaskOpeningPreflightNeedsAMaskCutter", { try suite.testMaskOpeningPreflightNeedsAMaskCutter() }),
+("testMaskStageBuildsInEveryOutputMode", { try suite.testMaskStageBuildsInEveryOutputMode() }),
 ("testTwoStageProgramPerStageAndPerStepFiles", { try suite.testTwoStageProgramPerStageAndPerStepFiles() }),
 ("testTwoStageSetupSheetHandoffAndManifest", { try suite.testTwoStageSetupSheetHandoffAndManifest() }),
 ("testStagesRunInOrderAndCutoutIsLastWithinItsStage", { try suite.testStagesRunInOrderAndCutoutIsLastWithinItsStage() }),
