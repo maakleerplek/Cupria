@@ -14,30 +14,35 @@ import SwiftUI
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       let model = Workspace()
       model.project = recognisedBoard(model.project)
-      model.project = try PCBPlanner.plan(AirRecipe.apply(to: model.project))
-      // Planned steps keep their origin; the second stage gets a placeholder so it renders.
-      // Switch it to the real mask-opening operation (stage .afterMask) once #144 lands.
-      if var steps = model.project.jobSteps, let isolation = steps.first(where: { $0.operation == .isolation }) {
-        for i in steps.indices { steps[i].origin = .planned }
-        var mask = isolation  // T2 after the T3 steps of stage 1, so the combined program pauses
-        mask.id = UUID()
-        mask.name = "Mask (placeholder)"
-        mask.stage = .afterMask
-        mask.origin = .manual
-        steps.append(mask)
-        model.project.jobSteps = steps
-      }
+      // The example may or may not carry a mask layer; the after-mask stage must show either way.
+      var options = PlanOptions()
+      let masked = model.project.layers.contains { [.topMask, .bottomMask].contains(PCBRole.inferred(for: $0)) }
+      if !masked { options.maskStage = true }
+      let (planned, report) = try PCBPlanner.plan(AirRecipe.apply(to: model.project), options: options)
+      model.project = planned
+      model.planWarnings = report.warnings
+      model.planNotes = report.notes
       let setup = model.project.fabrication ?? FabricationSetup()
       let package = try JobBuilder.build(
         project: model.project, setup: setup, steps: model.project.jobSteps ?? [])
       try await render(WorkspaceView(model: model), CGSize(width: 1480, height: 940), folder, "workspace")
+      // Sample warnings so the renders show the chips and the Job page line.
+      let warned = Workspace()
+      warned.project = model.project
+      warned.selected = model.selected
+      warned.planWarnings = [
+        "No Ø0.8 mm drill in Tools; the holes are milled with 0.8 mm corn bit. Add the drill to drill them.",
+        "The board is 1.6 mm thick but the stock is set to 1.2 mm. Measure the stock and correct it in Setup.",
+      ]
+      warned.planNotes = report.notes
       for page in 0..<6 {
         try await render(
-          FabricationView(model: model, initialPage: page, initialPackage: package),
+          FabricationView(model: page == 2 ? warned : model, initialPage: page, initialPackage: package),
           // Job and Export are long: render them tall enough to show both stages.
           CGSize(width: 1100, height: page == 2 ? 1200 : page == 5 ? 1250 : 820), folder, String(format: "fabrication-%d", page + 1))
       }
-      try await render(boardCards(model), CGSize(width: 560, height: 520), folder, "board-card")
+      try await render(boardCards(model, warned), CGSize(width: 560, height: 640), folder, "board-card")
+      try await render(planOptions(), CGSize(width: 820, height: 560), folder, "plan-options")
       try await render(ControllerView(model: model), CGSize(width: 1200, height: 820), folder, "controller")
       print("Snapshots written to \(folder.path)")
       exit(0)
@@ -66,17 +71,36 @@ import SwiftUI
     return p
   }
   /// Full and compact card, a card with a mask layer, and the same board with the bottom side.
-  private static func boardCards(_ model: Workspace) -> some View {
+  private static func boardCards(_ model: Workspace, _ warned: Workspace) -> some View {
     let masked = Workspace()
     masked.project = model.project
+    masked.planWarnings = ["The board is 1.6 mm thick but the stock is set to 1.2 mm. Measure the stock and correct it in Setup."]
+    masked.planNotes = model.planNotes
     var mask = Layer(name: "LED-badge-F_Mask.gbr", kind: .copper)
     mask.pcbRole = .topMask
     masked.project.layers.append(mask)
     return VStack(alignment: .leading, spacing: 16) {
       BoardCard(model: model)
       BoardCard(model: masked, rolesHelp: FabricationView.rolesHelp)
-      BoardCard(model: model, compact: true) {}.frame(width: 250)
-    }.padding(20)
+      HStack(alignment: .top, spacing: 16) {
+        BoardCard(model: model, compact: true) {}.frame(width: 250)
+        BoardCard(model: warned, compact: true) {}.frame(width: 250)
+      }
+    }.padding(20).frame(maxHeight: .infinity, alignment: .top)
+  }
+  /// The options form after a first plan was made: the preview of a change, and an up-to-date plan.
+  private static func planOptions() -> some View {
+    var options = PlanOptions()
+    options.copperSide = .top
+    options.tabs = 6
+    options.maskStage = true
+    let change = PlanChange(
+      added: ["Mask openings"], removed: ["Clear copper inside board"],
+      kept: ["Drill Ø0.8 mm · PTH (moved by you)"], changed: ["Cut board outline"])
+    return HStack(alignment: .top, spacing: 16) {
+      PlanOptionsForm(options: .constant(options), hasPlan: true, change: change, problem: nil, upToDate: false) {}
+      PlanOptionsForm(options: .constant(PlanOptions()), hasPlan: false, change: nil, problem: nil, upToDate: false) {}
+    }.background(.background.secondary)
   }
   private static func render<V: View>(_ view: V, _ size: CGSize, _ folder: URL, _ name: String)
     async throws
