@@ -34,6 +34,9 @@ struct BoardCard: View {
     VStack(alignment: .leading, spacing: compact ? 8 : 12) {
       header(s)
       if compact { compactChips(s) } else { fullChips(s) }
+      if !model.planWarnings.isEmpty {
+        ChipFlow { PlanWarningChips(warnings: model.planWarnings, compact: compact) }
+      }
       if showActions { actions }
     }
     .padding(compact ? 10 : 14)
@@ -55,6 +58,9 @@ struct BoardCard: View {
       Spacer(minLength: 4)
       if !compact, !s.ignoredFiles.isEmpty { ignoredButton(s.ignoredFiles) }
       if !compact, let rolesHelp { InfoButton(rolesHelp) }
+      if !compact, !model.planNotes.isEmpty {
+        InfoButton(model.planNotes.joined(separator: "\n")).help("What the last plan did")
+      }
       if compact {
         Button {
           showDetails.toggle()
@@ -195,33 +201,26 @@ struct BoardCard: View {
       Button {
         model.planBoard()
       } label: {
-        Label("Plan all toolpaths", systemImage: "wand.and.stars").frame(maxWidth: .infinity)
+        Label(
+          model.hasPlan ? "Update plan" : "Plan all toolpaths", systemImage: "wand.and.stars"
+        ).frame(maxWidth: .infinity)
       }.buttonStyle(.borderedProminent).controlSize(compact ? .regular : .large)
         .disabled(model.busy)
-        .help("Create isolation, clearing, holes and cutout from the board's layers (undoable)")
-        .accessibilityLabel("Plan all toolpaths")
+        .help(
+          model.hasPlan
+            ? "Plan again with the current options; steps you made or edited stay (undoable)"
+            : "Create isolation, clearing, holes and cutout from the board's layers (undoable)"
+        )
+        .accessibilityLabel(model.hasPlan ? "Update plan" : "Plan all toolpaths")
       Button {
         showOptions.toggle()
       } label: {
         Image(systemName: "slider.horizontal.3")
       }.controlSize(compact ? .regular : .large).help("Plan options").accessibilityLabel("Plan options")
-        .popover(isPresented: $showOptions, arrowEdge: .bottom) { optionsPopover }
+        .popover(isPresented: $showOptions, arrowEdge: .bottom) {
+          PlanOptionsPopover(model: model) { showOptions = false }
+        }
     }
-  }
-
-  private var optionsPopover: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Label("Copper side", systemImage: "square.3.layers.3d").font(.headline)
-      Picker(
-        "Copper side",
-        selection: Binding(
-          get: { model.project.board?.copperSide ?? .top }, set: { model.setCopperSide($0) })
-      ) {
-        Text("Top").tag(BoardSide.top)
-        Text("Bottom").tag(BoardSide.bottom)
-      }.pickerStyle(.segmented).labelsHidden().help("Which copper side to machine")
-        .accessibilityLabel("Copper side")
-    }.frame(width: 200).padding(14)
   }
 
   // MARK: helpers

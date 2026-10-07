@@ -518,14 +518,25 @@ struct FabricationView: View {
 
   private var jobPage: some View {
     VStack(alignment: .leading, spacing: 16) {
+      // The mask-boundary warning has its own hint with the fix below the first stage.
+      let warnings = model.planWarnings.filter { !(pauseBlocked && $0 == JobStages.pauseConflictMessage) }
+      if !warnings.isEmpty { PlanWarningLine(warnings: warnings) }
       section(
         "Machining sequence",
         "Each step stores its layer, cutter and depth, in the stage and group where it belongs. The board stays clamped within a stage; the solder mask goes on between stages. Cut the outline last in its stage. The planner splits mixed drill sizes and assigns holes/slots to matching cutters."
       )
       HStack(spacing: 10) {
-        Button("Plan complete PCB job", systemImage: "wand.and.stars") { suggestJob() }
-          .buttonStyle(.borderedProminent)
-          .help("Create isolation, holes and cutout steps from the PCB layer roles.")
+        Button(steps.isEmpty ? "Plan complete PCB job" : "Update plan", systemImage: "wand.and.stars") {
+          suggestJob()
+        }.buttonStyle(.borderedProminent)
+          .help(
+            steps.isEmpty
+              ? "Create isolation, holes and cutout steps from the PCB layer roles."
+              : "Plan again with the current options; steps you made or edited stay (undoable)")
+        Button("Restore deleted steps", systemImage: "arrow.uturn.backward.circle") {
+          model.restoreDeletedSteps()
+        }.disabled(model.project.jobPlan?.dismissedKeys.isEmpty ?? true)
+          .help("Plan the steps again that you deleted from the plan")
         Button("Split drill layer", systemImage: "square.split.2x1") {
           if let l = selected, l.kind == .drill {
             model.add(CAM.splitDrills(l))
@@ -805,7 +816,7 @@ struct FabricationView: View {
         Spacer()
         if step.origin == .manual {
           Image(systemName: "hand.draw").foregroundStyle(.secondary)
-            .help("Added or edited by you — kept when you plan again")
+            .help("Edited or added by you — kept when you update the plan. Steps the planner made are replaced.")
             .accessibilityLabel("Added or edited by you")
         }
         Toggle(isOn: stepValue(step, \.enabled)) {
@@ -837,11 +848,14 @@ struct FabricationView: View {
           Image(systemName: "arrow.down")
         }.buttonStyle(.borderless).disabled(place == siblings.count - 1).help("Move later")
         Button {
-          model.checkpoint()
-          model.project.jobSteps?.removeAll { $0.id == step.id }
+          model.deleteStep(step.id)
         } label: {
           Image(systemName: "trash")
-        }.buttonStyle(.borderless).help("Remove step")
+        }.buttonStyle(.borderless)
+          .help(
+            step.origin == .planned
+              ? "Remove step; updating the plan leaves it out (Restore deleted steps brings it back)"
+              : "Remove step")
       }
       if expanded { stepDetails(step).padding(.leading, 40) }
     }
@@ -1379,7 +1393,10 @@ struct FabricationView: View {
     } catch { message = error.localizedDescription }
   }
   private func suggestJob() {
-    do { message = try model.planJob(copperID: selectedLayer) } catch { message = error.localizedDescription }
+    do {
+      message = try model.planJob(copperID: selectedLayer)
+      model.log(message)
+    } catch { message = error.localizedDescription }
   }
   private func cancelWork() {
     jobTask?.cancel()
