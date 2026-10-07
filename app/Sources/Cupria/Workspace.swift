@@ -367,6 +367,28 @@ struct Activity: Identifiable {
       } catch { fail(error) }
       return
     }
+    if BoardSetImporter.isBoardSet(urls) {
+      busy = true
+      Task {
+        do {
+          let set = try await Task.detached(priority: .userInitiated) {
+            try BoardSetImporter.load(urls)
+          }.value
+          add(set.layers)
+          project.board = set.board
+          if project.title == Project().title { project.title = set.board.name }
+          if let thickness = set.board.thickness, project.fabrication != nil {
+            project.fabrication?.thickness = thickness
+          }
+          log("Imported board \(set.board.name) · \(set.layers.count) layers")
+          if !set.board.ignoredFiles.isEmpty {
+            log("Ignored: \(set.board.ignoredFiles.joined(separator: ", "))")
+          }
+        } catch { fail(error) }
+        busy = false
+      }
+      return
+    }
     busy = true
     Task {
       do {

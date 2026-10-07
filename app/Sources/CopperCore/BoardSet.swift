@@ -390,3 +390,215 @@ public struct BoardSummary: Sendable {
       ignoredFiles: board.ignoredFiles)
   }
 }
+
+public struct BoardImport: Sendable {
+  public var layers: [Layer]
+  public var board: BoardInfo
+  public init(layers: [Layer], board: BoardInfo) {
+    self.layers = layers
+    self.board = board
+  }
+}
+
+/// Imports a whole board: a folder, a fab-output `.zip` or several files, classified with
+/// `BoardSetClassifier`. Nothing in a zip is ever executed; it is unpacked with `ditto` into a
+/// temporary folder that is removed afterwards.
+public enum BoardSetImporter {
+  static let maxFiles = 500
+  static let maxFileBytes = 50_000_000
+  static let maxZipBytes = 300_000_000
+  static let maxUnpackedBytes = 500_000_000
+  private static let binaryExtensions: Set<String> = [
+    "zip", "pdf", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "step", "stp", "wrl", "kicad_pcb",
+    "kicad_sch", "kicad_pro", "kicad_prl", "kicad_sym", "kicad_mod", "bak", "ds_store", "dxf", "svg",
+  ]
+
+  /// Whether the selection should import as one board: any folder or zip, or several files that
+  /// look like Gerber/Excellon/`.gbrjob` and name at least two board layers.
+  public static func isBoardSet(_ urls: [URL]) -> Bool {
+    var recognised = 0
+    for url in urls {
+      var isDirectory: ObjCBool = false
+      if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
+        return true
+      }
+      let ext = url.pathExtension.lowercased()
+      if ext == "zip" { return true }
+      if ext == "gbrjob" { continue }
+      guard BoardSetClassifier.fileKind(name: url.lastPathComponent, text: nil) != nil else { return false }
+      if let guess = FileNameGuess(name: url.lastPathComponent), !guess.documentation { recognised += 1 }
+    }
+    return recognised >= 2
+  }
+
+  public static func load(_ urls: [URL]) throws -> BoardImport {
+    let fm = FileManager.default
+    var temporary: [URL] = []
+    defer { temporary.forEach { try? fm.removeItem(at: $0) } }
+    var sources: [URL] = []
+    var sourceName: String?
+    for url in urls {
+      var isDirectory: ObjCBool = false
+      guard fm.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+        throw CAMError.invalid("\(url.lastPathComponent) was not found.")
+      }
+      if isDirectory.boolValue {
+        sourceName = urls.count == 1 ? url.lastPathComponent : nil
+        sources += try files(in: url.resolvingSymlinksInPath(), limit: maxFiles - sources.count)
+      } else if url.pathExtension.lowercased() == "zip" {
+        let folder = try unpack(url)
+        temporary.append(folder)
+        sourceName = urls.count == 1 ? url.deletingPathExtension().lastPathComponent : nil
+        sources += try files(in: folder.resolvingSymlinksInPath(), limit: maxFiles - sources.count)
+      } else {
+        sources.append(url)
+      }
+      guard sources.count <= maxFiles else { throw CAMError.invalid("More than \(maxFiles) files.") }
+    }
+    var files: [BoardFile] = []
+    var fileURLs: [URL] = []
+    var skipped: [String] = []
+    for url in sources {
+      let name = url.lastPathComponent
+      let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      guard !binaryExtensions.contains(url.pathExtension.lowercased()), size <= maxFileBytes,
+        let data = try? Data(contentsOf: url),
+        let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+      else {
+        skipped.append(name)
+        continue
+      }
+      files.append(BoardFile(name: name, text: text))
+      fileURLs.append(url)
+    }
+    let analysis = BoardSetClassifier.analyse(files)
+    var ignored = analysis.ignored + skipped
+    var results: [(rank: Int, layer: Layer)] = []
+    for item in analysis.items {
+      do {
+        var layer = try Importer.load(fileURLs[item.index])
+        layer.name = item.label
+        if item.isDrill { layer.plated = item.plated ?? layer.plated }
+        if PCBRole.inferred(for: layer) != item.role { layer.pcbRole = item.role }
+        results.append((rank(item.role, plated: item.plated, index: item.index), layer))
+      } catch {
+        // Copper, outline and drills are what gets machined: a failure there stops the import.
+        guard ![.topCopper, .bottomCopper, .outline, .drills].contains(item.role) else {
+          throw CAMError.invalid("\(item.name): \(error.localizedDescription)")
+        }
+        ignored.append("\(item.name) (not imported: \(error.localizedDescription))")
+      }
+    }
+    guard !results.isEmpty else {
+      throw CAMError.invalid("No Gerber or Excellon files found in the selection.")
+    }
+    let layers = results.sorted { $0.rank < $1.rank }.map(\.layer)
+    var board = analysis.board
+    board.ignoredFiles = ignored
+    if analysis.detectedName == nil { board.name = sourceName ?? board.name }
+    if board.size == nil,
+      let outline = layers.first(where: { PCBRole.inferred(for: $0) == .outline })?.bounds,
+      outline.width > 0, outline.height > 0
+    {
+      board.size = Point((outline.width * 100).rounded() / 100, (outline.height * 100).rounded() / 100)
+    }
+    return BoardImport(layers: layers, board: board)
+  }
+
+  /// Sort key: copper, outline, holes, then mask and silkscreen; stable within a role.
+  private static func rank(_ role: PCBRole, plated: Bool?, index: Int) -> Int {
+    let group: Int
+    switch role {
+    case .topCopper: group = 0
+    case .bottomCopper: group = 1
+    case .auxiliary: group = 8
+    case .outline: group = 3
+    case .drills: group = plated == false ? 5 : 4
+    case .topMask: group = 6
+    case .bottomMask: group = 7
+    case .silkscreen: group = 7
+    }
+    return group * 1000 + index
+  }
+
+  /// Regular files below a folder: no symbolic links, hidden files or `__MACOSX` resource forks.
+  private static func files(in folder: URL, limit: Int) throws -> [URL] {
+    let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
+    guard
+      let walker = FileManager.default.enumerator(
+        at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
+    else { return [] }
+    var found: [URL] = []
+    for case let url as URL in walker {
+      if url.lastPathComponent == "__MACOSX" || walker.level > 4 {
+        walker.skipDescendants()
+        continue
+      }
+      let values = try? url.resourceValues(forKeys: Set(keys))
+      guard values?.isSymbolicLink != true, values?.isRegularFile == true else { continue }
+      found.append(url)
+      guard found.count <= max(limit, 0) else { throw CAMError.invalid("More than \(maxFiles) files.") }
+    }
+    return found.sorted { $0.path < $1.path }
+  }
+
+  private static func run(_ tool: String, _ arguments: [String]) throws -> String {
+    guard FileManager.default.isExecutableFile(atPath: tool) else {
+      throw CAMError.invalid("\(tool) is not available.")
+    }
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: tool)
+    process.arguments = arguments
+    let output = Pipe()
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else {
+      throw CAMError.invalid("The zip file could not be read.")
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// Unpacks a zip into a fresh temporary folder (the caller removes it). The entry list and the
+  /// unpacked size are checked first; afterwards nothing may point outside the folder.
+  private static func unpack(_ zip: URL) throws -> URL {
+    let fm = FileManager.default
+    let size = (try? zip.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+    guard size <= maxZipBytes else { throw CAMError.invalid("\(zip.lastPathComponent) is larger than 300 MB.") }
+    let entries = try run("/usr/bin/unzip", ["-Z1", zip.path]).split(separator: "\n").map(String.init)
+    guard entries.count <= 5000 else { throw CAMError.invalid("\(zip.lastPathComponent) holds too many files.") }
+    for entry in entries
+    where entry.hasPrefix("/") || entry.hasPrefix("~") || entry.split(separator: "/").contains("..")
+      || entry.contains("\0")
+    {
+      throw CAMError.invalid("\(zip.lastPathComponent) holds a file outside its folder: \(entry)")
+    }
+    let summary = try run("/usr/bin/unzip", ["-Z", "-t", zip.path])
+    if let total = summary.captures("([0-9]+) bytes uncompressed").first.flatMap({ Double($0[1]) }),
+      total > Double(maxUnpackedBytes)
+    {
+      throw CAMError.invalid("\(zip.lastPathComponent) unpacks to more than 500 MB.")
+    }
+    let folder = fm.temporaryDirectory.appendingPathComponent("cupria-board-\(UUID().uuidString)")
+    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    do {
+      _ = try run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path])
+      let root = folder.resolvingSymlinksInPath().path
+      if let walker = fm.enumerator(at: folder, includingPropertiesForKeys: [.isSymbolicLinkKey]) {
+        for case let url as URL in walker {
+          if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+            try? fm.removeItem(at: url)
+          } else if !url.resolvingSymlinksInPath().path.hasPrefix(root + "/") {
+            throw CAMError.invalid("\(zip.lastPathComponent) holds a file outside its folder.")
+          }
+        }
+      }
+    } catch {
+      try? fm.removeItem(at: folder)
+      throw error
+    }
+    return folder
+  }
+}

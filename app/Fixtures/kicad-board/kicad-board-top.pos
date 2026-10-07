@@ -1,0 +1,6 @@
+### Footprint positions - created on 2026-10-01 12:00:00 ###
+## Unit = mm, Angle = deg.
+## Side : top
+# Ref     Val        Package     PosX       PosY       Rot  Side
+J1        Conn_01x03 PinHeader   4.0000     6.0000     0.0  top
+## End
