@@ -1038,8 +1038,9 @@ struct FabricationView: View {
         "Rebuild after any project or setup change. Export contains NC, the project snapshot, tools, job steps and a setup sheet."
       )
       outputPicker
-      exportSteps
-      if let package { toolTimeline(package) }
+      if pauseBlocked { pauseWarning }
+      if let package { jobTimeline(package) }
+      exportStages
       HStack(spacing: 10) {
         Button(package == nil ? "Build job" : "Rebuild job", systemImage: "hammer") { build() }
           .buttonStyle(.borderedProminent).disabled(working)
@@ -1100,37 +1101,106 @@ struct FabricationView: View {
       }
     }
   }
-  /// One program with tool changes, or one file per step (machines without M6 only get files).
+  /// One program for the job, one per stage, or one file per step (machines without M6 only get files).
   private var outputPicker: some View {
     let hasM6 = setup.machine.change != .separateFiles
     return HStack(spacing: 10) {
-      Picker(
-        "Output",
+      OutputSegment(
         selection: Binding(
-          get: { setup.resolvedOutput }, set: { v in changeSetup { $0.output = v } })
-      ) {
-        Label("One program with tool changes", systemImage: "doc.text").tag(NCOutputMode.combined)
-        Label("One file per step", systemImage: "doc.on.doc").tag(NCOutputMode.perStep)
-      }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 520).disabled(!hasM6)
+          get: { setup.resolvedOutput }, set: { v in changeSetup { $0.output = v } }),
+        isEnabled: { hasM6 || $0 == .perStep },
+        reason: "This machine profile has no M6 tool changes."
+      ).frame(maxWidth: 720)
       InfoButton(
         hasM6
-          ? "One program: 00_complete_job.nc runs every included step. At each new tool the spindle stops, the controller asks for the tool (M6) and measures it, then cutting resumes. One file per step: numbered files you load one at a time."
+          ? "One program: 00_complete_job.nc runs every step of every stage and you start it once. At each new tool the spindle stops, the controller asks for the tool (M6) and measures it, then cutting resumes; the pause for the solder mask is such a tool change. One program per stage: one file per stage, started again after the mask. One file per step: numbered files you load one at a time."
           : "This machine profile has no M6 tool changes, so each step is exported as its own numbered file. Change and re-zero the tool between files."
       )
     }
   }
-  /// Steps included in the export, with their tool and time once the job is built.
-  private var exportSteps: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(steps) { step in
+  /// The combined program cannot pause at the mask: say so and offer the fix.
+  private var pauseWarning: some View {
+    HStack(spacing: 8) {
+      Label(JobStages.pauseConflictMessage, systemImage: StepState.warning.symbol)
+        .foregroundStyle(StepState.warning.tint).font(.callout)
+        .fixedSize(horizontal: false, vertical: true)
+      Spacer(minLength: 8)
+      Button("Export one program per stage", systemImage: "square.stack") {
+        changeSetup { $0.output = .perStage }
+      }
+    }.padding(10).background(StepState.warning.tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+  }
+  /// Stages that have steps, in order.
+  private var presentStages: [JobStage] {
+    JobStage.allCases.filter { stage in steps.contains { $0.resolvedStage == stage } }
+  }
+  /// The whole job in run order: tools per stage with the mask pause between stages, and totals.
+  private func jobTimeline(_ package: JobPackage) -> some View {
+    let names = Dictionary(
+      package.summaries.map { ($0.toolNumber, $0.toolName) }, uniquingKeysWith: { a, _ in a })
+    return HStack(spacing: 8) {
+      ForEach(Array(package.stages.enumerated()), id: \.element.id) { n, program in
+        if n > 0 {
+          Image(systemName: "arrow.right").foregroundStyle(.secondary)
+          if program.startsWithPause {
+            Chip(text: "Mask", symbol: "pause.circle", tint: .orange).help(JobStages.betweenStages)
+          } else {
+            Chip(text: "Mask", symbol: "square.fill.on.square", tint: .secondary)
+              .help(JobStages.betweenStages)
+          }
+          Image(systemName: "arrow.right").foregroundStyle(.secondary)
+        }
+        ToolChips(numbers: program.toolSequence, names: names)
+      }
+      Divider().frame(height: 18)
+      Chip(
+        text: "\(package.toolChanges) tool change\(package.toolChanges == 1 ? "" : "s")",
+        symbol: "arrow.triangle.2.circlepath")
+      Chip(text: "\(number(package.cuttingMinutes,1)) min", symbol: "clock")
+      Chip(text: "\(package.files.count) file\(package.files.count == 1 ? "" : "s")", symbol: "doc")
+      explained(
+        "Cutting envelope X \(number(package.machiningBounds.minX,2))…\(number(package.machiningBounds.maxX,2)) · Y \(number(package.machiningBounds.minY,2))…\(number(package.machiningBounds.maxY,2)) mm. Use this full envelope when reviewing stock fit and controller probing coverage. The time estimate excludes travel, acceleration, probing and tool changes."
+      ) {
+        Chip(text: "Envelope", symbol: "viewfinder")
+      }
+    }.accessibilityElement(children: .contain)
+  }
+  /// One card per stage with its steps, time and files; the instruction card sits between them.
+  private var exportStages: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      ForEach(Array(presentStages.enumerated()), id: \.element) { n, stage in
+        if n > 0 { betweenStages }
+        stageCard(stage)
+      }
+    }
+  }
+  private func stageCard(_ stage: JobStage) -> some View {
+    let list = steps.filter { $0.resolvedStage == stage }
+    let program = package?.stages.first { $0.stage == stage }
+    let names = Dictionary(setup.tools.map { ($0.number, $0.name) }, uniquingKeysWith: { a, _ in a })
+    return VStack(alignment: .leading, spacing: 8) {
+      StageHeader(
+        stage: stage, minutes: program?.minutes,
+        tools: program?.toolSequence ?? list.filter(\.enabled).toolNumbers(setup.tools), names: names
+      ) {
+        if let program {
+          Chip(
+            text: "\(program.toolChanges) tool change\(program.toolChanges == 1 ? "" : "s")",
+            symbol: "arrow.triangle.2.circlepath")
+          fileChips(program.fileNames)
+        }
+      }
+      ForEach(list) { step in
         let tool = setup.tools.first { $0.id == step.toolID }
         let summary = package?.summaries.first { $0.id == step.id }
         HStack(spacing: 10) {
           Toggle(isOn: stepValue(step, \.enabled)) { EmptyView() }.toggleStyle(.checkbox)
             .labelsHidden().help(step.enabled ? "Included in export" : "Not exported")
+            .accessibilityLabel("Export \(step.name)")
           Image(systemName: step.operation.symbol).foregroundStyle(step.operation.tint).frame(width: 20)
           Text(step.name).lineLimit(1)
           Spacer()
+          if summary?.skipped == true { Chip(text: "Skipped", symbol: "forward.end.fill", tint: .orange) }
           if let tool { Chip(text: "T\(tool.number)", symbol: "wrench.and.screwdriver") }
           if let summary {
             Chip(text: "\(number(summary.minutes,1)) min", symbol: "clock")
@@ -1140,27 +1210,44 @@ struct FabricationView: View {
           .padding(.horizontal, 10).padding(.vertical, 6)
           .background(step.operation.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
       }
+    }.padding(12)
+      .background(stage.tint.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+      .overlay(RoundedRectangle(cornerRadius: 12).stroke(stage.tint.opacity(0.25)))
+  }
+  @ViewBuilder private func fileChips(_ names: [String]) -> some View {
+    if names.count <= 2 {
+      ForEach(names, id: \.self) { Chip(text: $0, symbol: "doc").help($0) }
+    } else {
+      Chip(text: "\(names.count) files", symbol: "doc.on.doc").help(names.joined(separator: "\n"))
     }
   }
-  /// The tools in run order with the number of changes, totals and the cutting envelope.
-  private func toolTimeline(_ package: JobPackage) -> some View {
-    let names = Dictionary(package.summaries.map { ($0.toolNumber, $0.toolName) }, uniquingKeysWith: { a, _ in a })
-    return HStack(spacing: 8) {
-      ForEach(Array(package.toolSequence.enumerated()), id: \.offset) { i, number in
-        if i > 0 { Image(systemName: "arrow.right").foregroundStyle(.secondary) }
-        Chip(text: "T\(number)", symbol: "wrench.and.screwdriver", tint: .orange)
-          .help(names[number] ?? "T\(number)")
+  /// What to do between two stages.
+  private var betweenStages: some View {
+    let output = setup.resolvedOutput
+    let pause = output == .combined && setup.machine.change != .separateFiles
+    let text = JobStages.runInstructions(
+      output: output, stages: presentStages, separateFiles: setup.machine.change == .separateFiles
+    ).joined(separator: "\n\n")
+    return HStack(spacing: 10) {
+      Image(systemName: pause ? "pause.circle.fill" : "hand.raised.circle.fill")
+        .font(.title3).foregroundStyle(.orange)
+      VStack(alignment: .leading, spacing: 2) {
+        Text("BETWEEN STAGES").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+        Text(
+          pause
+            ? "Pause: apply and cure the mask, leave the board in place, confirm the tool change"
+            : "Stop: apply and cure the mask, refit at the same zero, re-probe Z"
+        ).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
       }
-      Divider().frame(height: 18)
-      Chip(text: "\(package.toolChanges) tool change\(package.toolChanges == 1 ? "" : "s")", symbol: "arrow.triangle.2.circlepath")
-      Chip(text: "\(number(package.cuttingMinutes,1)) min", symbol: "clock")
-      Chip(text: "\(package.files.count) file\(package.files.count == 1 ? "" : "s")", symbol: "doc")
-      explained(
-        "Cutting envelope X \(number(package.machiningBounds.minX,2))…\(number(package.machiningBounds.maxX,2)) · Y \(number(package.machiningBounds.minY,2))…\(number(package.machiningBounds.maxY,2)) mm. Use this full envelope when reviewing stock fit and controller probing coverage. The time estimate excludes travel, acceleration, probing and tool changes."
-      ) {
-        Chip(text: "Envelope", symbol: "viewfinder")
-      }
-    }
+      InfoButton(text)
+      Spacer(minLength: 0)
+    }.padding(.horizontal, 12).padding(.vertical, 9)
+      .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+      .overlay(
+        RoundedRectangle(cornerRadius: 10).stroke(
+          Color.orange.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+      )
+      .accessibilityElement(children: .contain).accessibilityLabel("Between stages")
   }
 
   private var artworkLayers: [Layer] {

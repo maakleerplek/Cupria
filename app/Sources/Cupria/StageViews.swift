@@ -106,3 +106,30 @@ struct DashedRow: View {
         RoundedRectangle(cornerRadius: 10).stroke(tint.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
   }
 }
+
+/// Three-way output switch with icons; options the machine cannot do are disabled with a reason.
+struct OutputSegment: View {
+  @Binding var selection: NCOutputMode
+  let isEnabled: (NCOutputMode) -> Bool
+  let reason: String
+  var body: some View {
+    HStack(spacing: 2) {
+      ForEach(NCOutputMode.allCases, id: \.self) { mode in
+        let on = selection == mode
+        Button {
+          selection = mode
+        } label: {
+          Label(mode.title, systemImage: mode.symbol).lineLimit(1)
+            .padding(.horizontal, 12).padding(.vertical, 6).frame(maxWidth: .infinity)
+            .background(on ? Color.cupria.opacity(0.28) : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(!isEnabled(mode))
+          .opacity(isEnabled(mode) ? 1 : 0.4)
+          .help(isEnabled(mode) ? mode.title : reason)
+          .accessibilityLabel(mode.title)
+          .accessibilityAddTraits(on ? .isSelected : [])
+      }
+    }.padding(3).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+      .accessibilityElement(children: .contain).accessibilityLabel("Output")
+  }
+}

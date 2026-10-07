@@ -72,6 +72,23 @@ extension JobGroup {
   var defaultOperation: JobOperation? { JobOperation.allCases.first { $0.group == self } }
 }
 
+extension NCOutputMode {
+  var title: String {
+    switch self {
+    case .combined: "One program with tool changes"
+    case .perStage: "One program per stage"
+    case .perStep: "One file per step"
+    }
+  }
+  var symbol: String {
+    switch self {
+    case .combined: "doc.text"
+    case .perStage: "square.stack"
+    case .perStep: "doc.on.doc"
+    }
+  }
+}
+
 extension PCBRole {
   var shortTitle: String {
     switch self {
