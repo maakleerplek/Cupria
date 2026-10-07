@@ -94,12 +94,20 @@ Nog niet bevestigd op een echte machine: waar de spil staat tijdens de wissel (t
 4. **Export** toont één programma met de tijdlijn T2 → T3 → ⏸ masker → T5, het aantal wissels, de totale tijd en de instructie voor de pauze. Daarnaast kan worden gekozen voor één programma per fase of per stap.
 5. Alles is te verfijnen. **Opnieuw plannen** laat handmatige stappen en wijzigingen staan.
 
-## 8. Aannames (graag corrigeren als het anders moet)
+## 8. Aannames en stand van zaken
+
+Gebouwd (core): bordmodel en KiCad-herkenning (#140), import van map, zip of meerdere bestanden (#141), fases en één programma met pauze (#142), doorsneden-regel (#143), maskeropeningen (#144), planner v2 (#145) en opnieuw plannen zonder handwerk te verliezen (#146). Het ingebouwde voorbeeldbord (LED badge) is nu een echte KiCad-set die door dezelfde import gaat als een bord van de gebruiker (`ExampleBoard.files()` en `BoardSetImporter.load(files:name:)`); een kopie staat in `examples/kicad-led-badge/` en wordt met `scripts/make-kicad-example.sh` gegenereerd en door een test actueel gehouden (#150). De Nederlandse stappen staan in [CARVERA-AIR-QUICKSTART-NL.md](CARVERA-AIR-QUICKSTART-NL.md).
+
+Nog in de GUI-issues: de kaart “Bord herkend” en de knop Plan alle toolpaths (#147), de Job-pagina per fase en groep (#148) en Export per fase (#149).
+
+Later: dubbelzijdige borden met flip en registratie ([#151](https://github.com/Tom-Michiels/Cupria/issues/151)) en rechtstreeks uploaden en starten vanuit Cupria ([#153](https://github.com/Tom-Michiels/Cupria/issues/153)). Het pauzegedrag en de maskerdiepte zijn nog niet op een echte machine geprobeerd.
+
+Uitgangspunten:
 
 - De contour hoort standaard in fase ① met tabs, zodat het bord in de stock blijft voor fase ②. Naar fase ② verplaatsen kan per stap.
 - Plan alle toolpaden wordt na import aangeboden, niet automatisch uitgevoerd. Het is ongedaan te maken.
-- Eén programma voor de hele job is de standaard; het masker gaat tijdens de toolwissel-pauze. Rechtstreeks uploaden en starten vanuit Cupria staat in [#153](https://github.com/Tom-Michiels/Cupria/issues/153) (later).
-- Alleen één koperzijde per keer. Dubbelzijdig (flip, registratie) is een aparte uitbreiding ([#151](https://github.com/Tom-Michiels/Cupria/issues/151)).
+- Eén programma voor de hele job is de standaard; het masker gaat tijdens de toolwissel-pauze (uploaden en starten: #153, later).
+- Alleen één koperzijde per keer (dubbelzijdig: #151, later).
 - Silkscreen en pasta blijven buiten de freesgeometrie; ze worden herkend en getoond.
 - Maskeropeningen gebruiken een ondiepe frees met instelbare diepte; de juiste diepte hangt van het masker af en moet op afval worden getest.
 

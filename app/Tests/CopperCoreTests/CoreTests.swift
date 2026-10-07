@@ -2417,9 +2417,11 @@ final class CoreTests: XCTestCase {
     XCTAssertThrowsError(try PCBPlanner.plan(board, options: PlanOptions()))
   }
   func testPlannerExampleBoardWithoutABoardModel() throws {
-    let example = AirRecipe.apply(to: try ExampleBoard.project())
-    XCTAssertTrue(example.board == nil)
-    // The flat plan is what it was.
+    // The example is a recognised board; without the board model it plans like loose layers.
+    var example = AirRecipe.apply(to: try ExampleBoard.project())
+    XCTAssertTrue(example.board != nil)
+    example.board = nil
+    // The flat plan is what it was (it ignores the mask layer).
     let flat = try PCBPlanner.plan(example)
     XCTAssertEqual(
       flat.jobSteps?.map(\.operation),
@@ -2430,21 +2432,26 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(
       stepList(result.project),
       [
-        "1 T2 Isolate Top copper", "1 T3 Clear copper inside board", "1 T3 Mill Ø0.8 mm",
-        "1 T3 Mill Ø1.0 mm", "1 T3 Mill Ø3.2 mm", "1 T3 Cut board outline",
+        "1 T2 Isolate F.Cu", "1 T3 Clear copper inside board", "1 T3 Mill Ø0.8 mm · PTH",
+        "1 T3 Mill Ø1.0 mm · PTH", "1 T3 Mill Ø3.2 mm · NPTH", "1 T3 Cut board outline",
+        "2 T5 Mask openings",
       ])
     XCTAssertEqual(
       result.project.jobSteps?.map { $0.planKey ?? "" },
-      ["isolation:top", "clearing:top", "holes:0.8", "holes:1.0", "holes:3.2", "cutout"])
-    // Unknown plating: no PTH/NPTH suffix.
-    XCTAssertTrue(result.project.layers.filter { $0.generatedForJob == true }.allSatisfy { $0.plated == nil })
+      [
+        "isolation:top", "clearing:top", "holes:0.8:pth", "holes:1.0:pth", "holes:3.2:npth",
+        "cutout", "mask:top",
+      ])
+    XCTAssertEqual(
+      result.project.layers.filter { $0.generatedForJob == true }.map(\.plated),
+      [true, true, false])
     var package = try JobBuilder.build(
       project: result.project, setup: result.project.fabrication!, steps: result.project.jobSteps!)
-    XCTAssertEqual(package.stages.map(\.stage), [.machining])
+    XCTAssertEqual(package.stages.map(\.stage), [.machining, .afterMask])
     XCTAssertEqual(package.files.map(\.name), ["00_complete_job.nc"])
     // The mount holes are cut through: the clearing says what it saved.
     XCTAssertTrue(package.summaries[1].contextNotes.contains { $0.contains("4 holes") })
-    // Asking for the mask stage uses the copper; the cut-out can follow it.
+    // The mask stage follows the F.Mask layer; the cut-out can follow it.
     var options = PlanOptions()
     options.maskStage = true
     options.cutoutStage = .afterMask
@@ -2463,7 +2470,7 @@ final class CoreTests: XCTestCase {
     generic.fabrication = FabricationSetup()
     generic.machining.safeZ = 5
     let drilled = try PCBPlanner.plan(generic, options: PlanOptions())
-    XCTAssertEqual(stepList(drilled.project)[2], "1 T4 Drill Ø0.8 mm")
+    XCTAssertEqual(stepList(drilled.project)[2], "1 T4 Drill Ø0.8 mm · PTH")
     XCTAssertEqual(drilled.project.jobSteps?[2].operation, .drilling)
   }
   func testOldJobStepsDecodeWithoutPlanKeys() throws {
@@ -3867,9 +3874,13 @@ final class CoreTests: XCTestCase {
   }
   func testExampleBoardPassesChecksAndBuildsAirJob() throws {
     let p = try ExampleBoard.project()
-    XCTAssertEqual(p.layers.map { PCBRole.inferred(for: $0) }, [.topCopper, .drills, .outline])
-    let copper = p.layers[0], holes = p.layers[1], outline = p.layers[2]
-    XCTAssertFalse(copper.follow.isEmpty)
+    XCTAssertEqual(
+      p.layers.map { PCBRole.inferred(for: $0) },
+      [.topCopper, .outline, .drills, .drills, .topMask])
+    let copper = p.layers[0], outline = p.layers[1]
+    // The checks see one drill layer with every hole.
+    var holes = p.layers[2]
+    holes.drills += p.layers[3].drills
     XCTAssertTrue(copper.contours.allSatisfy { $0.closed && $0.points.count > 2 })
     XCTAssertGreaterThan(Set(holes.drills.map { number($0.diameter) }).count, 2)
     XCTAssertEqual(holes.drills.filter { $0.end != nil }.count, 1)
@@ -3891,7 +3902,8 @@ final class CoreTests: XCTestCase {
     let ops = steps.map(\.operation)
     XCTAssertEqual(ops.first, .isolation)
     XCTAssertTrue(ops.contains(.holeMilling) || ops.contains(.drilling))
-    XCTAssertEqual(ops.last, .cutout)
+    XCTAssertTrue(ops.contains(.cutout))
+    XCTAssertEqual(ops.last, .maskOpening)
     let job = try JobBuilder.build(
       project: planned, setup: try XCTUnwrap(planned.fabrication), steps: steps)
     // The Air default is one program with M6 tool changes.
@@ -3899,6 +3911,170 @@ final class CoreTests: XCTestCase {
     XCTAssertGreaterThan(job.toolChanges, 0)
     XCTAssertEqual(job.summaries.count, steps.filter(\.enabled).count)
     XCTAssertGreaterThan(job.cuttingMinutes, 1)
+  }
+  func testExampleBoardIsAKiCadFileSet() throws {
+    let files = try ExampleBoard.files()
+    XCTAssertEqual(
+      files.map(\.name),
+      [
+        "led-badge-F_Cu.gbr", "led-badge-Edge_Cuts.gbr", "led-badge-F_Mask.gbr",
+        "led-badge-PTH.drl", "led-badge-NPTH.drl", "led-badge-job.gbrjob",
+      ])
+    for (file, function) in zip(
+      files,
+      [
+        "TF.FileFunction,Copper,L1,Top*", "TF.FileFunction,Profile,NP*",
+        "TF.FileFunction,Soldermask,Top*", "TF.FileFunction,Plated,1,2,PTH",
+        "TF.FileFunction,NonPlated,1,2,NPTH",
+      ])
+    {
+      XCTAssertTrue(file.text.contains(function))
+      XCTAssertTrue(file.text.contains("TF.GenerationSoftware,KiCad,Pcbnew,8.0.4"))
+    }
+    XCTAssertTrue(files[0].text.contains("%TF.GenerationSoftware,KiCad,Pcbnew,8.0.4*%"))
+    XCTAssertTrue(files[3].text.contains("; #@! TF.FileFunction,Plated,1,2,PTH"))
+    XCTAssertTrue(files[4].text.contains("; #@! TF.FileFunction,NonPlated,1,2,NPTH"))
+    // Recognised from the files alone, the way a user's board is.
+    let found = BoardSetClassifier.classify(files)
+    XCTAssertEqual(
+      found.entries.map(\.role), [.topCopper, .outline, .topMask, .drills, .drills])
+    XCTAssertEqual(found.entries.map(\.plated), [nil, nil, nil, true, false])
+    XCTAssertEqual(found.board.name, "LED badge")
+    XCTAssertEqual(found.board.producer, "KiCad 8")
+    XCTAssertEqual(found.board.thickness, 1.6)
+    XCTAssertEqual(found.board.layerCount, 2)
+    let size = try XCTUnwrap(found.board.size)
+    XCTAssertEqual(size.x, 50)
+    XCTAssertEqual(size.y, 40)
+    let p = try ExampleBoard.project()
+    XCTAssertEqual(p.title, "LED badge · Example")
+    XCTAssertEqual(p.layers.map(\.name), ["F.Cu", "Edge.Cuts", "PTH", "NPTH", "F.Mask"])
+    XCTAssertEqual(p.layers.map(\.plated), [nil, nil, true, false, nil])
+    let board = try XCTUnwrap(p.board)
+    XCTAssertEqual(board.name, "LED badge")
+    XCTAssertEqual(board.producer, "KiCad 8")
+    XCTAssertEqual(board.copperSide, .top)
+    XCTAssertEqual(board.thickness, 1.6)
+    XCTAssertTrue(board.ignoredFiles.isEmpty)
+    let summary = try XCTUnwrap(BoardSummary.make(p))
+    XCTAssertTrue(summary.hasMask)
+    XCTAssertEqual(summary.holes.map(\.count), [8, 6, 4])
+    XCTAssertEqual(summary.holes.map(\.slots), [0, 1, 0])
+    // The in-memory import is the folder import: same layers, roles and names.
+    let again = try BoardSetImporter.load(files: files.reversed(), name: nil)
+    XCTAssertEqual(again.layers.map(\.name), p.layers.map(\.name))
+    XCTAssertEqual(again.layers.map { PCBRole.inferred(for: $0) }, p.layers.map { PCBRole.inferred(for: $0) })
+    XCTAssertEqual(again.board.name, "LED badge")
+  }
+  func testExampleMaskOpensThePadsAndNotThePour() throws {
+    let p = AirRecipe.apply(to: try ExampleBoard.project())
+    let copper = try XCTUnwrap(p.layers.first { $0.name == "F.Cu" })
+    let mask = try XCTUnwrap(p.layers.first { $0.name == "F.Mask" })
+    XCTAssertTrue(MaskOpenings.isMaskLayer(mask))
+    XCTAssertEqual(PCBRole.inferred(for: mask), .topMask)
+    let openings = try MaskOpenings.region(mask, options: JobOptions())
+    // Header pads, SOIC pads, a stitching via and the slot pad are open ...
+    let pads = [
+      Point(44.5, 26.35), Point(44.5, 13.65), Point(15.8, 21.905),
+      Point(21.2, 18.095), Point(11.5, 3.7), Point(34.5, 6),
+    ]
+    for pad in pads { XCTAssertTrue(Geometry.contains(pad, in: openings)) }
+    // ... the ground pour, the traces and the mounting holes are not.
+    for covered in [Point(3, 20), Point(30, 3), Point(10, 30)] {
+      XCTAssertTrue(Geometry.contains(covered, in: copper.contours))
+      XCTAssertFalse(Geometry.contains(covered, in: openings))
+    }
+    XCTAssertFalse(Geometry.contains(Point(4.5, 4.5), in: openings))
+    let pour = area(copper.contours), open = area(openings)
+    XCTAssertGreaterThan(pour, 3 * open)
+    XCTAssertGreaterThan(open, 10)
+    // Each opening is its pad grown by 0.05 mm: the 1.5 × 0.6 SOIC pad becomes 1.6 × 0.7.
+    let soic = try XCTUnwrap(openings.first { Geometry.contains(Point(15.8, 21.905), in: [$0]) })
+    let b = Geometry.bounds([soic])
+    XCTAssertEqual(b.width, 1.6, accuracy: 0.02)
+    XCTAssertEqual(b.height, 0.7, accuracy: 0.02)
+  }
+  func testExampleBoardPlansBothStagesWithTheMaskLayer() throws {
+    let planned = try PCBPlanner.plan(AirRecipe.apply(to: try ExampleBoard.project()))
+    let tools = planned.fabrication?.tools ?? []
+    let steps = try XCTUnwrap(planned.jobSteps)
+    XCTAssertEqual(
+      steps.map { "\($0.resolvedStage == .machining ? 1 : 2) \($0.name)" },
+      [
+        "1 Isolate F.Cu", "1 Clear copper inside board", "1 Mill Ø0.8 mm · PTH",
+        "1 Mill Ø1.0 mm · PTH", "1 Mill Ø3.2 mm · NPTH", "1 Cut board outline",
+        "2 Mask openings",
+      ])
+    let mask = try XCTUnwrap(steps.last)
+    XCTAssertEqual(mask.operation, .maskOpening)
+    XCTAssertEqual(mask.stage, .afterMask)
+    XCTAssertEqual(mask.planKey, "mask:top")
+    XCTAssertEqual(tools.first { $0.id == mask.toolID }?.kind, .maskRemover)
+    let layer = try XCTUnwrap(planned.layers.first { $0.id == mask.layerID })
+    XCTAssertEqual(layer.name, "F.Mask")
+    XCTAssertTrue(layer.generatedForJob != true)
+    let result = try PCBPlanner.plan(AirRecipe.apply(to: try ExampleBoard.project()), options: PlanOptions())
+    XCTAssertTrue(result.report.warnings.isEmpty)
+    XCTAssertTrue(result.report.notes.contains("Mask openings follow F.Mask."))
+    // One program with the pause between the stages.
+    let package = try JobBuilder.build(
+      project: planned, setup: try XCTUnwrap(planned.fabrication), steps: steps)
+    XCTAssertEqual(package.stages.map(\.stage), [.machining, .afterMask])
+    XCTAssertEqual(package.files.map(\.name), ["00_complete_job.nc"])
+    XCTAssertTrue(package.files[0].code.contains("M6 T5"))
+  }
+  func testCommittedKiCadExampleIsCurrentAndImportsLikeTheBuiltInOne() throws {
+    let files = try ExampleBoard.files()
+    var directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    var folder: URL?
+    for _ in 0..<5 {
+      let candidate = directory.appendingPathComponent("examples/kicad-led-badge")
+      if FileManager.default.fileExists(atPath: candidate.path) {
+        folder = candidate
+        break
+      }
+      directory = directory.deletingLastPathComponent()
+    }
+    // CUPRIA_KICAD_EXAMPLE_DIR=<dir> writes the files instead (see scripts/make-kicad-example.sh).
+    if let output = ProcessInfo.processInfo.environment["CUPRIA_KICAD_EXAMPLE_DIR"] {
+      let target = URL(fileURLWithPath: output)
+      try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+      for file in files {
+        try file.text.write(to: target.appendingPathComponent(file.name), atomically: true, encoding: .utf8)
+      }
+      return
+    }
+    let regenerate = "Regenerate it with ./scripts/make-kicad-example.sh and commit the result."
+    guard let folder else {
+      throw CAMError.invalid("examples/kicad-led-badge is missing. " + regenerate)
+    }
+    var stale: [String] = []
+    for file in files {
+      let committed = try? String(contentsOf: folder.appendingPathComponent(file.name), encoding: .utf8)
+      if committed != file.text { stale.append(file.name) }
+    }
+    if !stale.isEmpty {
+      throw CAMError.invalid(
+        "examples/kicad-led-badge is out of date (\(stale.joined(separator: ", "))). " + regenerate)
+    }
+    let builtIn = try ExampleBoard.project()
+    let fromFolder = try BoardSetImporter.load([folder])
+    XCTAssertEqual(fromFolder.layers.map(\.name), builtIn.layers.map(\.name))
+    XCTAssertEqual(
+      fromFolder.layers.map { PCBRole.inferred(for: $0) },
+      builtIn.layers.map { PCBRole.inferred(for: $0) })
+    XCTAssertEqual(fromFolder.layers.map(\.plated), builtIn.layers.map(\.plated))
+    XCTAssertEqual(fromFolder.layers.map(\.contours), builtIn.layers.map(\.contours))
+    XCTAssertEqual(fromFolder.layers.map(\.drills), builtIn.layers.map(\.drills))
+    let board = try XCTUnwrap(builtIn.board)
+    XCTAssertEqual(fromFolder.board.name, board.name)
+    XCTAssertEqual(fromFolder.board.producer, board.producer)
+    XCTAssertEqual(fromFolder.board.thickness, board.thickness)
+    XCTAssertEqual(fromFolder.board.size, board.size)
+    XCTAssertEqual(fromFolder.board.layerCount, board.layerCount)
+    XCTAssertEqual(fromFolder.board.copperSide, board.copperSide)
+    // The README is the only file in the folder that is no board file.
+    XCTAssertEqual(fromFolder.board.ignoredFiles.filter { $0 != "README.md" }, board.ignoredFiles)
   }
   func testAirSensorFixtureEndToEnd() throws {
     var directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

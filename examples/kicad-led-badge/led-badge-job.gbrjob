@@ -1,0 +1,51 @@
+{
+  "Header": {
+    "GenerationSoftware": {
+      "Vendor": "KiCad",
+      "Application": "Pcbnew",
+      "Version": "8.0.4"
+    },
+    "CreationDate": "2026-10-01T12:00:00+02:00"
+  },
+  "GeneralSpecs": {
+    "ProjectId": {
+      "Name": "LED%20badge",
+      "GUID": "6c65642d-6261-6467-6521-000000000150",
+      "Revision": "rev?"
+    },
+    "Size": {
+      "X": 50.00,
+      "Y": 40.00
+    },
+    "LayerNumber": 2,
+    "BoardThickness": 1.6,
+    "Finish": "None"
+  },
+  "FilesAttributes": [
+    {
+      "Path": "led-badge-F_Cu.gbr",
+      "FileFunction": "Copper,L1,Top",
+      "FilePolarity": "Positive"
+    },
+    {
+      "Path": "led-badge-Edge_Cuts.gbr",
+      "FileFunction": "Profile,NP",
+      "FilePolarity": "Positive"
+    },
+    {
+      "Path": "led-badge-F_Mask.gbr",
+      "FileFunction": "Soldermask,Top",
+      "FilePolarity": "Negative"
+    },
+    {
+      "Path": "led-badge-PTH.drl",
+      "FileFunction": "Plated,1,2,PTH,Drill",
+      "FilePolarity": "Positive"
+    },
+    {
+      "Path": "led-badge-NPTH.drl",
+      "FileFunction": "NonPlated,1,2,NPTH,Drill",
+      "FilePolarity": "Positive"
+    }
+  ]
+}

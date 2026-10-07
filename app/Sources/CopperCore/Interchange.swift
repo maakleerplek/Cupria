@@ -453,8 +453,12 @@ public enum Importer {
     guard data.count <= 50_000_000 else { throw CAMError.invalid("Bestand groter dan 50 MB.") }
     guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
     else { throw CAMError.invalid("Geen leesbaar tekstbestand.") }
-    let ext = url.pathExtension.lowercased()
-    let name = url.lastPathComponent
+    return try parse(text, fileName: url.lastPathComponent)
+  }
+  /// The layer a file's text describes; the file extension picks the parser. `load` and the
+  /// in-memory board import share it.
+  public static func parse(_ text: String, fileName name: String) throws -> Layer {
+    let ext = (name.lowercased() as NSString).pathExtension
     if ext == "svg" { return try SVGParser.parse(text, name: name) }
     if ext == "dxf" { return try DXFParser.parse(text, name: name) }
     if ["nc", "gcode", "tap", "ngc"].contains(ext) && !text.contains("M48") {
