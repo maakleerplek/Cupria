@@ -8,7 +8,7 @@
 
 ## Download and build
 
-[Download the Apple Silicon preview](https://github.com/Tom-Michiels/Cupria/releases/tag/v0.4.0-preview). Requires macOS 14 or newer. Unzip and open **Cupria.app**. The build is locally ad-hoc signed, not notarized. Docker, Python and Qt are not required to run the app.
+[Download the Apple Silicon preview](https://github.com/Tom-Michiels/Cupria/releases/tag/v0.5.0-preview). Requires macOS 14 or newer. Unzip and open **Cupria.app**. The build is locally ad-hoc signed, not notarized. Docker, Python and Qt are not required to run the app.
 
 Build on macOS with Swift 6 and Apple Command Line Tools or Xcode:
 
@@ -37,12 +37,12 @@ Open **Fabrication → Start with Carvera Air PCB setup**, verify PCB roles and 
 
 The app includes layer visibility/locking, undo/redo, drawing, grid snapping, measurement, isolation, rectangular cutout with tabs, pocketing, copper clearing, hole milling, panelization, booleans, transforms and basic interchange exports. See [usage instructions](app/LEESMIJ.txt) and the [feature matrix](audit/features-user-stories.csv).
 
-For the new multi-tool flow, open **Fabrication** (⇧⌘P): **Setup → Tools → Job → Checks → Artwork → Export**. The workspace adds persistent machine/tool settings, ordered operations, geometric checks and a reproducible controller handoff. See [the ten-improvement plan](docs/IMPLEMENTATION-PLAN.md), [workflow review](docs/WORKFLOW-REVIEW.md) and [Makera setup](docs/MAKERA-WORKFLOW.md). The v0.4 preview includes the Air workflow, the usability improvements, the controller view and the fixes from issues #36–#93.
+For the multi-tool flow, click **Make PCB** in the sidebar or press ⇧⌘P: **Board → Tools → Job → Export**, with **Checks** and **Artwork** as extras. Each step shows a ready / warning / blocked badge. On Export, choose one program with M6 tool changes (Carvera) or one file per step, and which steps to include. The workspace adds persistent machine/tool settings, ordered operations, geometric checks and a reproducible controller handoff. See [the ten-improvement plan](docs/IMPLEMENTATION-PLAN.md), [workflow review](docs/WORKFLOW-REVIEW.md) and [Makera setup](docs/MAKERA-WORKFLOW.md). The v0.5 preview adds the icon-led redesign, the Carvera single-program dialect, per-step time estimates and the LED badge example (issues #102–#131); see the [design analysis](docs/PCB-CAM-ANALYSE-NL.md).
 
 ## Evidence and limits
 
 - 24 baseline operations exercised through the native GUI on representative fixtures. The new Fabrication screens compile, but GUI acceptance is pending: the native automation connection currently fails before interaction.
-- 165 local check functions pass in debug, release and AddressSanitizer builds; one optionally exports reference fixtures. A code-review round on 6 October 2026 found and fixed 32 bugs (issues #36–#93), each with its own regression check; the validation report lists them. Nine additional native scene checks cover camera updates, visibility and coordinate conversion. Controller transport tests use loopback TCP and a pseudo-terminal, not physical hardware. See the [local validation report](docs/LOCAL-VALIDATION-2026-10-06-NL.md) for evidence, fixes and untested GUI/hardware paths.
+- 174 local check functions pass in debug, release and AddressSanitizer builds; one optionally exports reference fixtures. A code-review round on 6 October 2026 found and fixed 32 bugs (issues #36–#93), each with its own regression check; the validation report lists them. Nine additional native scene checks cover camera updates, visibility and coordinate conversion. Controller transport tests use loopback TCP and a pseudo-terminal, not physical hardware. See the [local validation report](docs/LOCAL-VALIDATION-2026-10-06-NL.md) for evidence, fixes and untested GUI/hardware paths.
 - FlatCAM ran in an Ubuntu Docker GUI. Core workflows were exercised, 19 additional plugin panels and nine preference categories inspected.
 - 262 Python modules inventoried, with user stories for all 34 plugin modules. Static extraction is not a full manual review or exhaustive GUI test.
 - A two-pass isolation overwrite defect in the reference Tcl route was reproduced. The separately tested [patch](audit/proposed-isolation-fix.patch) retains both passes. This does not establish the same defect in FlatCAM's separate GUI isolation plugin.

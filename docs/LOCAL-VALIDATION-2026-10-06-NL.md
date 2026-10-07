@@ -2,32 +2,32 @@
 
 ## Resultaten
 
-De suites zijn opnieuw uitgevoerd na de bugfixronde van dezelfde dag (issues #36–#93, gemerged tot en met PR #99, commit `c06dedd`). De JSON-bestanden bevatten die laatste run.
+De suites zijn opnieuw uitgevoerd voor v0.5.0-preview (commit `114ad60`): na de bugfixronde (issues #36–#93) en de GUI- en CNC-ronde (issues #102–#131). De JSON-bestanden bevatten die laatste run.
 
 | Controle | Resultaat | Bewijs |
 |---|---|---|
 | Bestaande regressiesuite op main (vóór deze ronde) | 128/128 checkfuncties geslaagd | Aanleiding voor gerichte uitbreiding, geen nieuwe fout in de bestaande suite |
-| Uitgebreide debug-suite | 165/165 geslaagd (was 133 vóór de bugfixronde) | [JSON](../audit/validation-2026-10-06/debug.json) |
-| Geoptimaliseerde release-suite | 165/165 geslaagd | [JSON](../audit/validation-2026-10-06/release.json) |
-| Afzonderlijke AddressSanitizer-build | 165/165 geslaagd; geen ASan-foutmeldingen | [JSON](../audit/validation-2026-10-06/address-sanitizer.json) |
+| Uitgebreide debug-suite | 174/174 geslaagd (133 vóór de bugfixronde, 165 vóór de GUI-ronde) | [JSON](../audit/validation-2026-10-06/debug.json) |
+| Geoptimaliseerde release-suite | 174/174 geslaagd | [JSON](../audit/validation-2026-10-06/release.json) |
+| Afzonderlijke AddressSanitizer-build | 174/174 geslaagd; geen ASan-foutmeldingen | [JSON](../audit/validation-2026-10-06/address-sanitizer.json) |
 | Native SceneKit-updatepad | 9/9 geslaagd | [JSON](../audit/validation-2026-10-06/scene.json) |
 | Perspectief/boven/vooraanzicht | Gerenderd met het productie-machinemodel | `scripts/render-machine-preview.sh` |
-| Native app | Debug- en releasebuild geslaagd na de bugfixronde (versie 0.4.0) | Swift 6 / macOS ARM64 |
-| Distributiearchief | Opnieuw verpakt voor v0.4.0-preview; uitgepakt, ad-hoc signature geldig, executable identiek aan de gebouwde `.app`; app start en sluit af | SHA256 hieronder |
+| Native app | Debug- en releasebuild geslaagd (versie 0.5.0) | Swift 6 / macOS ARM64 |
+| Distributiearchief | Verpakt voor v0.5.0-preview; uitgepakt, ad-hoc signature geldig, executable identiek aan de gebouwde `.app`; app start en sluit af | SHA256 hieronder |
 | XCTest | Niet uitgevoerd | Alleen Command Line Tools geselecteerd; standalone runner gebruikt dezelfde testfuncties |
-| Interactieve GUI | Niet uitgevoerd, ook niet voor de gewijzigde invoervelden, undo en controllerweergave | Eerste ronde: native bedieningstool meldde dat de Mac vergrendeld was. Bugfixronde: niet geprobeerd |
+| Interactieve GUI | Niet uitgevoerd; wel off-screen renders van alle schermen (`scripts/render-gui-snapshots.sh`) | Mac vergrendeld tijdens beide rondes; renders zijn een visuele controle, geen interactietest |
 | Fysieke CNC / controllerfirmware | Niet uitgevoerd | TCP-loopback en USB-pseudo-terminal; geen machine aangesloten of bewogen |
 | GitHub Actions | Uitgeschakeld | Alle builds en checks lokaal |
 
-Eén van de 165 functies schrijft alleen referentiefixtures wanneer de optionele exportvariabele is ingesteld. De andere 164 controleren gedrag. De 9 SceneKit-checks zijn aanvullende componenttests, geen muis-/toetsenbordtest van de volledige SwiftUI-interface. AddressSanitizer heeft de uitgevoerde paden gecontroleerd; dit bewijst geen afwezigheid van alle mogelijke geheugenfouten.
+Eén van de 174 functies schrijft alleen referentiefixtures wanneer de optionele exportvariabele is ingesteld. De andere 173 controleren gedrag. De 9 SceneKit-checks zijn aanvullende componenttests, geen muis-/toetsenbordtest van de volledige SwiftUI-interface. AddressSanitizer heeft de uitgevoerde paden gecontroleerd; dit bewijst geen afwezigheid van alle mogelijke geheugenfouten.
 
-Getest distributiearchief `Cupria-macOS-arm64.zip` (v0.4.0-preview):
+Getest distributiearchief `Cupria-macOS-arm64.zip` (v0.5.0-preview):
 
 ```text
-70dd29f1ee639a120c24a663cb955d34b8736899bff40028e27f289f482e3eb7
+8fc74b505b571dd62345f1bea61dcf37dc372c0a5a8fedda13f117035376aaba
 ```
 
-Het archief van de eerste ronde (vóór de bugfixronde) had `8e2e2803232b39822db4d5bb5358d00e37b86c600c182ef79b600d0af3f31f63`.
+Eerdere archieven: v0.4.0-preview `70dd29f1ee639a120c24a663cb955d34b8736899bff40028e27f289f482e3eb7`; eerste ronde `8e2e2803232b39822db4d5bb5358d00e37b86c600c182ef79b600d0af3f31f63`.
 
 De executable in de ZIP is vergeleken met de ondertekende executable in `Cupria.app`. De ruwe Swift-build wijkt door de latere bundle-ondertekening af en is daarvoor geen geschikte bytevergelijking.
 
@@ -71,6 +71,24 @@ Er stonden geen open issues. Een gerichte codereview van parsers, CAM/NC-uitvoer
 - [#83](https://github.com/Tom-Michiels/Cupria/issues/83) De randafstandscontrole gebruikte de ruwe contour en faalde altijd bij Gerber-outlines.
 
 Wijzigingen in SwiftUI-bindingen (#46, #48, #49, #50, #87) zijn gecompileerd en waar mogelijk via kernlogica getest, maar niet interactief bediend.
+
+## GUI- en CNC-ronde: issues #102–#131
+
+Op basis van [de analyse van bestaande PCB-CAM-software](PCB-CAM-ANALYSE-NL.md):
+- Carvera-dialect met één programma en veilige `M6`-wissels (#104);
+- keuze van uitvoermodus en stappen (#105);
+- tijd per stap en een tooltijdlijn (#106);
+- stappenbalk met status (#107);
+- laagrollen met Gerber X2-detectie (#108);
+- visuele freeskaarten (#109) en compacte jobregels (#110);
+- uitleg in ⓘ-popovers (#111);
+- gegroepeerde bewerkingen (#112);
+- consistente namen (#113);
+- één Make PCB-ingang (#114) en een herziene controller (#115);
+- off-screen snapshots (#102);
+- het voorbeeldbord “LED badge” (#131).
+
+Zie de renders in de analyse.
 
 ## Geteste gebieden
 
