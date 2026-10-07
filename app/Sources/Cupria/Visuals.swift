@@ -43,6 +43,35 @@ extension JobOperation {
   }
 }
 
+extension JobStage {
+  /// Circled stage number, e.g. `1.circle.fill`.
+  var symbol: String { "\((JobStage.allCases.firstIndex(of: self) ?? 0) + 1).circle.fill" }
+  var tint: Color { self == .machining ? .cupria : PCBRole.topMask.tint }
+}
+
+extension JobGroup {
+  var symbol: String {
+    switch self {
+    case .copper: "circle.hexagongrid"
+    case .holes: "circle.dotted"
+    case .outline: "square.dashed"
+    case .mask: "square.fill.on.square"
+    case .custom: "point.topleft.down.to.point.bottomright.curvepath"
+    }
+  }
+  var tint: Color {
+    switch self {
+    case .copper: PCBRole.topCopper.tint
+    case .holes: PCBRole.drills.tint
+    case .outline: PCBRole.outline.tint
+    case .mask: PCBRole.topMask.tint
+    case .custom: JobOperation.preparedPaths.tint
+    }
+  }
+  /// The operation a "+" in the group header adds; nil while the group has no operation.
+  var defaultOperation: JobOperation? { JobOperation.allCases.first { $0.group == self } }
+}
+
 extension PCBRole {
   var shortTitle: String {
     switch self {
