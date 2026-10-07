@@ -273,7 +273,11 @@ public enum PCBPlanner {
     let maskRole: PCBRole = copperSide == .top ? .topMask : .bottomMask
     let maskLayer = p.layers.first { $0.generatedForJob != true && PCBRole.inferred(for: $0) == maskRole }
     var maskStep: (layer: Layer, tool: Cutter)?
-    if options.maskStage ?? (maskLayer != nil) {
+    if options.maskStage == true && maskLayer == nil && !MaskOpenings.hasPads(layer) {
+      // Without a mask layer or flashed pads the openings would have to be guessed from all copper.
+      report.warnings.append(
+        "Mask openings need the solder-mask layer (\(sideName == "top" ? "F" : "B").Mask): there is none, and \(layer.name) has no flashed pads. The mask stage was left out.")
+    } else if options.maskStage ?? (maskLayer != nil) {
       let lastTool = steps.last { $0.stage == .machining }
         .flatMap { last in setup.tools.first { $0.id == last.toolID } }
       let candidates =
@@ -288,7 +292,7 @@ public enum PCBPlanner {
         }
         report.notes.append(
           maskLayer.map { "Mask openings follow \($0.name)." }
-            ?? "No solder-mask layer: the mask openings follow the copper of \(layer.name).")
+            ?? "No solder-mask layer: the mask openings follow the flashed pads of \(layer.name).")
       }
     }
     if let (source, tool) = maskStep {

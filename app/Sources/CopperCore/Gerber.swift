@@ -58,6 +58,7 @@ public enum GerberParser {
     var pending: [Contour] = []
     var follow: [Contour] = []
     var pads: [Drill] = []
+    var padShapes: [Contour] = []
     var repeatX = 1
     var repeatY = 1
     var repeatI = 0.0
@@ -313,6 +314,14 @@ public enum GerberParser {
         }
         let flash=try shape(a,at:end)
         try emit(flash)
+        if dark {
+          for x in 0..<repeatX {
+            for y in 0..<repeatY {
+              let d = Point(Double(x) * repeatI, Double(y) * repeatJ)
+              padShapes += flash.map { $0.map { $0 + d } }
+            }
+          }
+        }
         if dark,a.custom == nil {let width=min(Geometry.bounds(flash).width,Geometry.bounds(flash).height);for x in 0..<repeatX {for y in 0..<repeatY {pads.append(Drill(end+Point(Double(x)*repeatI,Double(y)*repeatJ),diameter:width))}}}
         position = end
         continue
@@ -388,6 +397,7 @@ public enum GerberParser {
     }
     var layer = Layer(name: name, kind: .copper, contours: canvas, follow: follow, notes: notes)
     layer.pads = pads
+    layer.padShapes = padShapes.isEmpty ? nil : padShapes
     layer.source = text
     return layer
   }
