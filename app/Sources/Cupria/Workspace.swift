@@ -138,12 +138,57 @@ struct Activity: Identifiable {
   @Published var showActivity = false
   @Published var showCatalogue = false
   @Published var showFabrication = false
-  func openFabrication() {
+  /// Page the Fabrication flow should jump to (0 Board … 2 Job); consumed by `FabricationView`.
+  @Published var fabricationPage: Int?
+  /// Hides the "board recognised" card in the sidebar; reset on every board import.
+  @Published var boardCardDismissed = false
+  func openFabrication(page: Int? = nil) {
     if project.fabrication == nil {
       checkpoint()
       project.fabrication = FabricationSetup()
     }
+    if let page { fabricationPage = page }
     showFabrication = true
+  }
+  /// Plans the complete job, undoable, and returns the note to show. This is the one place a
+  /// `PlanOptions`-based planner (#145) replaces `PCBPlanner.plan`.
+  func planJob(copperID: UUID?) throws -> String {
+    var base = project
+    if base.fabrication == nil {
+      base.fabrication = FabricationSetup()
+      if let thickness = base.board?.thickness { base.fabrication?.thickness = thickness }
+    }
+    let planned = try PCBPlanner.plan(base, copperID: copperID)
+    let dups = PCBPlanner.duplicateHoleCount(base)
+    checkpoint()
+    project = planned
+    return "Complete PCB sequence created. All drill sizes and slots are assigned; outline is last."
+      + (dups > 0 ? " Skipped \(dups) duplicate hole(s) found in more than one drill layer." : "")
+  }
+  /// The copper layer of the board's chosen side.
+  var boardCopperID: UUID? {
+    guard let side = project.board?.copperSide else { return nil }
+    let role: PCBRole = side == .top ? .topCopper : .bottomCopper
+    return project.layers.first { $0.generatedForJob != true && PCBRole.inferred(for: $0) == role }?.id
+  }
+  /// One click from a recognised board to a planned job, then the Job step.
+  func planBoard() {
+    guard !busy, let side = project.board?.copperSide else { return }
+    do {
+      let copper = boardCopperID
+      if copper == nil && project.layers.contains(where: {
+        [.topCopper, .bottomCopper].contains(PCBRole.inferred(for: $0))
+      }) {
+        throw CAMError.invalid("This board has no \(side.rawValue) copper layer. Change the copper side.")
+      }
+      log(try planJob(copperID: copper))
+      openFabrication(page: 2)
+    } catch { fail(error) }
+  }
+  func setCopperSide(_ side: BoardSide) {
+    guard project.board != nil, project.board?.copperSide != side else { return }
+    checkpoint()
+    project.board?.copperSide = side
   }
   @Published var busy = false
   private var geometryTask: Task<[Layer], Error>?
@@ -292,6 +337,7 @@ struct Activity: Identifiable {
   }
   func resetDocumentView() {
     measurement = nil
+    boardCardDismissed = false
     cursor = Point(0, 0)
     tool = .select
     showCode = false
@@ -340,9 +386,10 @@ struct Activity: Identifiable {
   func openPanel() {
     let p = NSOpenPanel()
     p.title = "Import artwork or open a project"
-    p.message = "Gerber · Excellon · SVG · DXF · G-code · Cupria"
+    p.message = "Gerber · Excellon · SVG · DXF · G-code · Cupria · KiCad folder or zip"
     p.allowsMultipleSelection = true
-    p.canChooseDirectories = false
+    p.canChooseFiles = true
+    p.canChooseDirectories = true  // a KiCad fab folder; .zip files are allowed as any file is
     guard p.runModal() == .OK else { return }
     importFiles(p.urls)
   }
@@ -376,6 +423,7 @@ struct Activity: Identifiable {
           }.value
           add(set.layers)
           project.board = set.board
+          boardCardDismissed = false
           if project.title == Project().title { project.title = set.board.name }
           if let thickness = set.board.thickness, project.fabrication != nil {
             project.fabrication?.thickness = thickness
