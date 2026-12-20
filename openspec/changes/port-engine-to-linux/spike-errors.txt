@@ -86,3 +86,13 @@ Same stubs and patches, plus examples/kicad-led-badge copied in: the build succe
 216/227 checks pass. The 11 failures are the same as on Fedora minus the KiCad example
 check, which passes once examples/ is present. Swift 6.2 and 6.3 behave the same.
 The stubbed scratch copy was deleted after the run (task 1.4).
+
+6. Linux verification after implementation (task 8.2)
+-----------------------------------------------------
+Commit 3615b90, scripts/check-local.sh:
+  Fedora 44, Swift 6.3.3:     227/228 checks, 1 skipped (Vision QR scan), 0 failures;
+                              XCTest: 228 tests, 1 skipped, 0 failures.
+  swift:6.2 Docker (Ubuntu):  same results (zip, unzip, poppler-utils installed).
+scripts/parity-check.sh: Fedora and Ubuntu output identical, and identical to the
+macOS-generated files committed in examples/carvera-air-sensor and examples/kicad-led-badge
+(JSON compared after UUID normalisation). A parity run of this branch on macOS is pending.

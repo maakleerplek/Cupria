@@ -57,6 +57,6 @@
 ## 8. Verification on both systems (1 day; macOS steps need a Mac)
 
 - [ ] 8.1 macOS: `scripts/check-local.sh` passes, `app/build-app.sh` builds, the app opens the LED badge example and exports a job
-- [ ] 8.2 Linux (Fedora native and the `swift:6` container): `scripts/check-local.sh` passes
+- [x] 8.2 Linux (Fedora native and the `swift:6` container): `scripts/check-local.sh` passes
 - [ ] 8.3 The `scripts/parity-check.sh` outputs from macOS and Linux are identical
 - [ ] 8.4 Paste both check reports and the parity comparison into the pull request, and note that QR geometry changes once on macOS (new encoder, same encoded text)
