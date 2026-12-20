@@ -43,7 +43,7 @@ Vendor Nayuki's QR Code generator (C, MIT licence) as a new C target `CQRCode`, 
 *Alternative:* a pure-Swift port. Rejected for now: more code to own; the C library is small and widely used.
 
 ### D3. Raster decoding with stb_image
-Vendor `stb_image.h` (public domain / MIT) as a C target `CImage` and decode PNG, JPEG, BMP and GIF on both platforms. The existing thresholding and run-length vectorizing in `Artwork.vectorize` stays, but reads from a plain RGBA buffer instead of a `CGContext`. Scaling to 256 px on the long side uses nearest-neighbour sampling, matching today's `interpolationQuality = .none`.
+Vendor `stb_image.h` (public domain / MIT) as a C target `CImage` and decode PNG, JPEG, BMP and GIF on both platforms. On macOS, formats stb_image cannot read (TIFF, HEIC, WebP and others the import dialog accepts) still go through ImageIO, so no format is lost; parity holds for the four common formats. The existing thresholding and run-length vectorizing in `Artwork.vectorize` stays, but reads from a plain RGBA buffer instead of a `CGContext`. Scaling to 256 px on the long side uses nearest-neighbour sampling, matching today's `interpolationQuality = .none`.
 
 ### D4. Film PDF written by hand
 `Artwork.filmPDF` writes a minimal PDF 1.4 file with one page, one content stream of `m`/`l`/`h`/`f` operators and a cross-reference table. No fonts or images are needed. Numbers use `number(_:_:)` so they print the same on both platforms.

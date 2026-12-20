@@ -69,6 +69,18 @@ The standalone runner executes the same test functions using a small assertion a
 
 The local script regenerates the runner, runs core checks, builds the native app, and runs XCTest too when full Xcode is selected. It stops on failure. Packaging is a separate local command: `./app/build-app.sh`. There are no GitHub workflow files in this branch; keep repository Actions disabled when merging older PR branches.
 
+### On Linux
+
+The engine, the check runner and the XCTest suite also build and run on Linux (tested on Fedora 44 with Swift 6.3 and in the `swift:6.2` Docker image); the desktop app remains macOS-only. Install the Swift 6 toolchain (for example with [swiftly](https://www.swift.org/install/linux/)) and `zip`, `unzip` and `poppler-utils` (PDF artwork import), then run the same script:
+
+```sh
+./scripts/check-local.sh
+```
+
+On Linux it runs the standalone checks and `swift test`, and skips the app build. The QR scan check needs Apple's Vision framework and reports as skipped. USB serial devices are `/dev/ttyUSB*` or `/dev/ttyACM*`; your user needs to be in the `dialout` group.
+
+To compare engine output between macOS and Linux, run `./scripts/parity-check.sh` on both and diff the two outputs. It hashes the generated example job and KiCad files, with random UUIDs normalised in JSON files.
+
 For reference output, create a directory and set `COPPERCAM_REFERENCE_DIR` when running CopperChecks. This legacy environment variable and internal `CopperCore` module name remain stable.
 
 ## FlatCAM credits
@@ -79,12 +91,15 @@ Reference commit: `d0a86cf4f1ac41a206b20f316d4a29f28a93bbff` in `mekatrol/flatca
 
 Polygon operations use **Clipper2 by Angus Johnson and contributors**, pinned to `f9c5eb6e14a59f6f5d65fbfb3564519a561cf4fd`.
 
-See [CREDITS.md](CREDITS.md), [MIT license](LICENSE), [FlatCAM's original MIT notice](licenses/FLATCAM-LICENSE.txt) and [Clipper2's Boost license](licenses/CLIPPER2-LICENSE.txt). These notices are also bundled in the application. Credits are available in **About Cupria**.
+QR codes are encoded with Project Nayuki's QR Code generator (MIT) and raster artwork is decoded with stb_image (public domain or MIT).
+
+See [CREDITS.md](CREDITS.md), [MIT license](LICENSE), [FlatCAM's original MIT notice](licenses/FLATCAM-LICENSE.txt), [Clipper2's Boost license](licenses/CLIPPER2-LICENSE.txt), [the QR Code generator's MIT notice](licenses/QRCODEGEN-LICENSE.txt) and [stb_image's license](licenses/STB-IMAGE-LICENSE.txt). These notices are also bundled in the application. Credits are available in **About Cupria**.
 
 ## Repository layout
 
 - `app/` — native package, icon, build script, core checks and GUI fixtures.
 - `audit/` — report, feature inventory, screenshots, test results and reference outputs.
-- `scripts/` — static audit/report generators and native icon source.
+- `scripts/` — local checks (`check-local.sh`, `parity-check.sh`), static audit/report generators and native icon source.
 - `Dockerfile`, `start.sh`, `LEESMIJ.txt` — repeat the Linux GUI reference setup.
 - `licenses/` — original third-party license notices.
+- `openspec/` — specifications of current behaviour and planned changes (OpenSpec).

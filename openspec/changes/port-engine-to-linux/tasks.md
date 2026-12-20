@@ -36,7 +36,7 @@
 - [x] 5.7 Add a skip mechanism for platform-only checks: an `XCTSkip`-style error that `generate-checks.py`'s runner reports as SKIP and XCTest as skipped (a whole-test `#if` would break the generated runner)
 - [x] 5.8 Skip the Vision QR scan check where Vision is missing, and add a module-grid check that runs on both platforms
 - [x] 5.9 Replace the CoreGraphics-drawn PNG in `testRasterImportKeepsImageUpright` with a committed PNG fixture
-- [ ] 5.10 Update QR and film PDF golden values once, on macOS, and note the change in the PR
+- [x] 5.10 Update QR and film PDF golden values once, on macOS, and note the change in the PR (none exist: no check stores QR or film-PDF bytes; the PR note moves to 8.4)
 
 ## 6. Controller monitor (2.5 days)
 
@@ -49,14 +49,14 @@
 
 ## 7. Scripts and parity (2 days)
 
-- [ ] 7.1 Make `scripts/check-local.sh` branch on `uname -s`: on Linux, run the checks and `swift test`, and skip `xcode-select` and the app build with a message
-- [ ] 7.2 Add `scripts/parity-check.sh` that generates the example jobs, prints SHA-256 sums of the programs and `SETUP.txt`, and writes the JSON files with UUIDs replaced by ordered placeholders
+- [x] 7.1 Make `scripts/check-local.sh` branch on `uname -s`: on Linux, run the checks and `swift test`, and skip `xcode-select` and the app build with a message
+- [x] 7.2 Add `scripts/parity-check.sh` that generates the example jobs, prints SHA-256 sums of the programs and `SETUP.txt`, and writes the JSON files with UUIDs replaced by ordered placeholders
 - [ ] 7.3 Compare the parity output of macOS and Linux; fix any differences (JSON encoder options, float formatting) until they match, PDF import excepted
-- [ ] 7.4 Update `README.md` (Tests, Repository layout) with the Linux build and check instructions
+- [x] 7.4 Update `README.md` (Tests, Repository layout) with the Linux build and check instructions
 
 ## 8. Verification on both systems (1 day; macOS steps need a Mac)
 
 - [ ] 8.1 macOS: `scripts/check-local.sh` passes, `app/build-app.sh` builds, the app opens the LED badge example and exports a job
 - [ ] 8.2 Linux (Fedora native and the `swift:6` container): `scripts/check-local.sh` passes
 - [ ] 8.3 The `scripts/parity-check.sh` outputs from macOS and Linux are identical
-- [ ] 8.4 Paste both check reports and the parity comparison into the pull request
+- [ ] 8.4 Paste both check reports and the parity comparison into the pull request, and note that QR geometry changes once on macOS (new encoder, same encoded text)
