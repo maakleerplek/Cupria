@@ -2,7 +2,7 @@
 
 ## Context
 
-`app/Package.swift` declares five targets: `CClipper` (vendored Clipper2, C++17), `CopperCore` (engine, ~6,300 lines), `Cupria` (SwiftUI/AppKit app), `CopperChecks` (standalone check runner) and `CopperCoreTests` (XCTest). `platforms: [.macOS(.v14)]` does not stop a Linux build by itself; the Apple-only imports do. They sit in six places:
+`app/Package.swift` declares five targets: `CClipper` (vendored Clipper2, C++17), `CopperCore` (engine, ~6,300 lines), `Cupria` (SwiftUI/AppKit app), `CopperChecks` (standalone check runner) and `CopperCoreTests` (XCTest). `platforms: [.macOS(.v14)]` does not stop a Linux build by itself; the Apple-only imports do. They sit in seven places (the SVG importer was found by the compile spike; see `spike-errors.txt`):
 
 | File | Apple-only API | Used for |
 | --- | --- | --- |
@@ -11,7 +11,8 @@
 | `CopperCore/ControllerMonitor.swift` | Network, Darwin | TCP and serial telemetry |
 | `CopperCore/CarveraProtocol.swift` | — (device-path rule only) | `ControllerEndpoint.validate()` accepts `/dev/cu.*` and `/dev/ttys*` only |
 | `CopperCore/BoardSet.swift` | `/usr/bin/ditto` (process) | unpacking zip board sets |
-| `Checks/main.swift`, `Tests/.../CoreTests.swift` | Vision, `/usr/bin/ditto` | QR scan check, test zips |
+| `CopperCore/Interchange.swift` | `XMLParser` lives in `FoundationXML` on Linux | SVG import |
+| `Tests/.../CoreTests.swift` (generates `Checks/main.swift`) | Vision, CoreGraphics, ImageIO, Darwin sockets, `/usr/bin/ditto` | QR scan check, test PNG, loopback TCP server, test zips |
 
 `CopperCore` itself uses no Combine; the GUI's `Workspace.swift` does, but the GUI stays macOS-only. G-code numbers come from `number(_:_:)` in `Model.swift`, which formats with `String(format:locale: en_US_POSIX)`.
 

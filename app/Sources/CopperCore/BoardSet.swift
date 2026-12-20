@@ -401,7 +401,7 @@ public struct BoardImport: Sendable {
 }
 
 /// Imports a whole board: a folder, a fab-output `.zip` or several files, classified with
-/// `BoardSetClassifier`. Nothing in a zip is ever executed; it is unpacked with `ditto` into a
+/// `BoardSetClassifier`. Nothing in a zip is ever executed; it is unpacked with `unzip` into a
 /// temporary folder that is removed afterwards.
 public enum BoardSetImporter {
   static let maxFiles = 500
@@ -553,6 +553,11 @@ public enum BoardSetImporter {
     return found.sorted { $0.path < $1.path }
   }
 
+  /// Info-ZIP `unzip` is in /usr/bin on macOS and most Linux systems, in /bin on some others.
+  private static let unzip = ["/usr/bin/unzip", "/bin/unzip"].first {
+    FileManager.default.isExecutableFile(atPath: $0)
+  } ?? "/usr/bin/unzip"
+
   private static func run(_ tool: String, _ arguments: [String]) throws -> String {
     guard FileManager.default.isExecutableFile(atPath: tool) else {
       throw CAMError.invalid("\(tool) is not available.")
@@ -561,6 +566,7 @@ public enum BoardSetImporter {
     process.executableURL = URL(fileURLWithPath: tool)
     process.arguments = arguments
     let output = Pipe()
+    process.standardInput = FileHandle.nullDevice
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
     try process.run()
@@ -578,7 +584,7 @@ public enum BoardSetImporter {
     let fm = FileManager.default
     let size = (try? zip.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     guard size <= maxZipBytes else { throw CAMError.invalid("\(zip.lastPathComponent) is larger than 300 MB.") }
-    let entries = try run("/usr/bin/unzip", ["-Z1", zip.path]).split(separator: "\n").map(String.init)
+    let entries = try run(unzip, ["-Z1", zip.path]).split(separator: "\n").map(String.init)
     guard entries.count <= 5000 else { throw CAMError.invalid("\(zip.lastPathComponent) holds too many files.") }
     for entry in entries
     where entry.hasPrefix("/") || entry.hasPrefix("~") || entry.split(separator: "/").contains("..")
@@ -586,7 +592,7 @@ public enum BoardSetImporter {
     {
       throw CAMError.invalid("\(zip.lastPathComponent) holds a file outside its folder: \(entry)")
     }
-    let summary = try run("/usr/bin/unzip", ["-Z", "-t", zip.path])
+    let summary = try run(unzip, ["-Z", "-t", zip.path])
     if let total = summary.captures("([0-9]+) bytes uncompressed").first.flatMap({ Double($0[1]) }),
       total > Double(maxUnpackedBytes)
     {
@@ -595,7 +601,8 @@ public enum BoardSetImporter {
     let folder = fm.temporaryDirectory.appendingPathComponent("cupria-board-\(UUID().uuidString)")
     try fm.createDirectory(at: folder, withIntermediateDirectories: true)
     do {
-      _ = try run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path])
+      // -o: never prompt; macOS resource-fork entries under __MACOSX are left out.
+      _ = try run(unzip, ["-q", "-o", zip.path, "-x", "__MACOSX/*", "-d", folder.path])
       let root = folder.resolvingSymlinksInPath().path
       if let walker = fm.enumerator(at: folder, includingPropertiesForKeys: [.isSymbolicLinkKey]) {
         for case let url as URL in walker {

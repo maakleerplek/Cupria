@@ -1,7 +1,14 @@
-import CoreGraphics
-import Darwin
-import ImageIO
-import Vision
+#if canImport(Darwin)
+  import Darwin
+#else
+  import Glibc
+#endif
+#if canImport(Vision)
+  // Only the macOS QR scan check uses these.
+  import CoreGraphics
+  import ImageIO
+  import Vision
+#endif
 import Foundation
 
 import CopperCore
@@ -159,12 +166,22 @@ final class CoreTests {
   func testControllerEndpointValidation() throws {
     try ControllerEndpoint.network(host: "carvera.local", port: 2222).validate()
     try ControllerEndpoint.network(host: "::1", port: 2222).validate()
-    try ControllerEndpoint.usb(path: "/dev/cu.usbserial-123").validate()
+    #if os(Linux)
+      try ControllerEndpoint.usb(path: "/dev/ttyUSB0").validate()
+      try ControllerEndpoint.usb(path: "/dev/ttyACM1").validate()
+      try ControllerEndpoint.usb(path: "/dev/pts/4").validate()
+      XCTAssertThrowsError(try ControllerEndpoint.usb(path: "/dev/cu.usbserial-123").validate())
+      XCTAssertThrowsError(try ControllerEndpoint.usb(path: "/dev/ttyUSB0/../sda").validate())
+      XCTAssertThrowsError(try ControllerEndpoint.usb(path: "/dev/pts/4/x").validate())
+    #else
+      try ControllerEndpoint.usb(path: "/dev/cu.usbserial-123").validate()
+      XCTAssertThrowsError(try ControllerEndpoint.usb(path: "/dev/ttyUSB0").validate())
+      XCTAssertThrowsError(try ControllerEndpoint.usb(path: "/dev/cu.x/../file").validate())
+    #endif
     XCTAssertThrowsError(
       try ControllerEndpoint.network(host: "http://machine", port: 2222).validate())
     XCTAssertThrowsError(try ControllerEndpoint.network(host: "", port: 2222).validate())
     XCTAssertThrowsError(try ControllerEndpoint.usb(path: "/tmp/device").validate())
-    XCTAssertThrowsError(try ControllerEndpoint.usb(path: "/dev/cu.x/../file").validate())
   }
   func testMachineRegistrationAndNCOffsetSeparation() throws {
     var setup = FabricationSetup()
@@ -677,12 +694,17 @@ final class CoreTests {
     try FileManager.default.createDirectory(at: folder.appendingPathComponent("__MACOSX"), withIntermediateDirectories: true)
     try "x".write(to: folder.appendingPathComponent("__MACOSX/._kicad-board-F_Cu.gbr"), atomically: true, encoding: .utf8)
     let zip = scratch.appendingPathComponent("my-fab.zip")
-    let ditto = Process()
-    ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-    ditto.arguments = ["-c", "-k", folder.path, zip.path]
-    try ditto.run()
-    ditto.waitUntilExit()
-    XCTAssertEqual(ditto.terminationStatus, 0)
+    // Info-ZIP `zip` exists on macOS and Linux; run inside the folder so entries carry no parent.
+    let zipper = Process()
+    zipper.executableURL = URL(
+      fileURLWithPath: ["/usr/bin/zip", "/bin/zip"].first {
+        FileManager.default.isExecutableFile(atPath: $0)
+      } ?? "/usr/bin/zip")
+    zipper.currentDirectoryURL = folder
+    zipper.arguments = ["-q", "-r", zip.path, "."]
+    try zipper.run()
+    zipper.waitUntilExit()
+    XCTAssertEqual(zipper.terminationStatus, 0)
     let before = unpackedBoardFolders()
     let set = try BoardSetImporter.load([zip])
     try expectKiCadFixtureBoard(set)
@@ -1668,19 +1690,13 @@ final class CoreTests {
     XCTAssertFalse(imported.contours.isEmpty)
   }
   func testRasterImportKeepsImageUpright() throws {
-    // A 10×10 image whose top three rows are black.
-    let ctx = CGContext(
-      data: nil, width: 10, height: 10, bitsPerComponent: 8, bytesPerRow: 0,
-      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    ctx.setFillColor(CGColor(gray: 1, alpha: 1))
-    ctx.fill(CGRect(x: 0, y: 0, width: 10, height: 10))
-    ctx.setFillColor(CGColor(gray: 0, alpha: 1))
-    ctx.fill(CGRect(x: 0, y: 7, width: 10, height: 3))
-    let png = NSMutableData()
-    let destination = CGImageDestinationCreateWithData(png, "public.png" as CFString, 1, nil)!
-    CGImageDestinationAddImage(destination, ctx.makeImage()!, nil)
-    XCTAssertTrue(CGImageDestinationFinalize(destination))
-    let raster = try Artwork.raster(png as Data, widthMM: 10)
+    // A 10×10 RGB PNG whose top three rows are black (written byte by byte, no image library).
+    let png = try XCTUnwrap(
+      Data(
+        base64Encoded:
+          "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAAEUlEQVR42mNgoCX4jxcMXWkArl3RL/PEgF4AAAAASUVORK5CYII="
+      ))
+    let raster = try Artwork.raster(png, widthMM: 10)
     XCTAssertEqual(raster.bounds.minY, 7, accuracy: 1e-9)
     XCTAssertEqual(raster.bounds.maxY, 10, accuracy: 1e-9)
   }
@@ -1699,7 +1715,35 @@ final class CoreTests {
     XCTAssertEqual(imported.bounds.maxX, 12, accuracy: 0.2)
     XCTAssertEqual(imported.bounds.maxY, 12, accuracy: 0.2)
   }
+  func testQRModulesFollowTheSymbolGrid() throws {
+    // "Cupria PCB" is 10 bytes: version 1 at level M, 21 modules. 21 + 8 quiet-zone modules over
+    // 29 mm make each module 1 mm, starting 4 mm in from the requested square.
+    let q = try Artwork.qr("Cupria PCB", width: 29)
+    XCTAssertEqual(q.minimumExportMargin ?? 0, 4, accuracy: 1e-9)
+    XCTAssertEqual(q.bounds.minX, 4, accuracy: 1e-9)
+    XCTAssertEqual(q.bounds.minY, 4, accuracy: 1e-9)
+    XCTAssertEqual(q.bounds.maxX, 25, accuracy: 1e-9)
+    XCTAssertEqual(q.bounds.maxY, 25, accuracy: 1e-9)
+    // Centre of module (column, row); row 0 is the top of the symbol.
+    func dark(_ column: Int, _ row: Int) -> Bool {
+      Geometry.contains(Point(4.5 + Double(column), 24.5 - Double(row)), in: q.contours)
+    }
+    // Every version and mask shares the finder patterns and the timing patterns.
+    for corner in [(0, 0), (14, 0), (0, 14)] {
+      for i in 0..<7 {
+        XCTAssertTrue(dark(corner.0 + i, corner.1))  // finder top edge
+        XCTAssertTrue(dark(corner.0, corner.1 + i))  // finder left edge
+      }
+      XCTAssertFalse(dark(corner.0 + 1, corner.1 + 1))  // finder light ring
+      XCTAssertTrue(dark(corner.0 + 3, corner.1 + 3))  // finder centre
+    }
+    XCTAssertFalse(dark(7, 0))  // separator
+    for i in 8...12 { XCTAssertEqual(dark(i, 6), i % 2 == 0) }  // timing row
+  }
   func testQRFilmIsMachineReadable() throws {
+    #if !canImport(Vision)
+      throw XCTSkip("Scanning the QR film needs Apple's Vision framework.")
+    #else
     let q = try Artwork.qr("Cupria PCB", width: 30)
     let data = try Artwork.filmPDF(q)
     let provider = CGDataProvider(data: data as CFData)!
@@ -1716,6 +1760,7 @@ final class CoreTests {
     let req = VNDetectBarcodesRequest()
     try VNImageRequestHandler(cgImage: ctx.makeImage()!, options: [:]).perform([req])
     XCTAssertTrue(req.results?.contains { $0.payloadStringValue == "Cupria PCB" } ?? false)
+    #endif
   }
   func testMachinePlacementDoesNotChangeToolpathInput() throws {
     var p = Project()
@@ -4274,19 +4319,25 @@ private final class ControllerTestPeer: @unchecked Sendable {
       }
       endpoint = .usb(path: String(cString: name))
     } else {
-      fd = socket(AF_INET, SOCK_STREAM, 0)
+      #if canImport(Darwin)
+        fd = socket(AF_INET, SOCK_STREAM, 0)
+      #else
+        fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+      #endif
       guard fd >= 0 else { throw CAMError.invalid("socket failed") }
       var addr = sockaddr_in()
-      addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+      #if canImport(Darwin)
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+      #endif
       addr.sin_family = sa_family_t(AF_INET)
       addr.sin_addr.s_addr = inet_addr("127.0.0.1")
       let bound = withUnsafePointer(to: &addr) { ptr in
         ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-          Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+          bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
         }
       }
       guard bound == 0, listen(fd, 1) == 0 else {
-        Darwin.close(fd)
+        close(fd)
         throw CAMError.invalid("loopback bind failed")
       }
       var length = socklen_t(MemoryLayout<sockaddr_in>.size)
@@ -4304,16 +4355,16 @@ private final class ControllerTestPeer: @unchecked Sendable {
       } else {
         var ready = pollfd(fd: server, events: Int16(POLLIN), revents: 0)
         guard poll(&ready, 1, 6000) > 0 else {
-          Darwin.close(server)
+          close(server)
           finished.signal()
           return
         }
         client = accept(server, nil, nil)
       }
       defer {
-        if client >= 0 { Darwin.close(client) }
-        if !usb { Darwin.close(server) }
-        if slaveFD >= 0 { Darwin.close(slaveFD) }
+        if client >= 0 { close(client) }
+        if !usb { close(server) }
+        if slaveFD >= 0 { close(slaveFD) }
         finished.signal()
       }
       var bytes: [UInt8] = []
@@ -4325,11 +4376,11 @@ private final class ControllerTestPeer: @unchecked Sendable {
         var ready = pollfd(fd: client, events: Int16(POLLIN), revents: 0)
         guard poll(&ready, 1, 200) > 0 else { continue }
         var chunk = [UInt8](repeating: 0, count: 1024)
-        let count = Darwin.read(client, &chunk, chunk.count)
+        let count = read(client, &chunk, chunk.count)
         guard count > 0 else { break }
         if silent {
           let noise = Data("ok\n".utf8)
-          _ = noise.withUnsafeBytes { Darwin.write(client, $0.baseAddress, $0.count) }
+          _ = noise.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
           continue
         }
         bytes += chunk.prefix(count)
@@ -4342,7 +4393,7 @@ private final class ControllerTestPeer: @unchecked Sendable {
           let payload = Data("<Idle|MPos:10,20,30,0,0|WPos:1,2,3|C:2,0,0,1|T:2>\n".utf8)
           let response = framed ? CarveraProtocol.frame(type: 0x81, payload: payload) : payload
           for fragment in [Data(response.prefix(3)), Data(response.dropFirst(3))] {
-            _ = fragment.withUnsafeBytes { Darwin.write(client, $0.baseAddress, $0.count) }
+            _ = fragment.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
             usleep(10_000)
           }
           remaining -= 1
@@ -4355,7 +4406,7 @@ private final class ControllerTestPeer: @unchecked Sendable {
         }
         if !framed, bytes.suffix(CarveraProtocol.probe.count).elementsEqual(CarveraProtocol.probe) {
           let echo = Data("echo: echo\r\n".utf8)  // Smoothieware reply format
-          _ = echo.withUnsafeBytes { Darwin.write(client, $0.baseAddress, $0.count) }
+          _ = echo.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
         }
       }
       onlyQueries = false
@@ -4373,6 +4424,8 @@ func XCTAssertEqual(_ a: @autoclosure () throws -> Double,_ b: @autoclosure () t
 func XCTAssertGreaterThan<T: Comparable>(_ a:T,_ b:T,file: StaticString=#filePath,line: UInt=#line){if a<=b{failures.append("Greater-than assertion at line \(line)")}}
 func XCTAssertThrowsError<T>(_ b: @autoclosure () throws -> T,file: StaticString=#filePath,line: UInt=#line){do{_=try b();failures.append("Expected error at line \(line)")}catch{}}
 func XCTUnwrap<T>(_ v:T?)throws->T{guard let v else{throw AssertionFailure(message:"Missing value")};return v}
+/// Thrown by a check that cannot run on this platform; reported as SKIP, not as a failure.
+struct XCTSkip: Error { let message: String; init(_ message: String) { self.message = message } }
 
 let suite=CoreTests()
 let tests:[(String,() throws->Void)] = [
@@ -4522,6 +4575,7 @@ let tests:[(String,() throws->Void)] = [
 ("testQRAndPhysicalFilmExport", { try suite.testQRAndPhysicalFilmExport() }),
 ("testRasterImportKeepsImageUpright", { try suite.testRasterImportKeepsImageUpright() }),
 ("testPDFImportKeepsPhysicalScale", { try suite.testPDFImportKeepsPhysicalScale() }),
+("testQRModulesFollowTheSymbolGrid", { try suite.testQRModulesFollowTheSymbolGrid() }),
 ("testQRFilmIsMachineReadable", { try suite.testQRFilmIsMachineReadable() }),
 ("testMachinePlacementDoesNotChangeToolpathInput", { try suite.testMachinePlacementDoesNotChangeToolpathInput() }),
 ("testStageGroupsDefaultsAndOldStepsDecode", { try suite.testStageGroupsDefaultsAndOldStepsDecode() }),
@@ -4604,7 +4658,7 @@ let tests:[(String,() throws->Void)] = [
 ("testAirPlannerCanUseOnlyOfficialExampleCutters", { try suite.testAirPlannerCanUseOnlyOfficialExampleCutters() }),
 ("testCancelledWorkerStopsAtCAMCheckpoint", { try suite.testCancelledWorkerStopsAtCAMCheckpoint() })]
 var report:[[String:Any]]=[]
-for (name,run) in tests {let before=failures.count;let start=Date();do{try run()}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));report.append(["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)]);print("\(errors.isEmpty ? "PASS":"FAIL") \(name) \(errors.joined(separator:"; "))")}
+for (name,run) in tests {let before=failures.count;let start=Date();var skipped:String?=nil;do{try run()}catch let skip as XCTSkip{skipped=skip.message}catch{failures.append(error.localizedDescription)};let errors=Array(failures.dropFirst(before));var entry:[String:Any]=["name":name,"passed":errors.isEmpty,"errors":errors,"seconds":Date().timeIntervalSince(start)];if let skipped{entry["skipped"]=skipped};report.append(entry);print("\(!errors.isEmpty ? "FAIL" : skipped != nil ? "SKIP" : "PASS") \(name) \(skipped ?? errors.joined(separator:"; "))")}
 let json=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);if CommandLine.arguments.count>1{try json.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))}
-print("\(report.filter { $0["passed"] as? Bool == true }.count)/\(report.count) checks; \(failures.count) assertion failures")
+print("\(report.filter { $0["passed"] as? Bool == true && $0["skipped"] == nil }.count)/\(report.count) checks; \(report.filter { $0["skipped"] != nil }.count) skipped; \(failures.count) assertion failures")
 exit(failures.isEmpty ? 0:1)

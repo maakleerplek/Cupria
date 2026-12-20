@@ -24,6 +24,24 @@ Polygon boolean operations and offsets use **Clipper2**, by **Angus Johnson and 
 - License: [Boost Software License 1.0](licenses/CLIPPER2-LICENSE.txt).
 - Original copyright headers remain in `app/Sources/CClipper/`.
 
+## QR Code generator
+
+QR code artwork is encoded with the **QR Code generator library (C)** by **Project Nayuki**.
+
+- Upstream: https://github.com/nayuki/QR-Code-generator
+- Commit: `9a217d443937f60cc56c1458c39a211d7f2d3af5`
+- License: [MIT](licenses/QRCODEGEN-LICENSE.txt).
+- Original copyright headers remain in `app/Sources/CQRCode/`.
+
+## stb_image
+
+Raster artwork (PNG, JPEG, BMP, GIF) is decoded with **stb_image** by **Sean Barrett and contributors**.
+
+- Upstream: https://github.com/nothings/stb
+- Commit: `21866938dc8288aec83f31bb02e655a0d3847cd7`
+- License: [public domain or MIT, at your choice](licenses/STB-IMAGE-LICENSE.txt).
+- The original header remains in `app/Sources/CImage/`.
+
 ## Cupria
 
 The [Carvera Community Controller](https://github.com/Carvera-Community/Carvera_Controller), its contributors and the community firmware maintainers provided the public wire-protocol reference for Cupria's independently implemented Swift status monitor. Research versions: controller `63da3c0a8ab6bca2563ff4c2aadb7ab5323335bf`, firmware `2fd69ee0542e75f1ad0561e93317308c32ebe863`. No controller Python source, CAD model or artwork is bundled. The procedural machine illustration is original Cupria code. Autodesk Fusion's documented machine/stock visualization workflow informed the feature; no Autodesk assets or code are included. See [research and implementation notes](docs/COMMUNITY-CONTROLLER-NL.md).

@@ -1,0 +1,88 @@
+Compile spike: Cupria engine on Linux
+=====================================
+Date: 2026-12-20. Source: commit a74ab37 (branch feat/openspec-linux-plan), app/ unchanged.
+Environments:
+  A. Fedora 44 x86_64, Swift 6.3.3 (swiftly, fedora39 toolchain build).
+     Swift lists libedit-devel, sqlite-devel, libstdc++-static as system prerequisites;
+     none were installed and the build did not need them.
+  B. Docker image swift:6.2 (Ubuntu), x86_64. The repository was streamed in with tar,
+     because SELinux blocks a plain bind mount of the home folder.
+
+1. Unchanged source (task 1.2)
+------------------------------
+Command: swift build --product CopperChecks (in app/)
+A and B: identical result. CClipper (Clipper2 C++17) compiles cleanly.
+The build stops at the first Apple-only module:
+
+  Sources/CopperCore/Artwork.swift:2:8: error: no such module 'CoreGraphics'
+
+No other errors are reported, because module import errors end the build.
+
+2. Apple-only parts stubbed (task 1.3)
+---------------------------------------
+Stubs in a scratch copy, not kept:
+  - Artwork.swift: Apple imports removed; qr/raster/pdf/filmPDF throw "stub".
+  - JobIntegrity.swift: CryptoKit removed; hash returns "".
+  - ControllerMonitor.swift: Darwin -> Glibc; Network removed; TCP connect fails "stub".
+  - CoreTests.swift: CoreGraphics/Darwin/ImageIO/Vision -> Glibc; bodies of
+    testRasterImportKeepsImageUpright and testQRFilmIsMachineReadable emptied.
+
+Errors this surfaced, in order:
+
+2a. SVG import (NOT in the original plan)
+  Sources/CopperCore/Interchange.swift:107,132,137,139,142,232,241
+  error: 'XMLParser' is unavailable: This type has moved to the FoundationXML module.
+  error: cannot find type 'XMLParserDelegate' in scope
+  Fix: `#if canImport(FoundationXML) import FoundationXML #endif`. Verified in the spike.
+
+2b. termios integer types on Glibc (expected, details new)
+  Sources/CopperCore/ControllerMonitor.swift:135,146,168
+  error: cannot convert value of type 'Int32' to expected argument type 'UInt'
+    -> ioctl(fd, TIOCEXCL) / ioctl(fd, TIOCNXCL): needs UInt(TIOCEXCL)
+  Sources/CopperCore/ControllerMonitor.swift:144
+  error: binary operator '|' cannot be applied to operands of type 'Int32' and 'UInt32'
+    -> tcflag_t(CLOCAL | CREAD | CS8): convert each flag to tcflag_t first
+  Verified in the spike.
+
+2c. Test loopback server (NOT in the original plan)
+  Tests/CopperCoreTests/CoreTests.swift (Checks/main.swift:4241-4322)
+  error: cannot convert value of type '__socket_type' to expected argument type 'Int32'
+    -> socket(AF_INET, SOCK_STREAM, 0): Int32(SOCK_STREAM.rawValue) on Glibc
+  error: value of type 'sockaddr_in' has no member 'sin_len'  -> macOS only
+  error: cannot find 'Darwin' in scope (Darwin.bind/close/read/write)  -> Glibc
+  Verified in the spike.
+
+After 2a-2c the check runner builds on Fedora with 0 errors and 2 warnings.
+
+3. Check run with stubs (Fedora, Swift 6.3.3)
+---------------------------------------------
+swift run CopperChecks: 215/227 checks pass. All 12 failures are explained:
+  - 7 controller checks (network, USB, reconnect, timeout): the network transport is
+    stubbed, and ControllerEndpoint.validate() rejects the Linux pseudo-terminal path
+    /dev/pts/N that openpty() returns. -> tasks 6.1-6.3
+  - testBoardImportFromZipUnpacksAndCleansUp: /usr/bin/ditto missing. -> task 4
+  - testQRAndPhysicalFilmExport, testPDFImportKeepsPhysicalScale: stubbed. -> task 5
+  - testExportDetectsStaleInputsAndChangedFiles: hash stubbed. -> task 3
+  - testCommittedKiCadExampleIsCurrentAndImportsLikeTheBuiltInOne: the first spike copy
+    lacked examples/. Spike artefact, not a porting issue.
+No failures came from geometry, Gerber/Excellon parsing, planning or G-code output.
+
+4. Other findings
+-----------------
+  - Checks/main.swift is generated from Tests/CopperCoreTests/CoreTests.swift by
+    app/generate-checks.py; test changes go into CoreTests.swift only.
+  - generate-checks.py lists every `func test…` by regex. A test wrapped whole in
+    `#if canImport(Vision)` would leave a dangling call in the runner on Linux. Gated
+    tests need a skip mechanism instead: an XCTSkip-style error that the generated
+    runner reports as "SKIP" and XCTest reports as skipped.
+  - testRasterImportKeepsImageUpright builds its PNG with CoreGraphics/ImageIO. On Linux
+    it needs a committed PNG fixture (or a tiny PNG encoder in the test).
+  - testQRFilmIsMachineReadable rasterizes with CoreGraphics and scans with Vision; it
+    stays macOS-only (skipped on Linux), with a module-grid check for both platforms.
+
+5. Same run in the Ubuntu container (Swift 6.2)
+-----------------------------------------------
+Same stubs and patches, plus examples/kicad-led-badge copied in: the build succeeds and
+216/227 checks pass. The 11 failures are the same as on Fedora minus the KiCad example
+check, which passes once examples/ is present. Swift 6.2 and 6.3 behave the same.
+The stubbed scratch copy was deleted after the run (task 1.4).
