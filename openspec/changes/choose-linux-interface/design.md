@@ -37,6 +37,10 @@ Each scored 1–5, with notes:
 ### D3. Decision record
 After both prototypes, fill in the table with scores, add a "Decision" section naming the option and the deciding reasons, and list what the follow-up change must cover (3D view approach, controller window, Fabrication pages).
 
+## Decision
+
+**Option C, the browser interface**, chosen by the user of the Linux port on 23 December 2026, without building the prototypes. Deciding reasons: one interface can serve Linux and macOS, and it needs no young GTK binding. The scores in D2 were therefore not filled in. The follow-up change is `add-browser-interface`. The repository owner still has to confirm.
+
 ## Risks / Trade-offs
 
 - [Swift GTK bindings are young and may lack widgets] → The prototype exposes gaps early; note any workaround needed.

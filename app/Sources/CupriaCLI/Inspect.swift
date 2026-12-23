@@ -42,14 +42,17 @@ struct Inspect: JSONCommand {
   }
 
   func run() throws {
-    let set = try board.load()
+    let report = try Self.report(try board.load())
+    if output.json { try Output.json(report) } else { show(report) }
+  }
+  static func report(_ set: BoardImport) throws -> Report {
     var project = Project()
     project.layers = set.layers
     project.adopt(set.board)
     guard let summary = BoardSummary.make(project) else {
       throw CAMError.invalid("No board was recognised.")
     }
-    let report = Report(
+    return Report(
       name: summary.name, producer: set.board.producer, width: summary.size?.x,
       height: summary.size?.y, thickness: summary.thickness,
       copperSide: summary.copperSide.rawValue,
@@ -59,7 +62,6 @@ struct Inspect: JSONCommand {
       holes: summary.holes.map {
         .init(diameter: $0.diameter, plated: $0.plated, count: $0.count, slots: $0.slots)
       }, ignoredFiles: summary.ignoredFiles)
-    if output.json { try Output.json(report) } else { show(report) }
   }
 
   private func show(_ r: Report) {

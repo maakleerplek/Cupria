@@ -1,5 +1,7 @@
 # Tasks
 
+The user chose the browser interface without prototypes (see "Decision" in `design.md`). Groups 1–3 are dropped; 4.2, the owner's answer, is still open.
+
 ## 1. Preparation
 
 - [ ] 1.1 Confirm `port-engine-to-linux` is applied and the engine builds on Fedora
@@ -21,7 +23,7 @@
 
 ## 4. Decision
 
-- [ ] 4.1 Fill in the scores and a "Decision" section in `design.md`, with the deciding reasons
+- [x] 4.1 Add a "Decision" section in `design.md` with the deciding reasons (scores dropped with the prototypes)
 - [ ] 4.2 Share the decision with the repository owner and record their answer
-- [ ] 4.3 Propose the follow-up change that builds the chosen interface, with spec deltas for the new capability
+- [x] 4.3 Propose the follow-up change that builds the chosen interface, with spec deltas for the new capability
 - [ ] 4.4 Delete the prototype code

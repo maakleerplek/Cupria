@@ -9,6 +9,9 @@
   import ImageIO
   import Vision
 #endif
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
 import XCTest
 
 @testable import CopperCore
@@ -848,6 +851,23 @@ final class CoreTests: XCTestCase {
       name: "F.Cu", kind: .copper, contours: [square(0), square(1.2), square(2.45), square(4.45)])
     let joined = try [0.1, 0.2, 0.22, 0.3].map { try CAM.unseparatedIslands(copper, diameter: $0) }
     XCTAssertEqual(joined, [0, 0, 1, 2])
+    let gaps = try CAM.narrowGaps(copper, diameter: 0.22)
+    XCTAssertEqual(gaps.count, 1)
+    XCTAssertEqual(Geometry.bounds(gaps).center.x, 1.1, accuracy: 0.01)
+    XCTAssertEqual(Geometry.bounds(gaps).width, 0.2, accuracy: 0.01)
+    let both = try CAM.narrowGaps(copper, diameter: 0.3)
+    XCTAssertEqual(both.count, 2)
+    // A notch in one island is no gap between two.
+    let notched = Layer(
+      name: "F.Cu", kind: .copper,
+      contours: [
+        Contour([
+          Point(0, 0), Point(3, 0), Point(3, 2), Point(1.6, 2), Point(1.6, 1), Point(1.4, 1),
+          Point(1.4, 2), Point(0, 2),
+        ])
+      ])
+    let none = try CAM.narrowGaps(notched, diameter: 0.3)
+    XCTAssertEqual(none.count, 0)
   }
   // MARK: cupria-cli. `scripts/check-local.sh` builds it and names it in CUPRIA_CLI.
   func cupria(_ arguments: [String]) throws -> (status: Int32, output: String, messages: String) {
@@ -1059,6 +1079,135 @@ final class CoreTests: XCTestCase {
     XCTAssertTrue(plain.x < 8)
     XCTAssertTrue(flipped.x > 18)
     XCTAssertEqual(plain.x + flipped.x, 2 * 3 + 20.5, accuracy: 0.3)
+  }
+  /// One request to a running `cupria-cli serve`.
+  func fetch(
+    _ method: String, _ url: String, _ headers: [String: String] = [:], _ body: Data? = nil
+  ) throws -> (status: Int, body: Data) {
+    final class Reply: @unchecked Sendable { var status = 0, body = Data() }
+    var request = URLRequest(url: try XCTUnwrap(URL(string: url)), timeoutInterval: 30)
+    request.httpMethod = method
+    request.httpBody = body
+    headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    let reply = Reply()
+    let done = DispatchSemaphore(value: 0)
+    URLSession.shared.dataTask(with: request) { data, response, _ in
+      reply.status = (response as? HTTPURLResponse)?.statusCode ?? 0
+      reply.body = data ?? Data()
+      done.signal()
+    }.resume()
+    done.wait()
+    return (reply.status, reply.body)
+  }
+  func testBrowserInterfaceServer() throws {
+    guard let path = ProcessInfo.processInfo.environment["CUPRIA_CLI"] else {
+      throw XCTSkip("CUPRIA_CLI does not name a cupria-cli build; run scripts/check-local.sh.")
+    }
+    let board = try ledBadgeFolder()
+    let port = 20000 + Int(ProcessInfo.processInfo.processIdentifier) % 20000
+    let server = Process()
+    server.executableURL = URL(fileURLWithPath: path)
+    server.arguments = ["serve", board.path, "--no-open", "--port", "\(port)"]
+    server.standardError = FileHandle.nullDevice
+    try server.run()
+    defer {
+      server.terminate()
+      server.waitUntilExit()
+    }
+    let base = "http://127.0.0.1:\(port)"
+    let own = ["X-Cupria": "1", "Content-Type": "application/json"]
+    var page = try fetch("GET", base + "/")
+    for _ in 0..<100 where page.status == 0 {
+      Thread.sleep(forTimeInterval: 0.1)
+      page = try fetch("GET", base + "/")
+    }
+    XCTAssertEqual(page.status, 200)
+    XCTAssertTrue(String(decoding: page.body, as: UTF8.self).contains("app.js"))
+    // Another website: a rebound host name, or a request without the page's header.
+    let rebound = try fetch("GET", base + "/api/board", ["Host": "example.test"])
+    XCTAssertEqual(rebound.status, 403)
+    let foreign = try fetch("DELETE", base + "/api/plan")
+    XCTAssertEqual(foreign.status, 403)
+    let early = try fetch("GET", base + "/api/job/zip")
+    XCTAssertEqual(early.status, 400)
+    // The page's defaults give the program of the command line.
+    let defaults = try json(String(decoding: try fetch("GET", base + "/api/setup?machine=carvera-air").body, as: UTF8.self))
+    var body: [String: Any] = [
+      "setup": try XCTUnwrap(defaults["setup"]), "retractHeight": try XCTUnwrap(defaults["retractHeight"]),
+      "flip": false, "clearing": true, "holes": "auto", "tabs": 4,
+    ]
+    func plan() throws -> [String: Any] {
+      let started = try fetch(
+        "POST", base + "/api/plan", own, try JSONSerialization.data(withJSONObject: body))
+      XCTAssertEqual(started.status, 200)
+      while true {
+        let state = try json(String(decoding: try fetch("GET", base + "/api/plan").body, as: UTF8.self))
+        if state["state"] as? String != "running" { return state }
+        Thread.sleep(forTimeInterval: 0.1)
+      }
+    }
+    let planned = try plan()
+    XCTAssertEqual(planned["state"] as? String, "done")
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let out = scratch.appendingPathComponent("job")
+    let tool = try cupria(["plan", board.path, "--machine", "carvera-air", "--out", out.path])
+    XCTAssertEqual(tool.status, 0)
+    let program = try fetch("GET", base + "/api/job/program/0")
+    let expected = try Data(contentsOf: out.appendingPathComponent("00_complete_job.nc"))
+    XCTAssertTrue(program.body == expected)
+    let zip = try fetch("GET", base + "/api/job/zip")
+    XCTAssertTrue(zip.body.starts(with: Data("PK".utf8)))
+    // Cancel, then a plan that is refused.
+    _ = try fetch("POST", base + "/api/plan", own, try JSONSerialization.data(withJSONObject: body))
+    let cancelled = try fetch("DELETE", base + "/api/plan", own)
+    let idle = try json(String(decoding: cancelled.body, as: UTF8.self))
+    XCTAssertEqual(idle["state"] as? String, "idle")
+    let gone = try fetch("GET", base + "/api/job/program/0")
+    XCTAssertEqual(gone.status, 400)
+    body["flip"] = true
+    let refused = try plan()
+    XCTAssertEqual(refused["state"] as? String, "failed")
+    // A bad upload is named, and the open board stays.
+    let upload = try fetch(
+      "POST", base + "/api/board", own,
+      Data(#"{"files":[{"name":"../x-F_Cu.gbr","data":"bm90IGEgZ2VyYmVy"}]}"#.utf8))
+    XCTAssertEqual(upload.status, 400)
+    XCTAssertTrue(String(decoding: upload.body, as: UTF8.self).contains("x-F_Cu.gbr"))
+    let kept = try json(String(decoding: try fetch("GET", base + "/api/board").body, as: UTF8.self))
+    XCTAssertEqual((kept["summary"] as? [String: Any])?["name"] as? String, "LED badge")
+  }
+  func testDesktopApplicationIsReusedAndStopsWithItsLastPage() throws {
+    guard let path = ProcessInfo.processInfo.environment["CUPRIA_CLI"] else {
+      throw XCTSkip("CUPRIA_CLI does not name a cupria-cli build; run scripts/check-local.sh.")
+    }
+    let port = 41000 + Int(ProcessInfo.processInfo.processIdentifier) % 20000
+    let server = Process()
+    server.executableURL = URL(fileURLWithPath: path)
+    server.arguments = ["serve", "--app", "--no-open", "--port", "\(port)"]
+    server.standardError = FileHandle.nullDevice
+    try server.run()
+    defer { if server.isRunning { server.terminate() } }
+    let base = "http://127.0.0.1:\(port)"
+    for _ in 0..<100 {
+      if try fetch("GET", base + "/").status == 200 { break }
+      Thread.sleep(forTimeInterval: 0.1)
+    }
+    // A second start finds the first one and ends, also past a free port.
+    let second = try cupria(["serve", "--app", "--no-open", "--port", "\(port - 1)"])
+    XCTAssertEqual(second.status, 0)
+    XCTAssertFalse(second.messages.contains("running at"))
+    // An open page keeps it alive longer than the waiting time after the last page.
+    let session = URLSession(configuration: .ephemeral)
+    let page = session.dataTask(with: try XCTUnwrap(URL(string: base + "/api/alive")))
+    page.resume()
+    Thread.sleep(forTimeInterval: 6)
+    XCTAssertTrue(server.isRunning)
+    page.cancel()
+    session.invalidateAndCancel()
+    for _ in 0..<150 where server.isRunning { Thread.sleep(forTimeInterval: 0.1) }
+    XCTAssertFalse(server.isRunning)
+    XCTAssertEqual(server.isRunning ? -1 : server.terminationStatus, 0)
   }
   func testSingleFileImportIsUnchanged() throws {
     let url = try kicadFixtureFolder().appendingPathComponent("kicad-board-F_Cu.gbr")

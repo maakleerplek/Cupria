@@ -1,7 +1,7 @@
 from pathlib import Path
 import re
 root=Path(__file__).parent
-src=(root/'Tests/CopperCoreTests/CoreTests.swift').read_text().replace('import XCTest','import Foundation').replace('@testable import CopperCore','import CopperCore').replace('final class CoreTests:XCTestCase','final class CoreTests').replace('final class CoreTests: XCTestCase','final class CoreTests')
+src=(root/'Tests/CopperCoreTests/CoreTests.swift').read_text().replace('import XCTest','import Foundation',1).replace('@testable import CopperCore','import CopperCore').replace('final class CoreTests:XCTestCase','final class CoreTests').replace('final class CoreTests: XCTestCase','final class CoreTests')
 compat='''
 struct AssertionFailure: Error { let message: String }
 var failures: [String] = []

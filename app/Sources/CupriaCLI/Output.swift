@@ -21,7 +21,7 @@ enum Output {
   }
 }
 
-struct Issue: Encodable {
+struct Issue: Encodable, Sendable {
   var message: String
   var blocking: Bool
 }

@@ -17,7 +17,12 @@ var targets: [Target] = [
         dependencies: ["CClipper", "CQRCode", "CImage", .product(name: "Crypto", package: "swift-crypto")]),
     .executableTarget(
         name: "CupriaCLI",
-        dependencies: ["CopperCore", .product(name: "ArgumentParser", package: "swift-argument-parser")]),
+        dependencies: [
+            "CopperCore",
+            .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            .product(name: "Hummingbird", package: "hummingbird"),
+        ],
+        resources: [.embedInCode("web")]),
     .executableTarget(name: "CopperChecks", dependencies: ["CopperCore"], path: "Checks"),
     .testTarget(name: "CopperCoreTests", dependencies: ["CopperCore"]),
 ]
@@ -37,6 +42,8 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.4.0"),
         // Command-line parsing for cupria-cli only.
         .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
+        // Local HTTP server for the browser interface (`cupria-cli serve`).
+        .package(url: "https://github.com/hummingbird-project/hummingbird.git", exact: "2.29.0"),
     ],
     targets: targets,
     swiftLanguageModes: [.v5],

@@ -8,6 +8,12 @@ python3 "$repo_root/app/generate-checks.py"
 swift build --package-path "$repo_root/app" --product cupria-cli
 # The checks of the command-line tool run this build; without it they are skipped.
 export CUPRIA_CLI="$(swift build --package-path "$repo_root/app" --show-bin-path)/cupria-cli"
+# The browser's G-code reader. Node is not needed to build or use Cupria.
+if command -v node > /dev/null; then
+  node "$repo_root/app/Tests/gcode.test.js"
+else
+  echo "Preview G-code reader check skipped: node is not installed."
+fi
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
   swift run --package-path "$repo_root/app" CopperChecks "$report_path"

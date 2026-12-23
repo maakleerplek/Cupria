@@ -41,6 +41,30 @@ The app includes layer visibility/locking, undo/redo, drawing, grid snapping, me
 
 For the multi-tool flow, click **Make PCB** in the sidebar or press ⇧⌘P: **Board → Tools → Job → Export**, with **Checks** and **Artwork** as extras. Each step shows a ready / warning / blocked badge. On Export, choose one program with M6 tool changes (Carvera) or one file per step, and which steps to include. The workspace adds persistent machine/tool settings, ordered operations, geometric checks and a reproducible controller handoff. See [the ten-improvement plan](docs/IMPLEMENTATION-PLAN.md), [workflow review](docs/WORKFLOW-REVIEW.md) and [Makera setup](docs/MAKERA-WORKFLOW.md). The v0.5 preview adds the icon-led redesign, the Carvera single-program dialect, per-step time estimates and the LED badge example (issues #102–#131); see the [design analysis](docs/PCB-CAM-ANALYSE-NL.md).
 
+## Install
+
+**Linux:** `./scripts/install-linux.sh` builds Cupria and adds it to your applications menu. It opens in your default browser and stops when you close its last page. It needs the Swift 6 toolchain to build, but not to run, plus `zip` and `unzip`.
+
+**macOS:** `./scripts/install-macos.sh` builds the native app, puts it in `~/Applications` and adds the `cupria-cli` command. It needs macOS 14 and Apple's Command Line Tools.
+
+Both install for the current user without root. Run the script again to update, or with `--uninstall` to remove Cupria.
+
+## In the browser (Linux and macOS)
+
+```sh
+swift build -c release --package-path app --product cupria-cli
+app/.build/release/cupria-cli serve            # or: serve fab/ to open a board at once
+```
+
+This opens Cupria at `http://127.0.0.1:29063/`. Drop the Gerber and drill files of a board on the page (or their folder, or a zip), enter the measured stock, and plan the job. Then check it:
+
+- **Toolpaths** shows every step in its own colour; **Result** shows the copper that will be left, with cuts at the cutter's real width.
+- The slider and **Play** replay the program, with the cutter's position and depth.
+- Places where a gap is too narrow for the cutter are red. These stay connected on the milled board.
+- **Export** gives the job folder as a zip, or a single program. After a changed setting the job must be planned again first.
+
+The drawing is read from the exported G-code, and the job is the same as that of `cupria-cli plan`. Everything runs on your own computer: the server accepts no connections from the network and refuses requests from other websites. It does not replace the macOS app: there is no geometry editing, 3D machine view or controller window.
+
 ## Command-line tool
 
 `cupria-cli` goes from fabrication files to a verified job folder without the app, on macOS and Linux:
@@ -100,7 +124,7 @@ The local script regenerates the runner, runs core checks, builds the native app
 
 ### On Linux
 
-The engine, the [command-line tool](#command-line-tool), the check runner and the XCTest suite also build and run on Linux (tested on Fedora 44 with Swift 6.3 and in the `swift:6.2` Docker image); the desktop app remains macOS-only. Install the Swift 6 toolchain (for example with [swiftly](https://www.swift.org/install/linux/)) and `zip`, `unzip` and `poppler-utils` (PDF artwork import), then run the same script:
+The engine, the [command-line tool](#command-line-tool), the check runner and the XCTest suite also build and run on Linux (tested on Fedora 44 with Swift 6.3 and in the `swift:6.2` Docker image); the desktop app remains macOS-only, but the [browser interface](#in-the-browser-linux-and-macos) works on both. Install the Swift 6 toolchain (for example with [swiftly](https://www.swift.org/install/linux/)) and `zip`, `unzip` and `poppler-utils` (PDF artwork import), then run the same script:
 
 ```sh
 ./scripts/check-local.sh

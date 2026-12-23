@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Cupria</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.png">
+</head>
+<body>
+<header>
+  <h1>Cupria</h1>
+  <p id="board-name">No board open</p>
+  <div class="row">
+    <button id="open-files">Open files…</button>
+    <button id="open-folder">Open folder…</button>
+    <input id="files" type="file" multiple hidden>
+    <input id="folder" type="file" webkitdirectory hidden>
+  </div>
+</header>
+
+<main>
+  <form id="settings" class="panel" autocomplete="off">
+    <section id="board-info" hidden>
+      <h2>Board</h2>
+      <dl id="facts"></dl>
+      <ul id="layers"></ul>
+      <details id="ignored" hidden><summary></summary><ul></ul></details>
+    </section>
+    <section>
+      <h2>Machine and stock</h2>
+      <label>Machine
+        <select id="machine">
+          <option value="carvera-air">Makera Carvera Air</option>
+          <option value="carvera">Makera Carvera</option>
+          <option value="generic">Generic CNC / GRBL</option>
+          <option value="linuxcnc">LinuxCNC</option>
+        </select></label>
+      <div class="pair">
+        <label>Stock width, mm <input id="stock-width" type="number" min="1" step="any" required></label>
+        <label>Stock height, mm <input id="stock-height" type="number" min="1" step="any" required></label>
+        <label>Measured thickness, mm <input id="thickness" type="number" min="0.1" step="any" required></label>
+        <label>Retract height, mm <input id="retract" type="number" min="0.1" step="any" required></label>
+      </div>
+      <p class="hint">The board lies 3 mm from the lower-left stock corner. The retract height must clear your clamps.</p>
+      <label class="check"><input id="leveling" type="checkbox"> Controller levels the surface</label>
+    </section>
+    <section>
+      <h2>Job</h2>
+      <label>Copper side
+        <select id="side"><option value="">Board's own side</option><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
+      <label class="check"><input id="flip" type="checkbox"> Mirror for the bottom side</label>
+      <label class="check"><input id="clearing" type="checkbox" checked> Clear all unused copper</label>
+      <div class="pair">
+        <label>Holes
+          <select id="holes"><option value="auto">Automatic</option><option value="drill">Drill</option><option value="mill">Mill</option></select></label>
+        <label>Holding tabs <input id="tabs" type="number" min="0" max="100" step="1" value="4" required></label>
+        <label>Solder mask stage
+          <select id="mask"><option value="">Automatic</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+        <label>Programs
+          <select id="output"><option value="">Automatic</option><option value="combined">One program</option><option value="perStage">One per stage</option><option value="perStep">One per step</option></select></label>
+      </div>
+    </section>
+    <details id="cutters">
+      <summary><h2>Cutters</h2></summary>
+      <div id="tools"></div>
+      <div class="row">
+        <button type="button" id="add-tool">Add cutter</button>
+        <button type="button" id="load-setup">Load setup…</button>
+        <button type="button" id="save-setup">Save setup</button>
+        <input id="setup-file" type="file" accept=".json" hidden>
+      </div>
+    </details>
+    <div id="plan-bar">
+      <button id="plan" class="primary" type="submit" disabled>Plan job</button>
+      <button id="cancel" type="button" hidden>Cancel</button>
+    </div>
+  </form>
+
+  <div id="stage">
+    <div id="toolbar" class="row">
+      <div class="segments" role="group" aria-label="View">
+        <button id="view-paths" aria-pressed="true">Toolpaths</button>
+        <button id="view-result" aria-pressed="false">Result</button>
+      </div>
+      <label class="check"><input id="show-copper" type="checkbox" checked> Copper</label>
+      <label class="check"><input id="show-mask" type="checkbox"> Mask</label>
+      <label class="check"><input id="show-rapids" type="checkbox"> Rapid moves</label>
+      <button id="fit">Fit</button>
+    </div>
+    <canvas id="canvas" tabindex="0" aria-label="Preview of the board and toolpaths. Arrow keys pan, plus and minus zoom."></canvas>
+    <p id="cursor"></p>
+    <div id="empty">
+      <h2>Drop your board here</h2>
+      <p>The Gerber and drill files, their folder, or a zip.</p>
+      <div class="row">
+        <button id="empty-open" class="primary">Open files…</button>
+        <button id="example">Open the example board</button>
+      </div>
+      <p>From KiCad: <b>File → Fabrication Outputs</b>, once for Gerbers and once for Drill Files. Or:</p>
+      <pre>kicad-cli pcb export gerbers --layers F.Cu,B.Cu,F.Mask,B.Mask,Edge.Cuts -o fab/ board.kicad_pcb
+kicad-cli pcb export drill --excellon-separate-th -o fab/ board.kicad_pcb</pre>
+    </div>
+    <div id="notice" role="status" hidden></div>
+    <div id="simulation" hidden>
+      <button id="play" aria-label="Play">Play</button>
+      <input id="time" type="range" min="0" max="10000" value="10000" aria-label="Position in the program">
+      <select id="speed" aria-label="Speed"><option value="10">10×</option><option value="60" selected>60×</option><option value="300">300×</option></select>
+      <output id="readout"></output>
+    </div>
+  </div>
+
+  <aside id="job" class="panel" aria-live="polite">
+    <section id="problem" hidden><h2>Not planned</h2><p></p><ul></ul></section>
+    <section id="warnings" hidden><h2>Check these first</h2><ul></ul><button id="next-gap" hidden></button></section>
+    <section id="steps" hidden>
+      <h2>Steps</h2>
+      <p id="total"></p>
+      <ol></ol>
+    </section>
+    <section id="downloads" hidden>
+      <h2>Export</h2>
+      <p id="stale" hidden>The settings changed. Plan again to export.</p>
+      <div id="links"></div>
+      <p class="hint">The simulation shows the exported program, not your machine. Check it in the controller too, and do an air cut first.</p>
+    </section>
+    <p id="job-empty">Plan the job to see its steps, warnings and toolpaths here.</p>
+  </aside>
+</main>
+<script src="gcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
