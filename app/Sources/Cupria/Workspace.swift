@@ -153,15 +153,6 @@ struct Activity: Identifiable {
   /// Warnings and notes of the last plan (`PlanReport`); cleared by a new import or plan.
   @Published var planWarnings: [String] = []
   @Published var planNotes: [String] = []
-  /// The project as the planner needs it: a machine setup, with the board's thickness.
-  private func planningBase() -> Project {
-    var base = project
-    if base.fabrication == nil {
-      base.fabrication = FabricationSetup()
-      if let thickness = base.board?.thickness { base.fabrication?.thickness = thickness }
-    }
-    return base
-  }
   /// The options a plan uses now, with the copper side filled in from the board.
   var planOptions: PlanOptions {
     var options = project.jobPlan?.options ?? PlanOptions()
@@ -171,14 +162,14 @@ struct Activity: Identifiable {
   var hasPlan: Bool { !(project.jobSteps ?? []).isEmpty }
   /// What planning with `options` would change, or why it cannot.
   func planPreview(_ options: PlanOptions) -> Result<PlanChange, Error> {
-    Result { try PCBPlanner.preview(planningBase(), options: options) }
+    Result { try PCBPlanner.preview(project.readyForPlanning(), options: options) }
   }
   /// Plans the complete job with the remembered options (or `options`), undoable, and returns the
   /// line to log. A board takes its copper side from the options; a loose project from `copperID`.
   @discardableResult func planJob(
     copperID: UUID?, options: PlanOptions? = nil, restoring: Bool = false
   ) throws -> String {
-    var base = planningBase()
+    var base = project.readyForPlanning()
     if restoring { base = PCBPlanner.restoreDismissed(in: base) }
     let chosen = options ?? base.jobPlan?.options ?? PlanOptions()
     let copper =
@@ -466,14 +457,10 @@ struct Activity: Identifiable {
             try BoardSetImporter.load(urls)
           }.value
           add(set.layers)
-          project.board = set.board
+          project.adopt(set.board)
           boardCardDismissed = false
           planWarnings = []
           planNotes = []
-          if project.title == Project().title { project.title = set.board.name }
-          if let thickness = set.board.thickness, project.fabrication != nil {
-            project.fabrication?.thickness = thickness
-          }
           log("Imported board \(set.board.name) · \(set.layers.count) layers")
           if !set.board.ignoredFiles.isEmpty {
             log("Ignored: \(set.board.ignoredFiles.joined(separator: ", "))")

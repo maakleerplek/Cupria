@@ -394,9 +394,12 @@ public struct BoardSummary: Sendable {
 public struct BoardImport: Sendable {
   public var layers: [Layer]
   public var board: BoardInfo
-  public init(layers: [Layer], board: BoardInfo) {
+  /// The file each layer came from, by layer ID; layers are named after their role ("F.Cu").
+  public var fileNames: [UUID: String]
+  public init(layers: [Layer], board: BoardInfo, fileNames: [UUID: String] = [:]) {
     self.layers = layers
     self.board = board
+    self.fileNames = fileNames
   }
 }
 
@@ -485,12 +488,19 @@ public enum BoardSetImporter {
     let analysis = BoardSetClassifier.analyse(files)
     var ignored = analysis.ignored + skipped
     var results: [(rank: Int, layer: Layer)] = []
+    var fileNames: [UUID: String] = [:]
     for item in analysis.items {
+      // KiCad writes a B.Cu for a single-sided board and an NPTH file without holes.
+      guard !isEmpty(files[item.index].text, drill: item.isDrill) else {
+        ignored.append("\(item.name) (empty)")
+        continue
+      }
       do {
         var layer = try Importer.parse(files[item.index].text, fileName: files[item.index].name)
         layer.name = item.label
         if item.isDrill { layer.plated = item.plated ?? layer.plated }
         if PCBRole.inferred(for: layer) != item.role { layer.pcbRole = item.role }
+        fileNames[layer.id] = files[item.index].name
         results.append((rank(item.role, plated: item.plated, index: item.index), layer))
       } catch {
         // Copper, outline and drills are what gets machined: a failure there stops the import.
@@ -501,11 +511,17 @@ public enum BoardSetImporter {
       }
     }
     guard !results.isEmpty else {
-      throw CAMError.invalid("No Gerber or Excellon files found in the selection.")
+      throw CAMError.invalid(
+        ignored.contains { $0.hasSuffix("(empty)") }
+          ? "The board files hold no artwork; every Gerber and drill file is empty."
+          : "No Gerber or Excellon files found in the selection.")
     }
     let layers = results.sorted { $0.rank < $1.rank }.map(\.layer)
     var board = analysis.board
     board.ignoredFiles = ignored
+    // The side was read from the file list; an empty copper file does not count.
+    let copper = Set(layers.map { PCBRole.inferred(for: $0) }).intersection([.topCopper, .bottomCopper])
+    if copper.count == 1 { board.copperSide = copper.first == .topCopper ? .top : .bottom }
     if analysis.detectedName == nil { board.name = sourceName ?? board.name }
     if board.size == nil,
       let outline = layers.first(where: { PCBRole.inferred(for: $0) == .outline })?.bounds,
@@ -513,7 +529,25 @@ public enum BoardSetImporter {
     {
       board.size = Point((outline.width * 100).rounded() / 100, (outline.height * 100).rounded() / 100)
     }
-    return BoardImport(layers: layers, board: board)
+    return BoardImport(layers: layers, board: board, fileNames: fileNames)
+  }
+
+  /// Whether a Gerber or Excellon file is complete but holds no coordinates at all. A truncated file,
+  /// or one with coordinates that cannot be read, is not empty: that must stop the import.
+  static func isEmpty(_ text: String, drill: Bool) -> Bool {
+    if drill {
+      let lines = text.split(whereSeparator: \.isNewline)
+        .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.hasPrefix(";") }
+      return lines.last == "M30" && !lines.contains { $0.contains("X") || $0.contains("Y") }
+    }
+    // Parameters sit between percent signs; every command ends with "*".
+    let parts = text.split(separator: "%", omittingEmptySubsequences: false)
+    guard parts.count % 2 == 1 else { return false }
+    let commands = stride(from: 0, to: parts.count, by: 2).flatMap { parts[$0].split(separator: "*") }
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .filter { !$0.isEmpty && !$0.hasPrefix("G04") }
+    return ["M02", "M2", "M00"].contains(commands.last)
+      && !commands.contains { $0.contains("X") || $0.contains("Y") }
   }
 
   /// Sort key: copper, outline, holes, then mask and silkscreen; stable within a role.

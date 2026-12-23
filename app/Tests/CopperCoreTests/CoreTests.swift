@@ -793,6 +793,273 @@ final class CoreTests: XCTestCase {
       to: scratch.appendingPathComponent("kicad-board-F_Cu.gbr"), atomically: true, encoding: .utf8)
     XCTAssertThrowsError(try BoardSetImporter.load([scratch]))
   }
+  func testEmptyKiCadFilesDoNotStopABoardImport() throws {
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    try copyKiCadFixture(to: scratch)
+    func write(_ text: String, _ name: String) throws {
+      try text.write(to: scratch.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+    // As KiCad 10 writes them for a single-sided board without unplated holes.
+    let copper =
+      "%TF.FileFunction,Copper,L2,Bot*%\n%FSLAX46Y46*%\nG04 Created by KiCad (X Y)*\n%MOMM*%\n%LPD*%\nG01*\nG04 APERTURE LIST*\nM02*\n"
+    let holes =
+      "M48\n; DRILL file\n; #@! TF.FileFunction,NonPlated,1,2,NPTH\nFMAT,2\nMETRIC\n%\nG90\nG05\nM30\n"
+    try write(copper, "kicad-board-B_Cu.gbr")
+    try write(holes, "kicad-board-NPTH.drl")
+    let set = try BoardSetImporter.load([scratch])
+    XCTAssertEqual(set.layers.map(\.name), ["F.Cu", "Edge.Cuts", "PTH", "F.Mask", "F.Silkscreen"])
+    XCTAssertEqual(set.board.copperSide, .top)
+    XCTAssertEqual(set.fileNames[set.layers[0].id], "kicad-board-F_Cu.gbr")
+    XCTAssertTrue(set.board.ignoredFiles.contains("kicad-board-B_Cu.gbr (empty)"))
+    XCTAssertTrue(set.board.ignoredFiles.contains("kicad-board-NPTH.drl (empty)"))
+    // Cut off before the end, or with coordinates that give no copper: still an error.
+    try write(copper.replacingOccurrences(of: "M02*\n", with: ""), "kicad-board-B_Cu.gbr")
+    XCTAssertThrowsError(try BoardSetImporter.load([scratch]))
+    try write(copper.replacingOccurrences(of: "M02*", with: "X0Y0D02*\nM02*"), "kicad-board-B_Cu.gbr")
+    XCTAssertThrowsError(try BoardSetImporter.load([scratch]))
+    try write(copper, "kicad-board-B_Cu.gbr")
+    try write(holes.replacingOccurrences(of: "M30\n", with: ""), "kicad-board-NPTH.drl")
+    XCTAssertThrowsError(try BoardSetImporter.load([scratch]))
+  }
+  func testBoardPreparationSharedByAppAndTool() throws {
+    var p = Project()
+    p.layers = [try board()]
+    p.adopt(BoardInfo(name: "sensor", thickness: 1.0))
+    XCTAssertEqual(p.title, "sensor")
+    XCTAssertTrue(p.fabrication == nil)
+    var ready = p.readyForPlanning()
+    XCTAssertEqual(ready.fabrication?.thickness, 1.0)
+    // A measured thickness stays; importing another board into a set-up project replaces it.
+    ready.fabrication?.thickness = 0.95
+    XCTAssertEqual(ready.readyForPlanning().fabrication?.thickness, 0.95)
+    ready.adopt(BoardInfo(name: "other", thickness: 0.8))
+    XCTAssertEqual(ready.title, "sensor")
+    XCTAssertEqual(ready.fabrication?.thickness, 0.8)
+    let machined = ready.machinedLayers
+    ready.fabrication?.placeArtwork(machined)
+    XCTAssertEqual(ready.fabrication!.origin, AirRecipe.apply(to: ready).fabrication!.origin)
+    XCTAssertEqual(ready.fabrication!.origin.x + p.layers[0].bounds.minX, 3, accuracy: 1e-9)
+  }
+  func testIsolationReportsIslandsTheCutterCannotSeparate() throws {
+    func square(_ x: Double) -> Contour { Bounds(minX: x, minY: 0, maxX: x + 1, maxY: 1).polygon }
+    // Gaps of 0.2, 0.25 and 1 mm.
+    let copper = Layer(
+      name: "F.Cu", kind: .copper, contours: [square(0), square(1.2), square(2.45), square(4.45)])
+    let joined = try [0.1, 0.2, 0.22, 0.3].map { try CAM.unseparatedIslands(copper, diameter: $0) }
+    XCTAssertEqual(joined, [0, 0, 1, 2])
+  }
+  // MARK: cupria-cli. `scripts/check-local.sh` builds it and names it in CUPRIA_CLI.
+  func cupria(_ arguments: [String]) throws -> (status: Int32, output: String, messages: String) {
+    guard let path = ProcessInfo.processInfo.environment["CUPRIA_CLI"] else {
+      throw XCTSkip("CUPRIA_CLI does not name a cupria-cli build; run scripts/check-local.sh.")
+    }
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    // Files rather than pipes: neither stream can fill up and block the tool.
+    let files = ["out", "err"].map { scratch.appendingPathComponent($0) }
+    for file in files { try Data().write(to: file) }
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.arguments = arguments
+    process.standardOutput = try FileHandle(forWritingTo: files[0])
+    process.standardError = try FileHandle(forWritingTo: files[1])
+    try process.run()
+    process.waitUntilExit()
+    return (
+      process.terminationStatus, try String(contentsOf: files[0], encoding: .utf8),
+      try String(contentsOf: files[1], encoding: .utf8)
+    )
+  }
+  func ledBadgeFolder() throws -> URL {
+    var directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    for _ in 0..<5 {
+      let candidate = directory.appendingPathComponent("examples/kicad-led-badge")
+      if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+      directory = directory.deletingLastPathComponent()
+    }
+    throw AssertionFailureMessage.missingFixture
+  }
+  func json(_ text: String) throws -> [String: Any] {
+    try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+  }
+  func testCommandLineInspect() throws {
+    let folder = try ledBadgeFolder().path
+    let text = try cupria(["inspect", folder])
+    XCTAssertEqual(text.status, 0)
+    XCTAssertTrue(text.output.contains("led-badge-F_Cu.gbr       Top copper"))
+    XCTAssertTrue(text.output.contains("Thickness: 1.60 mm"))
+    let result = try cupria(["inspect", folder, "--json"])
+    let report = try json(result.output)
+    XCTAssertEqual(result.messages, "")
+    XCTAssertEqual(report["thickness"] as? Double, 1.6)
+    let layers = try XCTUnwrap(report["layers"] as? [[String: Any]])
+    let roles = Dictionary(uniqueKeysWithValues: layers.map { ($0["file"] as! String, $0["role"] as! String) })
+    XCTAssertEqual(
+      roles,
+      [
+        "led-badge-F_Cu.gbr": "Top copper", "led-badge-Edge_Cuts.gbr": "Board outline",
+        "led-badge-F_Mask.gbr": "Top solder mask", "led-badge-PTH.drl": "Holes and slots",
+        "led-badge-NPTH.drl": "Holes and slots",
+      ])
+    XCTAssertEqual((report["holes"] as? [[String: Any]])?.count, 3)
+  }
+  func testCommandLinePlanReproducesAnExportedJob() throws {
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let board = try ledBadgeFolder()
+    // The app's route: import, Air setup, a measured thickness, plan, export.
+    let set = try BoardSetImporter.load([board])
+    var p = Project()
+    p.layers = set.layers
+    p.adopt(set.board)
+    p = AirRecipe.apply(to: p.readyForPlanning())
+    p.fabrication!.thickness = 1.55
+    let planned = try PCBPlanner.plan(p, options: PlanOptions()).project
+    let setup = planned.fabrication!
+    let steps = planned.jobSteps!
+    let exported = scratch.appendingPathComponent("app")
+    try JobExport.write(
+      try JobBuilder.build(project: planned, setup: setup, steps: steps), project: planned,
+      setup: setup, steps: steps, to: exported)
+    let again = scratch.appendingPathComponent("tool")
+    let result = try cupria([
+      "plan", board.path, "--setup", exported.appendingPathComponent("machine-and-tools.json").path,
+      "--out", again.path,
+    ])
+    XCTAssertEqual(result.status, 0)
+    for name in ["00_complete_job.nc", "SETUP.txt", "machine-and-tools.json"] {
+      let mine = try Data(contentsOf: again.appendingPathComponent(name))
+      let theirs = try Data(contentsOf: exported.appendingPathComponent(name))
+      XCTAssertTrue(mine == theirs)
+    }
+    let names = try [again, exported].map {
+      try FileManager.default.contentsOfDirectory(atPath: $0.path).sorted()
+    }
+    XCTAssertEqual(names[0], names[1])
+    // Verify: intact, then with an edited program, then without it.
+    let intact = try cupria(["verify", again.path])
+    XCTAssertEqual(intact.status, 0)
+    let program = again.appendingPathComponent("00_complete_job.nc")
+    try (try String(contentsOf: program, encoding: .utf8) + "(edited)\n").write(
+      to: program, atomically: true, encoding: .utf8)
+    let edited = try cupria(["verify", again.path, "--json"])
+    XCTAssertEqual(edited.status, 1)
+    let message = try json(edited.output)["error"] as? String
+    XCTAssertTrue(message?.contains("00_complete_job.nc") == true)
+    try FileManager.default.removeItem(at: program)
+    let missing = try cupria(["verify", again.path])
+    XCTAssertEqual(missing.status, 1)
+    XCTAssertTrue(missing.messages.contains("missing: 00_complete_job.nc"))
+  }
+  func testCommandLinePlanOptions() throws {
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let board = try ledBadgeFolder().path
+    let out = scratch.appendingPathComponent("job").path
+    let result = try cupria([
+      "plan", board, "--machine", "generic", "--holes", "mill", "--no-clearing", "--no-mask",
+      "--stock", "120x90", "--thickness", "1.5", "--out", out, "--json",
+    ])
+    XCTAssertEqual(result.status, 0)
+    let report = try json(result.output)
+    let steps = try XCTUnwrap(report["steps"] as? [[String: Any]])
+    XCTAssertEqual(
+      steps.map { $0["operation"] as? String },
+      ["isolation", "holeMilling", "holeMilling", "holeMilling", "cutout"])
+    // Generic has no tool changes: one file per step, placed on the stock.
+    XCTAssertEqual((report["files"] as? [String])?.count, 5)
+    XCTAssertEqual(report["stockWidth"] as? Double, 120)
+    XCTAssertEqual(report["thickness"] as? Double, 1.5)
+    XCTAssertTrue(((report["cuttingBounds"] as? [String: Any])?["minX"] as? Double ?? -1) > 0)
+    XCTAssertTrue((report["warnings"] as? [String])?.contains { $0.contains("1.60 mm thick") } == true)
+  }
+  func testCommandLineRefusals() throws {
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let board = try ledBadgeFolder()
+    let out = scratch.appendingPathComponent("job")
+    let plan = ["plan", board.path, "--machine", "carvera-air", "--out", out.path]
+    // Usage errors: 2, help on standard error, nothing on standard output.
+    for arguments in [
+      plan + ["--colour", "red"], plan + ["--setup", "x.json"], plan + ["--stock", "150"],
+      ["plan", board.path, "--out", out.path], ["mill"],
+    ] {
+      let result = try cupria(arguments)
+      XCTAssertEqual(result.status, 2)
+      XCTAssertEqual(result.output, "")
+      XCTAssertTrue(result.messages.contains("Usage: cupria-cli"))
+    }
+    let help = try cupria(["--help"])
+    XCTAssertEqual(help.status, 0)
+    // A blocking preflight issue: one program needs M6 tool changes, which this machine lacks.
+    let refused = try cupria([
+      "plan", board.path, "--machine", "generic", "--output-mode", "combined", "--out", out.path,
+      "--json",
+    ])
+    XCTAssertEqual(refused.status, 1)
+    let issues = try XCTUnwrap(try json(refused.output)["issues"] as? [[String: Any]])
+    XCTAssertTrue(issues.contains { ($0["message"] as? String)?.contains("no M6") == true })
+    // The top side must not be mirrored.
+    let mirroredTop = try cupria(plan + ["--flip"])
+    XCTAssertEqual(mirroredTop.status, 1)
+    // Two outlines.
+    let double = scratch.appendingPathComponent("double")
+    try FileManager.default.createDirectory(at: double, withIntermediateDirectories: false)
+    for name in try FileManager.default.contentsOfDirectory(atPath: board.path) {
+      let data = try Data(contentsOf: board.appendingPathComponent(name))
+      try data.write(to: double.appendingPathComponent(name))
+      if name.hasSuffix("Edge_Cuts.gbr") {
+        try data.write(to: double.appendingPathComponent("second-Edge_Cuts.gbr"))
+      }
+    }
+    let outlines = try cupria(["plan", double.path, "--machine", "carvera-air", "--out", out.path])
+    XCTAssertEqual(outlines.status, 1)
+    XCTAssertTrue(outlines.messages.contains("outline"))
+    XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+    // An existing folder is left alone.
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: false)
+    let existing = try cupria(plan)
+    XCTAssertEqual(existing.status, 1)
+    XCTAssertTrue(existing.messages.contains("never overwritten"))
+    let written = try FileManager.default.contentsOfDirectory(atPath: out.path)
+    XCTAssertEqual(written, [])
+    let noJob = try cupria(["verify", out.path])
+    XCTAssertEqual(noJob.status, 1)
+  }
+  func testCommandLineBottomSideIsMirroredOnlyWithFlip() throws {
+    let scratch = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let folder = scratch.appendingPathComponent("board")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    // Copper: a tall bar near the left edge of a 20 × 10 mm board, seen from above.
+    func gerber(_ function: String, _ body: String) -> String {
+      "%TF.FileFunction,\(function)*%\n%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,0.500*%\nD10*\n\(body)M02*\n"
+    }
+    try gerber("Copper,L2,Bot", "X020000Y020000D02*X020000Y080000D01*").write(
+      to: folder.appendingPathComponent("b-B_Cu.gbr"), atomically: true, encoding: .utf8)
+    try gerber(
+      "Profile,NP",
+      "X000000Y000000D02*X200000Y000000D01*X200000Y100000D01*X000000Y100000D01*X000000Y000000D01*"
+    ).write(to: folder.appendingPathComponent("b-Edge_Cuts.gbr"), atomically: true, encoding: .utf8)
+    func isolationCenter(_ flags: [String], _ name: String) throws -> (x: Double, messages: String) {
+      let out = scratch.appendingPathComponent(name)
+      let result = try cupria([
+        "plan", folder.path, "--machine", "generic", "--no-clearing", "--out", out.path,
+      ] + flags)
+      XCTAssertEqual(result.status, 0)
+      let code = try String(contentsOf: out.appendingPathComponent("01_T2.nc"), encoding: .utf8)
+      return (try GCodeParser.parse(code).bounds.center.x, result.messages)
+    }
+    let plain = try isolationCenter([], "plain")
+    let flipped = try isolationCenter(["--flip"], "flipped")
+    XCTAssertTrue(plain.messages.contains("MIRRORED"))
+    XCTAssertFalse(flipped.messages.contains("MIRRORED"))
+    // The board starts 3 mm from the stock corner and is 20 mm (plus the 0.5 mm line) wide.
+    XCTAssertTrue(plain.x < 8)
+    XCTAssertTrue(flipped.x > 18)
+    XCTAssertEqual(plain.x + flipped.x, 2 * 3 + 20.5, accuracy: 0.3)
+  }
   func testSingleFileImportIsUnchanged() throws {
     let url = try kicadFixtureFolder().appendingPathComponent("kicad-board-F_Cu.gbr")
     XCTAssertFalse(BoardSetImporter.isBoardSet([url]))

@@ -25,6 +25,8 @@ Out of scope: editing geometry, single-operation commands (isolation only, etc.)
 
 - `platform-support`: the command-line tool is part of what runs on Linux.
 
+- `board-set-import`: empty Gerber and drill files, which KiCad writes for single-sided boards, no longer stop the import.
+
 ## Impact
 
 - Code: new target `app/Sources/CupriaCLI/`, `app/Package.swift`; checks for the tool in `app/Checks/main.swift`.

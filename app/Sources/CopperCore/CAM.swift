@@ -23,6 +23,18 @@ public enum CAM {
       Layer(name: layer.name + " · Isolation", kind: .toolpath, contours: paths),
       diameter: settings.diameter)
   }
+  /// How many copper islands isolation cannot separate from a neighbour because the gap between them
+  /// is narrower than the cutter: no path fits, so they stay connected. 0 means all come apart.
+  public static func unseparatedIslands(_ layer: Layer, diameter: Double) throws -> Int {
+    guard layer.kind == .copper, diameter.isFinite, diameter > 0 else {
+      throw CAMError.invalid("Select a copper layer and a valid cutter diameter.")
+    }
+    func islands(_ contours: [Contour]) -> Int { contours.filter { $0.signedArea > 0 }.count }
+    let copper = try Geometry.boolean(layer.contours)
+    // 1 µm less, so that a gap of exactly the cutter width counts as cut.
+    let grown = try Geometry.offset(copper, by: max(diameter / 2 - 0.0005, 0.0001))
+    return max(0, islands(copper) - islands(try Geometry.boolean(grown)))
+  }
   public static func cutout(_ layer: Layer, settings: Machining, tabs: Bool) throws -> Layer {
     try settings.validate()
     let b = layer.bounds.expanded(settings.margin + settings.diameter / 2)

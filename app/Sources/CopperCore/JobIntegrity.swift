@@ -69,7 +69,11 @@ public enum JobIntegrity {
       guard !entry.name.contains("/"), !entry.name.contains("..") else {
         throw CAMError.invalid("Invalid manifest filename.")
       }
-      let data = try Data(contentsOf: directory.appendingPathComponent(entry.name))
+      let url = directory.appendingPathComponent(entry.name)
+      guard FileManager.default.fileExists(atPath: url.path) else {
+        throw CAMError.invalid("Job file is missing: \(entry.name)")
+      }
+      let data = try Data(contentsOf: url)
       guard data.count == entry.bytes, hash(data) == entry.sha256 else {
         throw CAMError.invalid("Job file changed or is incomplete: \(entry.name)")
       }

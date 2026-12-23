@@ -26,13 +26,28 @@ Three subcommands with typed enum flags (`--machine`, `--holes`, `--output-mode`
 *Alternative:* a hand-written parser to avoid a dependency. Rejected: more code, worse help output; the library is Apple's and permissively licensed.
 
 ### D3. Machine setup resolution
-Order: `--setup <file>` (decoded as `FabricationSetup`, as written by `JobExport` to `machine-and-tools.json`) wins; otherwise the profile from `--machine`, with `ToolLibrary.applyingMakeraPCB` for Makera profiles and `AirRecipe.apply` for `carvera-air`. Board thickness from the `.gbrjob` overrides the setup's thickness, as in the app.
+Order: `--setup <file>` (decoded as `FabricationSetup`, as written by `JobExport` to `machine-and-tools.json`) wins; otherwise the profile from `--machine`, with `ToolLibrary.applyingMakeraPCB` for Makera profiles and `AirRecipe.apply` for `carvera-air`. Giving both, or neither, is a usage error: silently ignoring one of them could run a job on the wrong machine profile.
+
+With a built-in profile the thickness comes from the `.gbrjob`. With `--setup` the file's thickness stays, because it may have been measured, and the planner warns when it differs from the board's. (An earlier draft let the `.gbrjob` win; that would break the byte-identical reproduction of an app export.) `--thickness` and `--stock` override either.
+
+The retract height is part of the project, not of `machine-and-tools.json`. For an Air setup the tool uses the Air recipe's 5 mm; a retract height changed in the app is not reproduced. The report prints the height used.
+
+Built-in profiles place the artwork 3 mm from the stock corner, as the app's button does; KiCad coordinates otherwise lie outside the stock. A setup file's offset is kept unless `--place` is given.
 
 ### D4. Output
 Human-readable text to standard output by default. With `--json`, one JSON document per run on standard output (inspect: layers and roles; plan: folder, steps, estimates, warnings; verify: result), messages on standard error. Exit codes: 0 success, 1 input/plan/preflight/verify failure, 2 usage error.
 
 ### D5. Where the code lives
 A new executable target `CupriaCLI` in `app/Sources/CupriaCLI/`, depending only on `CopperCore` and `ArgumentParser`, built on both platforms. Any logic the app's `Workspace.swift` does before export that the tool also needs (for example the board-thickness override) moves into `CopperCore` first, so the app and tool share it instead of copying it.
+
+### D6. Bottom copper
+Gerber files show the bottom as seen through the board. The planner does not mirror; in the app the user does that with "Flip all artwork". The tool has `--flip`, which calls the same `BoardLayout.flip`, and warns when bottom copper is planned without it. Flipping is not automatic, because some tools export files that are already mirrored. `--flip` with top copper is refused.
+
+### D7. Gaps narrower than the cutter
+Isolation offsets that merge leave two islands connected, and the engine did not report it. `CAM.unseparatedIslands` counts them by comparing the number of islands before and after growing the copper by the cutter radius. It is a warning, not an error: islands of one net may touch. The app does not show it yet.
+
+### D8. Empty files in a board set
+KiCad writes a `B_Cu` file for a single-sided board and an NPTH file when there are no such holes. The importer refused the whole board over them. Files that are complete but hold no coordinates are now listed as ignored; truncated or unreadable copper, outline and drill files still stop the import. This also changes the app.
 
 ## Risks / Trade-offs
 

@@ -25,7 +25,7 @@ Lets users import a board, plan a complete PCB job, export it and verify job fol
 - **THEN** nothing is written and the tool exits with status 1 and a message that existing output is never overwritten
 
 ### Requirement: Plan options on the command line
-`plan` SHALL accept the plan options as flags: copper side, clearing on or off, hole strategy (auto, drill, mill), number of tabs, and the output mode (combined, per stage, per step). Unset flags take the app's defaults.
+`plan` SHALL accept the plan options as flags: copper side, clearing on or off, hole strategy (auto, drill, mill), number of tabs, the solder-mask stage, stock size, stock thickness, and the output mode (combined, per stage, per step). Unset flags take the app's defaults.
 
 #### Scenario: Milled holes, no clearing
 - **WHEN** a user adds `--holes mill --no-clearing`
@@ -37,6 +37,28 @@ Lets users import a board, plan a complete PCB job, export it and verify job fol
 #### Scenario: Reproduce an app export
 - **WHEN** a user plans with the `machine-and-tools.json` from a job the app exported, with the same board and options
 - **THEN** the resulting program is byte-identical to the app's program
+
+#### Scenario: Setup file for another board
+- **WHEN** a user adds `--place`
+- **THEN** the board is placed 3 mm from the lower-left stock corner instead of at the file's offset
+
+### Requirement: Bottom side
+`plan` SHALL mirror the whole board when `--flip` is given for the bottom side, and warn when bottom copper is planned without it.
+
+#### Scenario: Bottom without flip
+- **WHEN** a user plans with `--side bottom` and no `--flip`
+- **THEN** the job is written and a warning says that the board comes out mirrored
+
+#### Scenario: Flip on the top side
+- **WHEN** a user gives `--flip` for a job that machines the top copper
+- **THEN** no folder is written and the tool exits with status 1
+
+### Requirement: Warn about gaps narrower than the cutter
+`plan` SHALL warn how many copper islands stay connected because the gap to a neighbour is narrower than the isolation cut.
+
+#### Scenario: Fine clearances
+- **WHEN** two copper islands are 0.2 mm apart and the isolation cut is 0.25 mm wide
+- **THEN** a warning says that one island stays connected and names the cutter
 
 ### Requirement: Preflight before writing
 `plan` SHALL run the job preflight and stop with exit status 1 when any blocking issue remains, listing every issue. Advisory issues are printed as warnings and do not stop the export.

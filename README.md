@@ -41,6 +41,35 @@ The app includes layer visibility/locking, undo/redo, drawing, grid snapping, me
 
 For the multi-tool flow, click **Make PCB** in the sidebar or press ⇧⌘P: **Board → Tools → Job → Export**, with **Checks** and **Artwork** as extras. Each step shows a ready / warning / blocked badge. On Export, choose one program with M6 tool changes (Carvera) or one file per step, and which steps to include. The workspace adds persistent machine/tool settings, ordered operations, geometric checks and a reproducible controller handoff. See [the ten-improvement plan](docs/IMPLEMENTATION-PLAN.md), [workflow review](docs/WORKFLOW-REVIEW.md) and [Makera setup](docs/MAKERA-WORKFLOW.md). The v0.5 preview adds the icon-led redesign, the Carvera single-program dialect, per-step time estimates and the LED badge example (issues #102–#131); see the [design analysis](docs/PCB-CAM-ANALYSE-NL.md).
 
+## Command-line tool
+
+`cupria-cli` goes from fabrication files to a verified job folder without the app, on macOS and Linux:
+
+```sh
+swift build -c release --package-path app --product cupria-cli
+alias cupria-cli="$PWD/app/.build/release/cupria-cli"
+
+cupria-cli inspect examples/kicad-led-badge
+cupria-cli plan examples/kicad-led-badge --machine carvera-air --out badge-job
+cupria-cli verify badge-job
+```
+
+The input is a folder, a zip or a list of Gerber and drill files, not a `.kicad_pcb`. With KiCad's own tool:
+
+```sh
+kicad-cli pcb export gerbers --layers F.Cu,B.Cu,F.Mask,B.Mask,Edge.Cuts -o fab/ board.kicad_pcb
+kicad-cli pcb export drill --excellon-separate-th -o fab/ board.kicad_pcb
+cupria-cli plan fab --machine carvera-air --stock 150x100 --thickness 1.55 --no-mask --out job
+```
+
+- `--machine` is `carvera-air`, `carvera`, `generic` or `linuxcnc`. The board is placed 3 mm from the lower-left stock corner.
+- `--side bottom --flip` machines the bottom copper. Without `--flip` the bottom comes out mirrored, because Gerber files show it as seen through the board; the tool warns about that.
+- `--no-mask` leaves out the solder-mask stage, `--no-clearing` the copper clearing. `--holes drill|mill`, `--tabs` and `--output-mode combined|per-stage|per-step` work as in the app.
+- The built-in tools have a 0.8 mm cutter as the smallest for holes; smaller holes are refused, never skipped. To add your own cutters, copy `machine-and-tools.json` from any job folder, edit it (each tool needs its own `id` and `number`) and use `--setup my-tools.json --place` instead of `--machine`. Without `--place` the board offset in the file is used.
+- `--json` prints one JSON document for scripts. Exit status: 0 success, 1 a problem with the files or the job, 2 invalid usage.
+
+Read the warnings. "Copper islands stay CONNECTED" means that gaps in the design are narrower than the engraving cut (0.25 mm with the default V-bit), which leaves shorts. As with jobs from the app, inspect `SETUP.txt` and the toolpaths in the controller before running; no job has been physically machined yet.
+
 ## Evidence and limits
 
 - 24 baseline operations exercised through the native GUI on representative fixtures. The new Fabrication screens compile, but GUI acceptance is pending: the native automation connection currently fails before interaction.
@@ -71,7 +100,7 @@ The local script regenerates the runner, runs core checks, builds the native app
 
 ### On Linux
 
-The engine, the check runner and the XCTest suite also build and run on Linux (tested on Fedora 44 with Swift 6.3 and in the `swift:6.2` Docker image); the desktop app remains macOS-only. Install the Swift 6 toolchain (for example with [swiftly](https://www.swift.org/install/linux/)) and `zip`, `unzip` and `poppler-utils` (PDF artwork import), then run the same script:
+The engine, the [command-line tool](#command-line-tool), the check runner and the XCTest suite also build and run on Linux (tested on Fedora 44 with Swift 6.3 and in the `swift:6.2` Docker image); the desktop app remains macOS-only. Install the Swift 6 toolchain (for example with [swiftly](https://www.swift.org/install/linux/)) and `zip`, `unzip` and `poppler-utils` (PDF artwork import), then run the same script:
 
 ```sh
 ./scripts/check-local.sh
