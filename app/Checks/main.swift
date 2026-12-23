@@ -4576,6 +4576,16 @@ final class CoreTests {
     // The README is the only file in the folder that is no board file.
     XCTAssertEqual(fromFolder.board.ignoredFiles.filter { $0 != "README.md" }, board.ignoredFiles)
   }
+  func testManifestOfAnOlderMacJobStillMatches() throws {
+    // SHA-256 of "abc", from the standard (FIPS 180-4).
+    XCTAssertEqual(
+      JobIntegrity.hash(Data("abc".utf8)),
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    // This job was written on macOS with CryptoKit, before the engine moved to swift-crypto.
+    let example = try ledBadgeFolder().deletingLastPathComponent()
+      .appendingPathComponent("carvera-air-sensor")
+    try JobIntegrity.verify(example)
+  }
   func testAirSensorFixtureEndToEnd() throws {
     var directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     var fixture: URL?
@@ -5078,6 +5088,7 @@ let tests:[(String,() throws->Void)] = [
 ("testExampleMaskOpensThePadsAndNotThePour", { try suite.testExampleMaskOpensThePadsAndNotThePour() }),
 ("testExampleBoardPlansBothStagesWithTheMaskLayer", { try suite.testExampleBoardPlansBothStagesWithTheMaskLayer() }),
 ("testCommittedKiCadExampleIsCurrentAndImportsLikeTheBuiltInOne", { try suite.testCommittedKiCadExampleIsCurrentAndImportsLikeTheBuiltInOne() }),
+("testManifestOfAnOlderMacJobStillMatches", { try suite.testManifestOfAnOlderMacJobStillMatches() }),
 ("testAirSensorFixtureEndToEnd", { try suite.testAirSensorFixtureEndToEnd() }),
 ("testAirPlacementIgnoresSilkscreenAndExplicitAuxiliaryGeometry", { try suite.testAirPlacementIgnoresSilkscreenAndExplicitAuxiliaryGeometry() }),
 ("testAirCannotAccidentallyBecomeAnATCProfile", { try suite.testAirCannotAccidentallyBecomeAnATCProfile() }),

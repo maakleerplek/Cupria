@@ -8,16 +8,18 @@
 
 ## Download and build
 
-[Download the Apple Silicon preview](https://github.com/Tom-Michiels/Cupria/releases/tag/v0.5.0-preview). Requires macOS 14 or newer. Unzip and open **Cupria.app**. The build is locally ad-hoc signed, not notarized. Docker, Python and Qt are not required to run the app.
+There is no ready-made download yet. Get the source with `git clone https://github.com/maakleerplek/Cupria.git` and run the script for your system; see [Install](#install).
 
-Build on macOS with Swift 6 and Apple Command Line Tools or Xcode:
+The Mac app requires macOS 14 or newer. It is ad-hoc signed on your own computer, not notarized. Docker, Python and Qt are not required to run it.
+
+To build only the Mac app, without installing it, use macOS with Swift 6 and Apple Command Line Tools or Xcode:
 
 ```sh
 cd app
 ./build-app.sh
 ```
 
-The script produces `Cupria.app` and a distribution ZIP in the repository root. The supplied release is ARM64. Intel builds have not been tested.
+The script produces `Cupria.app` and a distribution ZIP in the repository root. It is built for the processor of your Mac; Intel builds have not been tested.
 
 ## Carvera Air
 
