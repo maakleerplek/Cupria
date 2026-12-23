@@ -11,7 +11,7 @@
 
 - [x] 2.1 Declare the `Cupria` product and target only `#if os(macOS)` in `app/Package.swift`
 - [x] 2.2 Add the `apple/swift-crypto` dependency, pinned to an exact version
-- [ ] 2.3 Confirm `swift build` on macOS still builds every target and `app/build-app.sh` still produces a signed app
+- [x] 2.3 Confirm `swift build` on macOS still builds every target and `app/build-app.sh` still produces a signed app
 - [x] 2.4 Import `FoundationXML` conditionally in `Interchange.swift`, where the SVG importer uses `XMLParser` (found by the spike)
 
 ## 3. Hashing (0.5 day)
@@ -23,7 +23,7 @@
 
 - [x] 4.1 Replace the `ditto -x -k` call in `BoardSet.swift` with `unzip -q … -x '__MACOSX/*' -d …`, finding `unzip` in `/usr/bin` or `/bin`
 - [x] 4.2 Build the test zip in `Checks/main.swift` and `CoreTests.swift` with `zip -r` instead of `ditto -c -k`
-- [ ] 4.3 Keep the existing checks for size limits, `__MACOSX` entries and paths escaping the folder passing on both platforms
+- [x] 4.3 Keep the existing checks for size limits, `__MACOSX` entries and paths escaping the folder passing on both platforms
 
 ## 5. Artwork (4 days)
 
@@ -51,12 +51,12 @@
 
 - [x] 7.1 Make `scripts/check-local.sh` branch on `uname -s`: on Linux, run the checks and `swift test`, and skip `xcode-select` and the app build with a message
 - [x] 7.2 Add `scripts/parity-check.sh` that generates the example jobs, prints SHA-256 sums of the programs and `SETUP.txt`, and writes the JSON files with UUIDs replaced by ordered placeholders
-- [ ] 7.3 Compare the parity output of macOS and Linux; fix any differences (JSON encoder options, float formatting) until they match, PDF import excepted
+- [x] 7.3 Compare the parity output of macOS and Linux; fix any differences (JSON encoder options, float formatting) until they match, PDF import excepted
 - [x] 7.4 Update `README.md` (Tests, Repository layout) with the Linux build and check instructions
 
 ## 8. Verification on both systems (1 day; macOS steps need a Mac)
 
 - [ ] 8.1 macOS: `scripts/check-local.sh` passes, `app/build-app.sh` builds, the app opens the LED badge example and exports a job
 - [x] 8.2 Linux (Fedora native and the `swift:6` container): `scripts/check-local.sh` passes
-- [ ] 8.3 The `scripts/parity-check.sh` outputs from macOS and Linux are identical
-- [ ] 8.4 Paste both check reports and the parity comparison into the pull request, and note that QR geometry changes once on macOS (new encoder, same encoded text)
+- [x] 8.3 The `scripts/parity-check.sh` outputs from macOS and Linux are identical
+- [x] 8.4 Paste both check reports and the parity comparison into the pull request, and note that QR geometry changes once on macOS (new encoder, same encoded text)

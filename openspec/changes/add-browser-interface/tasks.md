@@ -26,7 +26,7 @@
 - [x] 5.1 `serve --app`: reuse, other port, stop with the last page; with a check
 - [x] 5.2 `scripts/install-linux.sh`, tested on Fedora with KDE
 - [x] 5.3 `scripts/install-macos.sh`
-- [ ] 5.4 macOS: run the script, start the app, uninstall
+- [x] 5.4 macOS: run the script, start the app, uninstall
 
 ## 6. Documentation
 - [x] 6.1 README section

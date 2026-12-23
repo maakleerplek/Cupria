@@ -37,4 +37,4 @@
 
 - [ ] 6.1 macOS: `scripts/check-local.sh` passes and the app is unaffected
 - [x] 6.2 Linux (Fedora and the `swift:6` container): `scripts/check-local.sh` passes and `cupria-cli plan` produces the example job
-- [ ] 6.3 The programs and `SETUP.txt` from the same `plan` run on macOS and Linux are byte-identical
+- [x] 6.3 The programs and `SETUP.txt` from the same `plan` run on macOS and Linux are byte-identical
