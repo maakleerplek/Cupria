@@ -29,7 +29,6 @@ Swift is not installed on the analysis machine, so nothing here has been compile
 **Non-Goals:**
 - A Linux GUI, a CLI tool, Linux packaging, Windows.
 - Rewriting working macOS code where no portability gain exists.
-- Hosted CI.
 
 ## Decisions
 
@@ -79,5 +78,5 @@ Use the official `swift:6` Docker image (Ubuntu) and the native Fedora toolchain
 - [JSON formatting differs across Foundation implementations] → D10 parity check; normalise encoder options if needed.
 - [QR geometry changes on macOS once] → Accept it; document it in the changelog; the same text still scans.
 - [New dependencies need the owner's agreement] → Raise in the pull request; both are permissive and small.
-- [No hosted CI] → The merge rule in `platform-support` requires a pasted check report from each platform in the PR.
+- [Not every developer has both systems] → GitHub Actions runs the local scripts on macOS and Linux for each pull request. It was first left out, because the original repository has Actions disabled; the repository in the `maakleerplek` organization is public, where the standard runners are free.
 - [Serial hardware is untested on both systems] → Pseudo-terminal tests cover the code path; hardware testing stays open, as on macOS today.

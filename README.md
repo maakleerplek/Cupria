@@ -118,9 +118,13 @@ Missing or incomplete: aperture blocks and macro strokes, advanced SVG/DXF, full
 ./scripts/render-gui-snapshots.sh /tmp/cupria-gui
 ```
 
-The standalone runner executes the same test functions using a small assertion adapter; this host has Command Line Tools, without XCTest. All new validation runs locally. GitHub Actions is disabled at repository level at the owner’s request; no hosted CI is used. Core/build checks do not establish GUI or hardware coverage.
+The standalone runner executes the same test functions using a small assertion adapter; Command Line Tools come without XCTest. Core/build checks do not establish GUI or hardware coverage.
 
-The local script regenerates the runner, runs core checks, builds the native app, and runs XCTest too when full Xcode is selected. It stops on failure. Packaging is a separate local command: `./app/build-app.sh`. There are no GitHub workflow files in this branch; keep repository Actions disabled when merging older PR branches.
+The local script regenerates the runner, runs core checks, builds the native app, and runs XCTest too when full Xcode is selected. It stops on failure. Packaging is a separate local command: `./app/build-app.sh`.
+
+### On GitHub
+
+[`.github/workflows/checks.yml`](.github/workflows/checks.yml) runs the same scripts on macOS and Linux for every pull request, for `main` and on request. It also installs and starts the Mac app, and checks that both systems generate identical job files. It does not click through the app or test a machine.
 
 ### On Linux
 

@@ -39,5 +39,5 @@ None.
 
 - Code: `app/Package.swift`, `app/Sources/CopperCore/{Artwork,JobIntegrity,ControllerMonitor,CarveraProtocol,BoardSet,Interchange}.swift`, `app/generate-checks.py`, a new C target for the image decoder, `app/Checks/main.swift`, `app/Tests/CopperCoreTests/CoreTests.swift`, `scripts/check-local.sh`.
 - Dependencies: adds `swift-crypto` (Apache 2.0) as a package dependency and vendors a public-domain image decoder. Both need the repository owner's agreement.
-- Systems: Linux needs the Swift 6 toolchain and `unzip`; PDF import also needs `pdftoppm` (poppler-utils). No hosted CI is added; GitHub Actions stays disabled.
+- Systems: Linux needs the Swift 6 toolchain and `unzip`; PDF import also needs `pdftoppm` (poppler-utils). GitHub Actions runs the checks on both systems (`.github/workflows/checks.yml`).
 - The QR code and film PDF output may change in bytes (not in geometry) on macOS too, because both platforms move to the new code.

@@ -20,10 +20,19 @@ For the same inputs, the engine SHALL produce byte-identical G-code programs and
 - **WHEN** the Carvera Air sensor example job is generated on macOS and on Linux
 - **THEN** `00_complete_job.nc` and `SETUP.txt` are identical byte for byte on both, and `job-steps.json` matches once step, layer and tool identifiers are ignored
 
+## RENAMED Requirements
+
+- FROM: `### Requirement: Local-only validation`
+- TO: `### Requirement: Validation on both systems`
+
 ## MODIFIED Requirements
 
-### Requirement: Local-only validation
-All tests and builds SHALL run on the developer's machine. Hosted CI is not used; GitHub Actions stays disabled at repository level. A change touching the engine SHALL be validated on both macOS and Linux before it is merged.
+### Requirement: Validation on both systems
+Every test and build SHALL be runnable on the developer's machine with the scripts in the repository. GitHub Actions SHALL run those same scripts on macOS and Linux for each pull request. A change touching the engine SHALL be validated on both macOS and Linux before it is merged.
+
+#### Scenario: Pull request
+- **WHEN** a pull request is opened or updated
+- **THEN** the checks run on macOS and on Linux, and the generated job files of both systems are compared
 
 #### Scenario: Local check run
 - **WHEN** a developer runs `scripts/check-local.sh`
