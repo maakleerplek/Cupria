@@ -1,4 +1,8 @@
 import Foundation
+#if canImport(FoundationXML)
+// On Linux, XMLParser lives in FoundationXML; on Apple platforms it is part of Foundation.
+import FoundationXML
+#endif
 
 public enum DXFParser {
   public static func parse(_ text: String, name: String = "Drawing") throws -> Layer {

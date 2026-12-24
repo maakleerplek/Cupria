@@ -8,16 +8,18 @@
 
 ## Download and build
 
-[Download the Apple Silicon preview](https://github.com/Tom-Michiels/Cupria/releases/tag/v0.5.0-preview). Requires macOS 14 or newer. Unzip and open **Cupria.app**. The build is locally ad-hoc signed, not notarized. Docker, Python and Qt are not required to run the app.
+There is no ready-made download yet. Get the source with `git clone https://github.com/maakleerplek/Cupria.git` and run the script for your system; see [Install](#install).
 
-Build on macOS with Swift 6 and Apple Command Line Tools or Xcode:
+The Mac app requires macOS 14 or newer. It is ad-hoc signed on your own computer, not notarized. Docker, Python and Qt are not required to run it.
+
+To build only the Mac app, without installing it, use macOS with Swift 6 and Apple Command Line Tools or Xcode:
 
 ```sh
 cd app
 ./build-app.sh
 ```
 
-The script produces `Cupria.app` and a distribution ZIP in the repository root. The supplied release is ARM64. Intel builds have not been tested.
+The script produces `Cupria.app` and a distribution ZIP in the repository root. It is built for the processor of your Mac; Intel builds have not been tested.
 
 ## Carvera Air
 
@@ -40,6 +42,59 @@ Open **Fabrication → Start with Carvera Air PCB setup**, verify PCB roles and 
 The app includes layer visibility/locking, undo/redo, drawing, grid snapping, measurement, isolation, rectangular cutout with tabs, pocketing, copper clearing, hole milling, panelization, booleans, transforms and basic interchange exports. See [usage instructions](app/LEESMIJ.txt) and the [feature matrix](audit/features-user-stories.csv).
 
 For the multi-tool flow, click **Make PCB** in the sidebar or press ⇧⌘P: **Board → Tools → Job → Export**, with **Checks** and **Artwork** as extras. Each step shows a ready / warning / blocked badge. On Export, choose one program with M6 tool changes (Carvera) or one file per step, and which steps to include. The workspace adds persistent machine/tool settings, ordered operations, geometric checks and a reproducible controller handoff. See [the ten-improvement plan](docs/IMPLEMENTATION-PLAN.md), [workflow review](docs/WORKFLOW-REVIEW.md) and [Makera setup](docs/MAKERA-WORKFLOW.md). The v0.5 preview adds the icon-led redesign, the Carvera single-program dialect, per-step time estimates and the LED badge example (issues #102–#131); see the [design analysis](docs/PCB-CAM-ANALYSE-NL.md).
+
+## Install
+
+**Linux:** `./scripts/install-linux.sh` builds Cupria and adds it to your applications menu. It opens in your default browser and stops when you close its last page. It needs the Swift 6 toolchain to build, but not to run, plus `zip` and `unzip`.
+
+**macOS:** `./scripts/install-macos.sh` builds the native app, puts it in `~/Applications` and adds the `cupria-cli` command. It needs macOS 14 and Apple's Command Line Tools.
+
+Both install for the current user without root. Run the script again to update, or with `--uninstall` to remove Cupria.
+
+## In the browser (Linux and macOS)
+
+```sh
+swift build -c release --package-path app --product cupria-cli
+app/.build/release/cupria-cli serve            # or: serve fab/ to open a board at once
+```
+
+This opens Cupria at `http://127.0.0.1:29063/`. Drop the Gerber and drill files of a board on the page (or their folder, or a zip), enter the measured stock, and plan the job. Then check it:
+
+- **Toolpaths** shows every step in its own colour; **Result** shows the copper that will be left, with cuts at the cutter's real width.
+- The slider and **Play** replay the program, with the cutter's position and depth.
+- Places where a gap is too narrow for the cutter are red. These stay connected on the milled board.
+- **Export** gives the job folder as a zip, or a single program. After a changed setting the job must be planned again first.
+
+The drawing is read from the exported G-code, and the job is the same as that of `cupria-cli plan`. Everything runs on your own computer: the server accepts no connections from the network and refuses requests from other websites. It does not replace the macOS app: there is no geometry editing, 3D machine view or controller window.
+
+## Command-line tool
+
+`cupria-cli` goes from fabrication files to a verified job folder without the app, on macOS and Linux:
+
+```sh
+swift build -c release --package-path app --product cupria-cli
+alias cupria-cli="$PWD/app/.build/release/cupria-cli"
+
+cupria-cli inspect examples/kicad-led-badge
+cupria-cli plan examples/kicad-led-badge --machine carvera-air --out badge-job
+cupria-cli verify badge-job
+```
+
+The input is a folder, a zip or a list of Gerber and drill files, not a `.kicad_pcb`. With KiCad's own tool:
+
+```sh
+kicad-cli pcb export gerbers --layers F.Cu,B.Cu,F.Mask,B.Mask,Edge.Cuts -o fab/ board.kicad_pcb
+kicad-cli pcb export drill --excellon-separate-th -o fab/ board.kicad_pcb
+cupria-cli plan fab --machine carvera-air --stock 150x100 --thickness 1.55 --no-mask --out job
+```
+
+- `--machine` is `carvera-air`, `carvera`, `generic` or `linuxcnc`. The board is placed 3 mm from the lower-left stock corner.
+- `--side bottom --flip` machines the bottom copper. Without `--flip` the bottom comes out mirrored, because Gerber files show it as seen through the board; the tool warns about that.
+- `--no-mask` leaves out the solder-mask stage, `--no-clearing` the copper clearing. `--holes drill|mill`, `--tabs` and `--output-mode combined|per-stage|per-step` work as in the app.
+- The built-in tools have a 0.8 mm cutter as the smallest for holes; smaller holes are refused, never skipped. To add your own cutters, copy `machine-and-tools.json` from any job folder, edit it (each tool needs its own `id` and `number`) and use `--setup my-tools.json --place` instead of `--machine`. Without `--place` the board offset in the file is used.
+- `--json` prints one JSON document for scripts. Exit status: 0 success, 1 a problem with the files or the job, 2 invalid usage.
+
+Read the warnings. "Copper islands stay CONNECTED" means that gaps in the design are narrower than the engraving cut (0.25 mm with the default V-bit), which leaves shorts. As with jobs from the app, inspect `SETUP.txt` and the toolpaths in the controller before running; no job has been physically machined yet.
 
 ## Evidence and limits
 
@@ -65,9 +120,25 @@ Missing or incomplete: aperture blocks and macro strokes, advanced SVG/DXF, full
 ./scripts/render-gui-snapshots.sh /tmp/cupria-gui
 ```
 
-The standalone runner executes the same test functions using a small assertion adapter; this host has Command Line Tools, without XCTest. All new validation runs locally. GitHub Actions is disabled at repository level at the owner’s request; no hosted CI is used. Core/build checks do not establish GUI or hardware coverage.
+The standalone runner executes the same test functions using a small assertion adapter; Command Line Tools come without XCTest. Core/build checks do not establish GUI or hardware coverage.
 
-The local script regenerates the runner, runs core checks, builds the native app, and runs XCTest too when full Xcode is selected. It stops on failure. Packaging is a separate local command: `./app/build-app.sh`. There are no GitHub workflow files in this branch; keep repository Actions disabled when merging older PR branches.
+The local script regenerates the runner, runs core checks, builds the native app, and runs XCTest too when full Xcode is selected. It stops on failure. Packaging is a separate local command: `./app/build-app.sh`.
+
+### On GitHub
+
+[`.github/workflows/checks.yml`](.github/workflows/checks.yml) runs the same scripts on macOS and Linux for every pull request, for `main` and on request. It also installs and starts the Mac app, and checks that both systems generate identical job files. It does not click through the app or test a machine.
+
+### On Linux
+
+The engine, the [command-line tool](#command-line-tool), the check runner and the XCTest suite also build and run on Linux (tested on Fedora 44 with Swift 6.3 and in the `swift:6.2` Docker image); the desktop app remains macOS-only, but the [browser interface](#in-the-browser-linux-and-macos) works on both. Install the Swift 6 toolchain (for example with [swiftly](https://www.swift.org/install/linux/)) and `zip`, `unzip` and `poppler-utils` (PDF artwork import), then run the same script:
+
+```sh
+./scripts/check-local.sh
+```
+
+On Linux it runs the standalone checks and `swift test`, and skips the app build. The QR scan check needs Apple's Vision framework and reports as skipped. USB serial devices are `/dev/ttyUSB*` or `/dev/ttyACM*`; your user needs to be in the `dialout` group.
+
+To compare engine output between macOS and Linux, run `./scripts/parity-check.sh` on both and diff the two outputs. It hashes the generated example job and KiCad files, with random UUIDs normalised in JSON files.
 
 For reference output, create a directory and set `COPPERCAM_REFERENCE_DIR` when running CopperChecks. This legacy environment variable and internal `CopperCore` module name remain stable.
 
@@ -79,12 +150,15 @@ Reference commit: `d0a86cf4f1ac41a206b20f316d4a29f28a93bbff` in `mekatrol/flatca
 
 Polygon operations use **Clipper2 by Angus Johnson and contributors**, pinned to `f9c5eb6e14a59f6f5d65fbfb3564519a561cf4fd`.
 
-See [CREDITS.md](CREDITS.md), [MIT license](LICENSE), [FlatCAM's original MIT notice](licenses/FLATCAM-LICENSE.txt) and [Clipper2's Boost license](licenses/CLIPPER2-LICENSE.txt). These notices are also bundled in the application. Credits are available in **About Cupria**.
+QR codes are encoded with Project Nayuki's QR Code generator (MIT) and raster artwork is decoded with stb_image (public domain or MIT).
+
+See [CREDITS.md](CREDITS.md), [MIT license](LICENSE), [FlatCAM's original MIT notice](licenses/FLATCAM-LICENSE.txt), [Clipper2's Boost license](licenses/CLIPPER2-LICENSE.txt), [the QR Code generator's MIT notice](licenses/QRCODEGEN-LICENSE.txt) and [stb_image's license](licenses/STB-IMAGE-LICENSE.txt). These notices are also bundled in the application. Credits are available in **About Cupria**.
 
 ## Repository layout
 
 - `app/` — native package, icon, build script, core checks and GUI fixtures.
 - `audit/` — report, feature inventory, screenshots, test results and reference outputs.
-- `scripts/` — static audit/report generators and native icon source.
+- `scripts/` — local checks (`check-local.sh`, `parity-check.sh`), static audit/report generators and native icon source.
 - `Dockerfile`, `start.sh`, `LEESMIJ.txt` — repeat the Linux GUI reference setup.
 - `licenses/` — original third-party license notices.
+- `openspec/` — specifications of current behaviour and planned changes (OpenSpec).

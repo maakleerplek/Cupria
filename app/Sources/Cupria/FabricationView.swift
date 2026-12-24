@@ -374,8 +374,7 @@ struct FabricationView: View {
         }.padding(10)
       }
       Button("Place artwork with 3 mm edge margin", systemImage: "rectangle.inset.topleft.filled") {
-        let b = Geometry.bounds(artworkLayers.flatMap(\.displayContours))
-        changeSetup { $0.origin = Point(3 - b.minX, 3 - b.minY) }
+        changeSetup { $0.placeArtwork(artworkLayers) }
       }
       DisclosureGroup("Machine limits and tool changes") {
         VStack(alignment: .leading) {

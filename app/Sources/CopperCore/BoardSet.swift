@@ -394,14 +394,17 @@ public struct BoardSummary: Sendable {
 public struct BoardImport: Sendable {
   public var layers: [Layer]
   public var board: BoardInfo
-  public init(layers: [Layer], board: BoardInfo) {
+  /// The file each layer came from, by layer ID; layers are named after their role ("F.Cu").
+  public var fileNames: [UUID: String]
+  public init(layers: [Layer], board: BoardInfo, fileNames: [UUID: String] = [:]) {
     self.layers = layers
     self.board = board
+    self.fileNames = fileNames
   }
 }
 
 /// Imports a whole board: a folder, a fab-output `.zip` or several files, classified with
-/// `BoardSetClassifier`. Nothing in a zip is ever executed; it is unpacked with `ditto` into a
+/// `BoardSetClassifier`. Nothing in a zip is ever executed; it is unpacked with `unzip` into a
 /// temporary folder that is removed afterwards.
 public enum BoardSetImporter {
   static let maxFiles = 500
@@ -485,12 +488,19 @@ public enum BoardSetImporter {
     let analysis = BoardSetClassifier.analyse(files)
     var ignored = analysis.ignored + skipped
     var results: [(rank: Int, layer: Layer)] = []
+    var fileNames: [UUID: String] = [:]
     for item in analysis.items {
+      // KiCad writes a B.Cu for a single-sided board and an NPTH file without holes.
+      guard !isEmpty(files[item.index].text, drill: item.isDrill) else {
+        ignored.append("\(item.name) (empty)")
+        continue
+      }
       do {
         var layer = try Importer.parse(files[item.index].text, fileName: files[item.index].name)
         layer.name = item.label
         if item.isDrill { layer.plated = item.plated ?? layer.plated }
         if PCBRole.inferred(for: layer) != item.role { layer.pcbRole = item.role }
+        fileNames[layer.id] = files[item.index].name
         results.append((rank(item.role, plated: item.plated, index: item.index), layer))
       } catch {
         // Copper, outline and drills are what gets machined: a failure there stops the import.
@@ -501,11 +511,17 @@ public enum BoardSetImporter {
       }
     }
     guard !results.isEmpty else {
-      throw CAMError.invalid("No Gerber or Excellon files found in the selection.")
+      throw CAMError.invalid(
+        ignored.contains { $0.hasSuffix("(empty)") }
+          ? "The board files hold no artwork; every Gerber and drill file is empty."
+          : "No Gerber or Excellon files found in the selection.")
     }
     let layers = results.sorted { $0.rank < $1.rank }.map(\.layer)
     var board = analysis.board
     board.ignoredFiles = ignored
+    // The side was read from the file list; an empty copper file does not count.
+    let copper = Set(layers.map { PCBRole.inferred(for: $0) }).intersection([.topCopper, .bottomCopper])
+    if copper.count == 1 { board.copperSide = copper.first == .topCopper ? .top : .bottom }
     if analysis.detectedName == nil { board.name = sourceName ?? board.name }
     if board.size == nil,
       let outline = layers.first(where: { PCBRole.inferred(for: $0) == .outline })?.bounds,
@@ -513,7 +529,25 @@ public enum BoardSetImporter {
     {
       board.size = Point((outline.width * 100).rounded() / 100, (outline.height * 100).rounded() / 100)
     }
-    return BoardImport(layers: layers, board: board)
+    return BoardImport(layers: layers, board: board, fileNames: fileNames)
+  }
+
+  /// Whether a Gerber or Excellon file is complete but holds no coordinates at all. A truncated file,
+  /// or one with coordinates that cannot be read, is not empty: that must stop the import.
+  static func isEmpty(_ text: String, drill: Bool) -> Bool {
+    if drill {
+      let lines = text.split(whereSeparator: \.isNewline)
+        .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.hasPrefix(";") }
+      return lines.last == "M30" && !lines.contains { $0.contains("X") || $0.contains("Y") }
+    }
+    // Parameters sit between percent signs; every command ends with "*".
+    let parts = text.split(separator: "%", omittingEmptySubsequences: false)
+    guard parts.count % 2 == 1 else { return false }
+    let commands = stride(from: 0, to: parts.count, by: 2).flatMap { parts[$0].split(separator: "*") }
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .filter { !$0.isEmpty && !$0.hasPrefix("G04") }
+    return ["M02", "M2", "M00"].contains(commands.last)
+      && !commands.contains { $0.contains("X") || $0.contains("Y") }
   }
 
   /// Sort key: copper, outline, holes, then mask and silkscreen; stable within a role.
@@ -553,6 +587,11 @@ public enum BoardSetImporter {
     return found.sorted { $0.path < $1.path }
   }
 
+  /// Info-ZIP `unzip` is in /usr/bin on macOS and most Linux systems, in /bin on some others.
+  private static let unzip = ["/usr/bin/unzip", "/bin/unzip"].first {
+    FileManager.default.isExecutableFile(atPath: $0)
+  } ?? "/usr/bin/unzip"
+
   private static func run(_ tool: String, _ arguments: [String]) throws -> String {
     guard FileManager.default.isExecutableFile(atPath: tool) else {
       throw CAMError.invalid("\(tool) is not available.")
@@ -561,6 +600,7 @@ public enum BoardSetImporter {
     process.executableURL = URL(fileURLWithPath: tool)
     process.arguments = arguments
     let output = Pipe()
+    process.standardInput = FileHandle.nullDevice
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
     try process.run()
@@ -578,7 +618,7 @@ public enum BoardSetImporter {
     let fm = FileManager.default
     let size = (try? zip.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     guard size <= maxZipBytes else { throw CAMError.invalid("\(zip.lastPathComponent) is larger than 300 MB.") }
-    let entries = try run("/usr/bin/unzip", ["-Z1", zip.path]).split(separator: "\n").map(String.init)
+    let entries = try run(unzip, ["-Z1", zip.path]).split(separator: "\n").map(String.init)
     guard entries.count <= 5000 else { throw CAMError.invalid("\(zip.lastPathComponent) holds too many files.") }
     for entry in entries
     where entry.hasPrefix("/") || entry.hasPrefix("~") || entry.split(separator: "/").contains("..")
@@ -586,7 +626,7 @@ public enum BoardSetImporter {
     {
       throw CAMError.invalid("\(zip.lastPathComponent) holds a file outside its folder: \(entry)")
     }
-    let summary = try run("/usr/bin/unzip", ["-Z", "-t", zip.path])
+    let summary = try run(unzip, ["-Z", "-t", zip.path])
     if let total = summary.captures("([0-9]+) bytes uncompressed").first.flatMap({ Double($0[1]) }),
       total > Double(maxUnpackedBytes)
     {
@@ -595,7 +635,8 @@ public enum BoardSetImporter {
     let folder = fm.temporaryDirectory.appendingPathComponent("cupria-board-\(UUID().uuidString)")
     try fm.createDirectory(at: folder, withIntermediateDirectories: true)
     do {
-      _ = try run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path])
+      // -o: never prompt; macOS resource-fork entries under __MACOSX are left out.
+      _ = try run(unzip, ["-q", "-o", zip.path, "-x", "__MACOSX/*", "-d", folder.path])
       let root = folder.resolvingSymlinksInPath().path
       if let walker = fm.enumerator(at: folder, includingPropertiesForKeys: [.isSymbolicLinkKey]) {
         for case let url as URL in walker {

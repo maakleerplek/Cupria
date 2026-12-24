@@ -145,6 +145,15 @@ public struct CarveraDecoder: Sendable {
 public enum ControllerEndpoint: Equatable, Sendable {
   case network(host: String, port: UInt16)
   case usb(path: String)
+  #if os(Linux)
+    /// USB serial adapters (CH340, CP210x, FTDI) and CDC-ACM devices; `/dev/pts/` is for tests.
+    static let serialPrefixes = ["/dev/ttyUSB", "/dev/ttyACM", "/dev/pts/"]
+    static let serialHint = "Choose a local USB serial device from /dev/ttyUSB* or /dev/ttyACM*."
+  #else
+    /// Call-out devices; `/dev/ttys` pseudo-terminals are for tests.
+    static let serialPrefixes = ["/dev/cu.", "/dev/ttys"]
+    static let serialHint = "Choose a local USB serial device from /dev/cu.*."
+  #endif
   public func validate() throws {
     switch self {
     case .network(let host, let port):
@@ -159,9 +168,10 @@ public enum ControllerEndpoint: Equatable, Sendable {
           "Enter a hostname or IP address and port 1–65535, without a URL prefix.")
       }
     case .usb(let path):
-      guard path.hasPrefix("/dev/cu.") || path.hasPrefix("/dev/ttys"),
-        !path.dropFirst(5).contains("/"), !path.contains(".."), !path.contains("\0")
-      else { throw CAMError.invalid("Choose a local USB serial device from /dev/cu.*.") }
+      // Nothing after the prefix may add a path level.
+      guard let prefix = Self.serialPrefixes.first(where: { path.hasPrefix($0) }),
+        !path.dropFirst(prefix.count).contains("/"), !path.contains(".."), !path.contains("\0")
+      else { throw CAMError.invalid(Self.serialHint) }
     }
   }
 }

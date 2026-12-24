@@ -23,6 +23,50 @@ public enum CAM {
       Layer(name: layer.name + " · Isolation", kind: .toolpath, contours: paths),
       diameter: settings.diameter)
   }
+  /// How many copper islands isolation cannot separate from a neighbour because the gap between them
+  /// is narrower than the cutter: no path fits, so they stay connected. 0 means all come apart.
+  public static func unseparatedIslands(_ layer: Layer, diameter: Double) throws -> Int {
+    guard layer.kind == .copper, diameter.isFinite, diameter > 0 else {
+      throw CAMError.invalid("Select a copper layer and a valid cutter diameter.")
+    }
+    func islands(_ contours: [Contour]) -> Int { contours.filter { $0.signedArea > 0 }.count }
+    let copper = try Geometry.boolean(layer.contours)
+    // 1 µm less, so that a gap of exactly the cutter width counts as cut.
+    let grown = try Geometry.offset(copper, by: max(diameter / 2 - 0.0005, 0.0001))
+    return max(0, islands(copper) - islands(try Geometry.boolean(grown)))
+  }
+  /// Where the cutter does not fit between two copper islands: the shapes that fill those gaps. Tight
+  /// corners within one island are left out. At most `limit` shapes.
+  public static func narrowGaps(_ layer: Layer, diameter: Double, limit: Int = 1000) throws
+    -> [Contour]
+  {
+    guard layer.kind == .copper, diameter.isFinite, diameter > 0 else {
+      throw CAMError.invalid("Select a copper layer and a valid cutter diameter.")
+    }
+    let copper = try Geometry.boolean(layer.contours)
+    let radius = max(diameter / 2 - 0.0005, 0.0001)
+    // Closing: what growing and shrinking adds is where the cutter cannot go.
+    let closed = try Geometry.offset(try Geometry.offset(copper, by: radius), by: -radius)
+    let filled = try Geometry.boolean(closed, copper, operation: 3)
+    let boxes = copper.map { Geometry.bounds([$0]) }
+    var gaps: [Contour] = []
+    for piece in filled where piece.signedArea > 1e-6 {
+      try CalculationBudget.check()
+      // Grown a little so that it overlaps the copper it touches; then it joins islands or not.
+      let probe = try Geometry.offset([piece], by: 0.002)
+      let box = Geometry.bounds(probe)
+      let near = copper.indices.filter {
+        boxes[$0].minX <= box.maxX && boxes[$0].maxX >= box.minX && boxes[$0].minY <= box.maxY
+          && boxes[$0].maxY >= box.minY
+      }.map { copper[$0] }
+      let islands = near.filter { $0.signedArea > 0 }.count
+      guard islands > 1 else { continue }
+      let joined = try Geometry.boolean(near + probe).filter { $0.signedArea > 0 }.count
+      if joined < islands { gaps.append(piece) }
+      if gaps.count >= limit { break }
+    }
+    return gaps
+  }
   public static func cutout(_ layer: Layer, settings: Machining, tabs: Bool) throws -> Layer {
     try settings.validate()
     let b = layer.bounds.expanded(settings.margin + settings.diameter / 2)
