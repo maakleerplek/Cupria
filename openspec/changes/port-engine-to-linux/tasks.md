@@ -17,7 +17,7 @@
 ## 3. Hashing (0.5 day)
 
 - [x] 3.1 Replace `import CryptoKit` with `import Crypto` in `JobIntegrity.swift`
-- [ ] 3.2 Check that the existing manifest hashes in the check suite are unchanged on macOS
+- [x] 3.2 Check that the existing manifest hashes in the check suite are unchanged on macOS
 
 ## 4. Zip board-set import (0.5 day)
 
